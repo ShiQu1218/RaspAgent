@@ -9,13 +9,14 @@ export interface MockHub {
   down: boolean;
   updateTarget?: "hub" | "agent";
   pendingApprovals?: number;
+  setupComplete?: boolean;
 }
 
 function statusBody(hub: MockHub) {
   return {
     hubVersion: "0.1.0",
     pendingApprovals: hub.pendingApprovals ?? 0,
-    setupComplete: true,
+    setupComplete: hub.setupComplete ?? true,
     pc: {
       state: hub.state,
       since: new Date(Date.now() - 23_000).toISOString(),

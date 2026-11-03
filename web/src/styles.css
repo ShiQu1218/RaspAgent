@@ -1073,6 +1073,38 @@ textarea {
   flex: none;
 }
 
+.resume-banner {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 20px;
+  background: var(--raised);
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.wizard .text-action {
+  justify-self: start;
+  align-self: flex-start;
+}
+
+.wizard .link-button {
+  text-align: center;
+}
+
+.pairing-code {
+  font: 600 32px/1.2 var(--mono);
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+
+.checks {
+  display: grid;
+  gap: 6px;
+  padding-left: 18px;
+}
+
 @media (min-width: 561px) {
   .sheet {
     margin: auto;

@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { fill, useI18n } from "../i18n";
+import { wizardFinished, wizardStep } from "../screens/Setup/progress";
 import { useLiveStatus } from "./LiveStatus";
 
-export type Route = "home" | "setup" | "engines" | "agents" | "shares" | "ai" | "activity" | "approvals" | "chat" | "files";
+export type Route = "home" | "setup" | "engines" | "agents" | "shares" | "ai" | "activity" | "approvals" | "welcome" | "chat" | "files";
 const NAV = ["home", "setup", "chat", "files"] as const;
 const SETUP_ROUTES: Route[] = ["setup", "engines", "agents", "shares", "ai", "activity"];
-const ROUTES: Route[] = ["home", ...SETUP_ROUTES, "approvals", "chat", "files"];
+const ROUTES: Route[] = ["home", ...SETUP_ROUTES, "approvals", "welcome", "chat", "files"];
 
 function currentRoute(): Route {
   const name = location.hash.replace(/^#\//, "");
@@ -60,6 +61,11 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
       {pending > 0 && route !== "approvals" && (
         <a className="pending-banner" href="#/approvals" data-testid="pending-approvals">
           {fill(t.approvals.banner, { count: String(pending) })}
+        </a>
+      )}
+      {wizardStep() && !wizardFinished() && route !== "welcome" && (
+        <a className="resume-banner" href="#/welcome" data-testid="setup-resume">
+          {t.wizard.resume}
         </a>
       )}
       {children}
