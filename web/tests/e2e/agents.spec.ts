@@ -67,7 +67,12 @@ test.describe("assistant's own models", () => {
       { value: "sonnet", name: "Sonnet 5.5", description: "Most efficient" },
     ],
   };
+  const thinking = {
+    id: "effort", name: "Effort", category: "thought_level", currentValue: "medium",
+    options: [{ value: "default", name: "Default" }, { value: "low", name: "Low" }, { value: "high", name: "High" }],
+  };
   const withModels = () => ({ ok: true, configOptions: [offered] }) as AgentMock["testResult"];
+  const withThinking = () => ({ ok: true, configOptions: [offered, thinking] }) as AgentMock["testResult"];
   const openAssistant = async (page: Page) => {
     await page.locator(".composer-target").click();
     await page.getByTestId("agent-choice").filter({ hasText: "Claude Code" }).click();
@@ -95,6 +100,67 @@ test.describe("assistant's own models", () => {
     expect(mock.tested[0]).not.toHaveProperty("localModelEnv");
   });
 
+  test("the chosen thinking depth applies after the model, before the first message", async ({ page }) => {
+    const mock = newAgentMock({ testResult: withThinking() });
+    await setup(page, mock);
+    let promptsAtConfig = -1;
+    await page.route("**/api/v1/sessions/*/config", (route) => { promptsAtConfig = mock.prompts.length; return route.fallback(); });
+    await page.goto("/#/");
+    await openAssistant(page);
+    await expect(page.getByLabel("Thinking", { exact: true }).getByRole("option")).toHaveText(["Default", "Low", "High"]);
+    await page.getByLabel("Thinking", { exact: true }).selectOption("high");
+    await page.getByTestId("assistant-model-choice").filter({ hasText: "Sonnet 5.5" }).click();
+    await expect(page.locator(".composer-target")).toContainText("Sonnet 5.5 · High");
+    await openAssistant(page);
+    await expect(page.getByLabel("Thinking", { exact: true })).toHaveValue("high");
+    await page.getByTestId("assistant-model-choice").filter({ hasText: "Sonnet 5.5" }).click();
+    await page.getByLabel("Message").fill("First task");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.getByTestId("session-header")).toBeVisible();
+    expect(mock.configs).toEqual([{ optionId: "model", value: "sonnet" }, { optionId: "effort", value: "high" }]);
+    expect(promptsAtConfig).toBe(0);
+  });
+
+  test("thinking depth also works with the assistant's own model", async ({ page }) => {
+    const mock = newAgentMock({ testResult: withThinking() });
+    await setup(page, mock);
+    await page.goto("/#/");
+    await openAssistant(page);
+    await page.getByLabel("Thinking", { exact: true }).selectOption("low");
+    await page.getByRole("button", { name: "Use the assistant's own model" }).click();
+    await page.getByLabel("Message").fill("First task");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.getByTestId("session-header")).toBeVisible();
+    expect(mock.configs).toEqual([{ optionId: "effort", value: "low" }]);
+  });
+
+  test("thinking depth is hidden when the assistant offers none", async ({ page }) => {
+    const mock = newAgentMock({ testResult: withModels() });
+    await setup(page, mock);
+    await page.goto("/#/");
+    await openAssistant(page);
+    await expect(page.getByTestId("assistant-model-choice")).toHaveCount(2);
+    await expect(page.getByLabel("Thinking", { exact: true })).toHaveCount(0);
+  });
+
+  test("a task on a model without thinking keeps the remembered depths", async ({ page }) => {
+    const mock = newAgentMock({ testResult: withThinking() });
+    await setup(page, mock);
+    await page.goto("/#/");
+    await openAssistant(page);
+    await expect(page.getByLabel("Thinking", { exact: true })).toBeVisible();
+    mock.initialEvents = [{ kind: "config", data: [{ ...offered, options: [...offered.options, { value: "haiku", name: "Haiku 4.5" }] }] }];
+    await page.getByRole("button", { name: "Use the assistant's own model" }).click();
+    await page.getByLabel("Message").fill("First task");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.getByTestId("session-header")).toBeVisible();
+    await expect.poll(() => page.evaluate((id) => localStorage.getItem(`work:options:${id}`), claude.id)).toContain("haiku");
+    await page.goto("/#/");
+    await openAssistant(page);
+    await expect(page.getByLabel("Thinking", { exact: true }).getByRole("option")).toHaveText(["Default", "Low", "High"]);
+    expect(mock.tested).toHaveLength(1);
+  });
+
   test("the list is fetched once and remembered", async ({ page }) => {
     const mock = newAgentMock({ testResult: withModels() });
     await setup(page, mock);
@@ -111,7 +177,7 @@ test.describe("assistant's own models", () => {
     const refreshed = { ...offered, options: [...offered.options, { value: "haiku", name: "Haiku 5.5" }] };
     const mock = newAgentMock({ testResult: withModels(), initialEvents: [{ kind: "config", data: [refreshed] }] });
     await openAgentSession(page, mock);
-    await expect.poll(() => page.evaluate((id) => localStorage.getItem(`work:models:${id}`), claude.id)).toContain("haiku");
+    await expect.poll(() => page.evaluate((id) => localStorage.getItem(`work:options:${id}`), claude.id)).toContain("haiku");
     await page.goto("/#/");
     await openAssistant(page);
     await expect(page.getByTestId("assistant-model-choice")).toHaveCount(3);
@@ -155,7 +221,7 @@ test.describe("assistant's own models", () => {
     await page.getByTestId("assistant-model-choice").filter({ hasText: "Sonnet 5.5" }).click();
     await page.getByLabel("Message").fill("First task");
     await page.getByRole("button", { name: "Send" }).click();
-    await expect(page.getByRole("alert")).toContainText("Couldn't switch to Sonnet 5.5");
+    await expect(page.getByRole("alert")).toContainText("Couldn't apply Sonnet 5.5");
     expect(mock.prompts).toEqual([]);
     expect(mock.closed).toHaveLength(1);
     await openAssistant(page);

@@ -99,7 +99,7 @@ export const en = {
     "assistantModels": "The assistant's models",
     "loadingModels": "Getting the model list…",
     "modelsUnavailable": "Couldn't get the model list. After you start, you can still switch models from the task menu.",
-    "modelSwitchFailed": "Couldn't switch to {model}. Choose a model again.",
+    "settingFailed": "Couldn't apply {setting}. Choose the model and thinking again.",
     "typedModel": "Model ID",
     "useTyped": "Use this model",
     "loadingModel": "Loading {model}. Large models take a few minutes.",

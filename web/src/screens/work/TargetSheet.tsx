@@ -3,12 +3,11 @@ import { api } from "../../api/client";
 import { fill, useI18n } from "../../i18n";
 import { Button, Field, ListGroup, ListRow } from "../../ui/primitives";
 import { Sheet } from "../../ui/Sheet";
-import { fetchModels, modelChoices, rememberedModels } from "./assistantModels";
+import { fetchOptions, realChoices, rememberedOptions, type AssistantOptions } from "./assistantModels";
 import type { Schemas, Target } from "./data";
-import type { ConfigOption } from "./sessionState";
 
-export function TargetSheet({ agents, engines, models, onPick, onClose, onRefresh }: {
-  agents: Schemas["Agent"][]; engines: Schemas["Engine"][]; models: Schemas["LocalModel"][];
+export function TargetSheet({ agents, engines, models, current, onPick, onClose, onRefresh }: {
+  agents: Schemas["Agent"][]; engines: Schemas["Engine"][]; models: Schemas["LocalModel"][]; current?: Target | null;
   onPick: (target: Target) => void; onClose: () => void; onRefresh: () => void;
 }) {
   const { t } = useI18n();
@@ -20,19 +19,26 @@ export function TargetSheet({ agents, engines, models, onPick, onClose, onRefres
   const [engineId, setEngineId] = useState(engines[0]?.id ?? "");
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [offered, setOffered] = useState<{ option: ConfigOption | null; loading?: boolean; failed?: boolean }>({ option: null });
+  const [offered, setOffered] = useState<{ options: AssistantOptions; loading?: boolean; failed?: boolean }>({ options: {} });
+  const [thinking, setThinking] = useState("");
   useEffect(() => {
     if (!assistant) return;
-    const remembered = rememberedModels(assistant.id);
-    if (remembered) { setOffered({ option: remembered }); return; }
-    let current = true;
-    setOffered({ option: null, loading: true });
-    fetchModels(assistant).then(
-      (option) => { if (current) setOffered({ option }); },
-      () => { if (current) setOffered({ option: null, failed: true }); },
+    setThinking(current?.id === assistant.id ? current.assistantThinking?.value ?? "" : "");
+    const remembered = rememberedOptions(assistant.id);
+    if (remembered) { setOffered({ options: remembered }); return; }
+    let live = true;
+    setOffered({ options: {}, loading: true });
+    fetchOptions(assistant).then(
+      (options) => { if (live) setOffered({ options }); },
+      () => { if (live) setOffered({ options: {}, failed: true }); },
     );
-    return () => { current = false; };
-  }, [assistant]);
+    return () => { live = false; };
+  }, [assistant, current]);
+  const thinkingOption = offered.options.thinking;
+  const thinkingChoice = thinkingOption && realChoices(thinkingOption).find((choice) => choice.value === thinking);
+  const assistantThinking = thinkingOption && thinkingChoice ? { assistantThinking: { optionId: thinkingOption.id, value: thinkingChoice.value, name: thinkingChoice.name } } : {};
+  const modelOption = offered.options.model;
+  const modelList = modelOption ? realChoices(modelOption) : [];
   const act = async (id: string, action: string) => {
     setBusy(true); setFailure(null);
     try { await api(`/engines/${encodeURIComponent(id)}/${action}`, { method: "POST" }); onRefresh(); }
@@ -48,11 +54,12 @@ export function TargetSheet({ agents, engines, models, onPick, onClose, onRefres
       <Button onClick={() => onPick({ kind: "model", id: direct.id, ...(modelId ? { model: { engineId: direct.id, id: modelId } } : {}), ...(reasoning ? { reasoning } : {}) })}>{t.chat.useTyped}</Button>
     </> : assistant ? <>
       <Button variant="ghost" onClick={() => setAssistant(null)}>{t.chat.back}</Button>
-      <ListGroup><ListRow label={t.chat.ownModel} onClick={() => onPick({ kind: "assistant", id: assistant.id })} /></ListGroup>
+      {thinkingOption && <Field label={t.chat.thinking}><select className="input" aria-label={t.chat.thinking} value={thinking} onChange={(event) => setThinking(event.target.value)}><option value="">{t.chat.defaultChoice}</option>{realChoices(thinkingOption).map((choice) => <option key={choice.value} value={choice.value}>{choice.name}</option>)}</select></Field>}
+      <ListGroup><ListRow label={t.chat.ownModel} onClick={() => onPick({ kind: "assistant", id: assistant.id, ...assistantThinking })} /></ListGroup>
       {offered.loading && <p className="meta" role="status">{t.chat.loadingModels}</p>}
       {offered.failed && <p className="meta">{t.chat.modelsUnavailable}</p>}
-      {offered.option && modelChoices(offered.option).length > 0 && <ListGroup title={t.chat.assistantModels}>
-        {modelChoices(offered.option).map((choice) => <ListRow key={choice.value} testId="assistant-model-choice" label={choice.name} detail={choice.description} onClick={() => onPick({ kind: "assistant", id: assistant.id, assistantModel: { optionId: offered.option!.id, value: choice.value, name: choice.name } })} />)}
+      {modelOption && modelList.length > 0 && <ListGroup title={t.chat.assistantModels}>
+        {modelList.map((choice) => <ListRow key={choice.value} testId="assistant-model-choice" label={choice.name} detail={choice.description} onClick={() => onPick({ kind: "assistant", id: assistant.id, assistantModel: { optionId: modelOption.id, value: choice.value, name: choice.name }, ...assistantThinking })} />)}
       </ListGroup>}
       {models.length > 0 && <ListGroup title={t.work.models}>
         {models.map((model) => <ListRow key={`${model.engineId}/${model.id}`} testId="model-choice" label={model.id} detail={model.engineName} onClick={() => onPick({ kind: "assistant", id: assistant.id, model: { engineId: model.engineId, id: model.id } })} />)}

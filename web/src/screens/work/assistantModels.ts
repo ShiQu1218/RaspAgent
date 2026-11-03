@@ -2,33 +2,40 @@ import { api } from "../../api/client";
 import type { Schemas } from "./data";
 import type { ConfigOption } from "./sessionState";
 
-const storageKey = (agentId: string) => `work:models:${agentId}`;
-const findModelOption = (options: ConfigOption[]) => options.find((option) => option.category === "model" && option.options?.length);
+/** What an assistant offers before it starts. Either part may be missing. */
+export interface AssistantOptions { model?: ConfigOption; thinking?: ConfigOption }
 
-/** Offered model choices. "default" is left out because the assistant's own model already covers it. */
-export const modelChoices = (option: ConfigOption) => option.options.filter((choice) => choice.value && choice.value !== "default");
+const storageKey = (agentId: string) => `work:options:${agentId}`;
+const usable = (options: ConfigOption[], category: string) => options.find((option) => option.category === category && option.options?.length);
 
-export function rememberModels(agentId: string, options: ConfigOption[]) {
-  const option = findModelOption(options);
-  if (option) localStorage.setItem(storageKey(agentId), JSON.stringify(option));
-}
+/** Offered choices. "default" is left out because not choosing already means the assistant's default. */
+export const realChoices = (option: ConfigOption) => option.options.filter((choice) => choice.value && choice.value !== "default");
 
-export function rememberedModels(agentId: string): ConfigOption | null {
+export function rememberedOptions(agentId: string): AssistantOptions | null {
   try {
-    const option = JSON.parse(localStorage.getItem(storageKey(agentId)) ?? "null") as ConfigOption | null;
-    return Array.isArray(option?.options) ? option : null;
+    const saved = JSON.parse(localStorage.getItem(storageKey(agentId)) ?? "null") as AssistantOptions | null;
+    return Array.isArray(saved?.model?.options) || Array.isArray(saved?.thinking?.options) ? saved : null;
   } catch { return null; }
 }
 
-export const forgetModels = (agentId: string) => localStorage.removeItem(storageKey(agentId));
+/** Some models report no thinking option, so a part that is absent keeps its remembered value. */
+export function rememberOptions(agentId: string, options: ConfigOption[]): AssistantOptions {
+  const merged = { ...rememberedOptions(agentId) };
+  const model = usable(options, "model");
+  const thinking = usable(options, "thought_level");
+  if (model) merged.model = model;
+  if (thinking) merged.thinking = thinking;
+  if (merged.model || merged.thinking) localStorage.setItem(storageKey(agentId), JSON.stringify(merged));
+  return merged;
+}
+
+export const forgetOptions = (agentId: string) => localStorage.removeItem(storageKey(agentId));
 
 /** Starts the assistant briefly without sending any prompt; it only reports its options. */
-export async function fetchModels(agent: Schemas["Agent"]): Promise<ConfigOption | null> {
+export async function fetchOptions(agent: Schemas["Agent"]): Promise<AssistantOptions> {
   const { id: _id, localModelEnv: _localModelEnv, ...definition } = agent;
   const result = await api<Schemas["AgentTestResult"]>("/agents/test", { method: "POST", body: { ...definition, confirmed: true } });
   const options = (result.configOptions ?? []) as ConfigOption[];
-  rememberModels(agent.id, options);
-  const option = findModelOption(options);
-  if (!option && result.error) throw new Error(result.error);
-  return option ?? null;
+  if (!usable(options, "model") && !usable(options, "thought_level") && result.error) throw new Error(result.error);
+  return rememberOptions(agent.id, options);
 }

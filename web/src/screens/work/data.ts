@@ -3,7 +3,8 @@ import type { components } from "../../api/schema";
 import { initialState, reduceSession } from "./sessionState";
 export type Schemas = components["schemas"];
 export type Work = Schemas["WorkRecord"];
-export type Target = { kind: "assistant" | "model"; id: string; model?: { engineId: string; id: string }; assistantModel?: { optionId: string; value: string; name: string }; reasoning?: string };
+export type Target = { kind: "assistant" | "model"; id: string; model?: { engineId: string; id: string }; assistantModel?: AssistantSetting; assistantThinking?: AssistantSetting; reasoning?: string };
+export type AssistantSetting = { optionId: string; value: string; name: string };
 export const workChanged = () => window.dispatchEvent(new Event("work-changed"));
 export const hasEnded = (work: Work) => !!work.endedAt || ["ended", "closed", "failed"].includes(work.state);
 export async function findWork(id: string): Promise<Work> {

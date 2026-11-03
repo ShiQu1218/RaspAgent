@@ -32,8 +32,7 @@ export function NewTask() {
   }, [t]);
   useEffect(() => { void load(); }, [load]);
   const targetName = target && data ? (target.kind === "assistant" ? data.agents : data.engines).find((item) => item.id === target.id)?.name ?? "" : "";
-  const targetModel = target?.assistantModel?.name ?? target?.model?.id;
-  const name = targetModel ? `${targetName} · ${targetModel}` : targetName;
+  const name = [targetName, target?.assistantModel?.name ?? target?.model?.id, target?.assistantThinking?.name].filter(Boolean).join(" · ");
   const pcState = status?.pc.state ?? "unknown";
   return <><ScreenHeader menuButton={useDrawerButton()} /><div className="page work-page">
     <div className="work-intro"><h1 className="headline">{t.work.headline}</h1>
@@ -42,7 +41,7 @@ export function NewTask() {
       {logs && <Disclosure summary={t.work.details}><pre className="mono" data-testid="engine-logs">{logs.join("\n")}</pre><p className="meta">{t.chat.contextHint}</p></Disclosure>}
     </div>
     {data && !target ? <div className="work-first"><p className="meta">{t.work.firstAssistantBody}</p><Button variant="primary" block href="#/settings/assistants/new">{t.work.firstAssistant}</Button></div> : target && <Composer model={target.kind === "model"} disabled={!!progress} target={name} onTarget={() => setPicking(true)} onSend={(text, attachments) => send(text, target, attachments)} />}
-    {picking && data && <TargetSheet {...data} onRefresh={() => void load()} onClose={() => setPicking(false)} onPick={(next) => { localStorage.setItem("work:target", JSON.stringify(next)); setTarget(next); setPicking(false); }} />}
+    {picking && data && <TargetSheet {...data} current={target} onRefresh={() => void load()} onClose={() => setPicking(false)} onPick={(next) => { localStorage.setItem("work:target", JSON.stringify(next)); setTarget(next); setPicking(false); }} />}
     {conflict && <Sheet title={t.chat.conflictTitle} onClose={() => resolveConflict(false)}><p>{fill(t.chat.conflictBody, { agent: conflict.agentName, model: conflict.modelId ?? "" })}</p><div className="sheet-actions"><Button onClick={() => resolveConflict(false)}>{t.action.cancel}</Button><Button variant="danger" onClick={() => resolveConflict(true)}>{t.chat.conflictConfirm}</Button></div></Sheet>}
   </div></>;
 }
