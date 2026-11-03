@@ -32,10 +32,13 @@ type CommandResult struct {
 }
 type CommandFactory func(command, dir string) *exec.Cmd
 type Helper struct {
-	mu      sync.Mutex
-	engines map[string]*engine
-	command CommandFactory
-	closed  bool
+	mu        sync.Mutex
+	engines   map[string]*engine
+	command   CommandFactory
+	closed    bool
+	agents    map[string]*managedAgent
+	agentNow  func() time.Time
+	agentStop chan struct{}
 }
 
 var healthWatchInterval = 5 * time.Second
@@ -55,7 +58,9 @@ func NewHelper(command CommandFactory) *Helper {
 	if command == nil {
 		command = shellCommand
 	}
-	return &Helper{engines: make(map[string]*engine), command: command}
+	h := &Helper{engines: make(map[string]*engine), command: command, agents: make(map[string]*managedAgent), agentNow: time.Now, agentStop: make(chan struct{})}
+	go h.watchAgents()
+	return h
 }
 func validateCommand(command, dir string) error {
 	if strings.TrimSpace(command) == "" || len(command) > 65536 || strings.ContainsRune(command, 0) {
@@ -303,13 +308,27 @@ func (h *Helper) Logs(ctx context.Context, id string) ([]string, error) {
 }
 func (h *Helper) Close() error {
 	h.mu.Lock()
+	if !h.closed {
+		close(h.agentStop)
+	}
 	h.closed = true
+	agents := h.agents
+	h.agents = nil
 	entries := make([]*engine, 0, len(h.engines))
 	for _, e := range h.engines {
 		entries = append(entries, e)
 	}
 	h.mu.Unlock()
 	var errs []error
+	for _, a := range agents {
+		a.cancel()
+		if a.session == nil {
+			continue
+		}
+		if err := a.session.Close(); err != nil {
+			errs = append(errs, err)
+		}
+	}
 	for _, e := range entries {
 		e.mu.Lock()
 		e.stopping = true

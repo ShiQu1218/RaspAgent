@@ -170,6 +170,9 @@ func writeHostError(w http.ResponseWriter, status int, code string, err error) {
 func Handler(h Host) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/clipboard", clipboardHandler)
+	if host, ok := h.(interface{ AgentHandler() http.Handler }); ok {
+		mux.Handle("/engine-host/agents/", host.AgentHandler())
+	}
 	mux.HandleFunc("POST /engine-host/chat", func(w http.ResponseWriter, r *http.Request) {
 		if host, ok := h.(interface{ Chat() http.Handler }); ok {
 			host.Chat().ServeHTTP(w, r)
@@ -243,9 +246,11 @@ func Handler(h Host) http.Handler {
 	return mux
 }
 
-// ChatWriteDeadline exempts only chat streams from server write timeouts.
+// ChatWriteDeadline exempts chat and ACP streams from server write timeouts.
 func ChatWriteDeadline(w http.ResponseWriter, r *http.Request) bool {
-	if r.Method != "POST" || (r.URL.Path != "/engine-host/chat" && !(strings.HasPrefix(r.URL.Path, "/engine-host/proxy/") && strings.HasSuffix(r.URL.Path, "/chat/completions"))) {
+	parts := strings.Split(r.URL.Path, "/")
+	agentStream := len(parts) == 5 && parts[1] == "engine-host" && parts[2] == "agents" && parts[3] != "" && ((r.Method == "GET" && parts[4] == "events") || (r.Method == "POST" && parts[4] == "prompt"))
+	if !agentStream && (r.Method != "POST" || (r.URL.Path != "/engine-host/chat" && !(strings.HasPrefix(r.URL.Path, "/engine-host/proxy/") && strings.HasSuffix(r.URL.Path, "/chat/completions")))) {
 		return true
 	}
 	if err := http.NewResponseController(w).SetWriteDeadline(time.Time{}); err != nil && !errors.Is(err, http.ErrNotSupported) {
