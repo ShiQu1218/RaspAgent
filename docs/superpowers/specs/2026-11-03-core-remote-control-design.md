@@ -247,6 +247,16 @@ Everything here is editable in the website without touching files, and a new use
 - Agents and engines can be exported and imported as a file so people can share setups. Secrets are never exported, and import lists the values to re-enter.
 - Unknown placeholders are rejected on save, naming the placeholder.
 
+### Thinking depth
+
+A thinking menu appears only when the selected agent or model offers one, with the names it reports:
+
+- An ACP config option in a thought-level category.
+- `/effort` values for Claude Code, sent as that command.
+- A model's reported reasoning options for direct chat. A model may accept the setting without changing its answer, so this is a request and not a guarantee.
+
+Advanced settings can name a request parameter for a model that reports nothing.
+
 ### Spike results
 
 | ID | Question | Result |
@@ -260,3 +270,32 @@ Not tested: Strata as the model server, questions sent as permission requests, a
 ### Non-goals
 
 Terminal-only agent commands such as `/login`, a web terminal, push notifications, and more than one local model at once.
+
+## 16. Moving things between phone and PC (added 2026-11-03)
+
+| Feature | Behavior |
+|---|---|
+| **Files** | Upload and download in both directions, from Task 11 |
+| **Folders** | Download streams a folder as a zip without storing it on the Pi. Upload accepts a folder where the browser offers it, or a zip that can be extracted |
+| **New folder** | Create a folder inside a share |
+| **Text and clipboard** | Send text to the PC clipboard, and read the PC clipboard, each by a button press. Nothing is stored on the Pi |
+| **Camera** | Take a photo on the phone and send it to the PC or into a chat |
+| **Chat attachments** | Attach files and photos to a message |
+
+### Upload locations
+
+Upload locations are user settings, and every location stays inside a shared folder:
+
+- Default location for uploads
+- Location for camera photos, with an optional dated subfolder
+- Location for chat attachments, relative to the session's working folder by default
+
+Every upload screen shows where the file will go and lets the user change it for that upload. Camera photos are named from the time they were taken, and a name collision adds a number rather than replacing a file.
+
+### Rules
+
+- Clipboard routes are human-only. No MCP tool or policy can reach them, because clipboards often hold passwords. The audit log records that an action happened and never its content.
+- The helper performs clipboard actions in the user's session, so they need a signed-in user.
+- Zip extraction applies the same path and name rules as uploads. It rejects entries escaping the target, stops at a size limit, and never overwrites without confirmation.
+- A chat attachment is saved to the attachment location. Images go to the agent as image content when it reports support. Other files reach it as a path, so any agent can use them.
+- Browsers limit these features. Reading the phone clipboard needs a button press, and iPhone Safari may not offer folder selection, so folder upload falls back to zip.
