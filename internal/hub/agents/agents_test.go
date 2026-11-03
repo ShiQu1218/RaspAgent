@@ -1,0 +1,239 @@
+package agents_test
+
+import (
+	"context"
+	"encoding/json"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"errors"
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/agents"
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/engines"
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/ops"
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/store"
+)
+
+func repository(t *testing.T) agents.Repository {
+	t.Helper()
+	s, err := store.Open(filepath.Join(t.TempDir(), "hub.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := s.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return agents.Repository{DB: s.DB}
+}
+func draft() agents.Definition {
+	return agents.Definition{ID: "source", Name: "Agent", Host: "pc", Start: "agent acp", LocalModelEnv: map[string]string{"MODEL": "{model}", "API_KEY": "secret"}}
+}
+
+func TestAgentCommandChangeNeedsConfirmation(t *testing.T) {
+	r := repository(t)
+	ctx := context.Background()
+	d := draft()
+	if err := r.Save(ctx, d, true, true); err != nil {
+		t.Fatal(err)
+	}
+	d.Start = "other acp"
+	if err := r.Save(ctx, d, false, false); !errors.Is(err, ops.ErrConfirmRequired) {
+		t.Fatalf("got %v", err)
+	}
+	got, err := r.Get(ctx, d.ID)
+	if err != nil || got.Start != "agent acp" {
+		t.Fatalf("changed: %+v %v", got, err)
+	}
+	if err := r.Save(ctx, d, false, true); err != nil {
+		t.Fatal(err)
+	}
+}
+func TestAgentLocalModelEnvChangeNeedsConfirmation(t *testing.T) {
+	r := repository(t)
+	ctx := context.Background()
+	d := draft()
+	if err := r.Save(ctx, d, true, true); err != nil {
+		t.Fatal(err)
+	}
+	d.LocalModelEnv["MODEL"] = "other"
+	if err := r.Save(ctx, d, false, false); !errors.Is(err, ops.ErrConfirmRequired) {
+		t.Fatalf("got %v", err)
+	}
+	got, err := r.Get(ctx, d.ID)
+	if err != nil || got.LocalModelEnv["MODEL"] != "{model}" {
+		t.Fatalf("changed: %+v %v", got, err)
+	}
+	d = draft()
+	d.LocalModelEnv["API_KEY"] = "[set]"
+	d.Name = "Renamed"
+	if err := r.Save(ctx, d, false, false); err != nil {
+		t.Fatal(err)
+	}
+	got, err = r.Get(ctx, d.ID)
+	if err != nil || got.LocalModelEnv["API_KEY"] != "secret" {
+		t.Fatalf("lost secret: %+v %v", got, err)
+	}
+	if agents.Redacted(got).LocalModelEnv["API_KEY"] != "[set]" {
+		t.Fatal("secret was not masked")
+	}
+}
+func TestTemplatesPinVersions(t *testing.T) {
+	ds := agents.Templates()
+	if len(ds) != 3 {
+		t.Fatalf("templates: %d", len(ds))
+	}
+	for _, d := range ds {
+		if err := agents.Validate(d); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(d.Start, "npx") && !strings.Contains(d.Start, "@0.100.0") {
+			t.Fatalf("unpinned: %s", d.Start)
+		}
+		if strings.Contains(d.Start, "@latest") || strings.Contains(d.Start, " -y ") {
+			t.Fatalf("latest: %s", d.Start)
+		}
+	}
+}
+func TestDuplicateCreatesEditableCopy(t *testing.T) {
+	r := repository(t)
+	ctx := context.Background()
+	d := draft()
+	if err := r.Save(ctx, d, true, true); err != nil {
+		t.Fatal(err)
+	}
+	copy, err := r.Duplicate(ctx, d.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if copy.ID == d.ID || copy.Name != d.Name+" (copy)" {
+		t.Fatalf("copy: %+v", copy)
+	}
+	copy.Start = "edited"
+	if err := r.Save(ctx, copy, false, true); err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.Get(ctx, d.ID)
+	if err != nil || got.Start != d.Start {
+		t.Fatalf("source changed: %+v %v", got, err)
+	}
+}
+func TestPlaceholdersAreExpanded(t *testing.T) {
+	d := draft()
+	d.LocalModelEnv = map[string]string{"URL": "{apiBase}", "MODEL": "{model}", "CONTEXT": "{context}"}
+	env, err := d.ExpandEnv("http://127.0.0.1:1234/v1", "a'{model}", 64000)
+	if err != nil || env["URL"] != "http://127.0.0.1:1234/v1" || env["MODEL"] != "a'{model}" || env["CONTEXT"] != "64000" {
+		t.Fatalf("env: %v %v", env, err)
+	}
+	d.LocalModelEnv["BAD"] = "{unknown}"
+	r := repository(t)
+	if err := r.Save(context.Background(), d, true, true); err == nil || !strings.Contains(err.Error(), "unknown") {
+		t.Fatalf("got %v", err)
+	}
+}
+func TestImportValidatesEverythingFirst(t *testing.T) {
+	r := repository(t)
+	ctx := context.Background()
+	d := draft()
+	bad := draft()
+	bad.Host = "invalid"
+	e := engines.Definition{Name: "Engine", Host: "pc", Type: "cli", Start: "echo ok"}
+	_, err := r.Import(ctx, agents.Bundle{Agents: []agents.Definition{d, bad}, Engines: []engines.Definition{e}})
+	if err == nil {
+		t.Fatal("accepted invalid agent")
+	}
+	got, err := r.List(ctx)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("partial import: %v %v", got, err)
+	}
+	es, err := (engines.Repository{DB: r.DB}).List(ctx)
+	if err != nil || len(es) != 0 {
+		t.Fatalf("partial engine import: %v %v", es, err)
+	}
+}
+func TestExportImportRoundTrip(t *testing.T) {
+	r := repository(t)
+	ctx := context.Background()
+	d := draft()
+	if err := r.Save(ctx, d, true, true); err != nil {
+		t.Fatal(err)
+	}
+	e := engines.Definition{ID: "engine", Name: "Engine", Host: "pc", Type: "openai-api", Start: "serve", APIBase: "http://127.0.0.1:1234/v1", HealthURL: "http://127.0.0.1:1234/v1/models", LoadCommand: "lms load {model} --context-length {context} -y", ContextLength: 1234}
+	if err := (engines.Repository{DB: r.DB}).Save(ctx, e, true); err != nil {
+		t.Fatal(err)
+	}
+	b, err := r.Export(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "secret") {
+		t.Fatalf("export leaks: %s", raw)
+	}
+	other := repository(t)
+	result, err := other.Import(ctx, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Agents != 1 || result.Engines != 1 || len(result.ValuesToReenter) != 1 || !strings.Contains(result.ValuesToReenter[0], "API_KEY") {
+		t.Fatalf("result: %+v", result)
+	}
+	got, err := other.List(ctx)
+	if err != nil || len(got) != 1 || got[0].LocalModelEnv["MODEL"] != "{model}" || got[0].LocalModelEnv["API_KEY"] != "" {
+		t.Fatalf("round trip: %v %v", got, err)
+	}
+	es, err := (engines.Repository{DB: other.DB}).List(ctx)
+	if err != nil || len(es) != 1 || es[0].LoadCommand != e.LoadCommand || es[0].ContextLength != 1234 {
+		t.Fatalf("engine: %v %v", es, err)
+	}
+}
+
+func TestImportRejectsInvalidSecretPlaceholder(t *testing.T) {
+	r := repository(t)
+	d := draft()
+	d.LocalModelEnv["API_KEY"] = "{unknown}"
+	if _, err := r.Import(context.Background(), agents.Bundle{Agents: []agents.Definition{d}}); err == nil || !strings.Contains(err.Error(), "unknown") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestImportRollsBackDatabaseFailure(t *testing.T) {
+	r := repository(t)
+	if _, err := r.DB.Exec("CREATE TRIGGER reject_engine BEFORE INSERT ON engines BEGIN SELECT RAISE(FAIL, 'disk full'); END"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := r.Import(context.Background(), agents.Bundle{Agents: []agents.Definition{draft()}, Engines: []engines.Definition{{Name: "Engine", Host: "pc", Type: "cli", Start: "echo ok"}}})
+	if err == nil {
+		t.Fatal("missing database error")
+	}
+	ds, err := r.List(context.Background())
+	if err != nil || len(ds) != 0 {
+		t.Fatalf("partial write: %v %v", ds, err)
+	}
+}
+
+func TestAgentValidationBoundaries(t *testing.T) {
+	for _, change := range []func(*agents.Definition){
+		func(d *agents.Definition) { d.Name = "" }, func(d *agents.Definition) { d.Host = "other" }, func(d *agents.Definition) { d.Start = "bad\x00command" }, func(d *agents.Definition) { d.WorkingDir = "relative" },
+		func(d *agents.Definition) { d.AttachmentFolder = "../outside" }, func(d *agents.Definition) { d.AttachmentFolder = `C:\outside` }, func(d *agents.Definition) { d.AttachmentFolder = "/outside" },
+		func(d *agents.Definition) { d.ReasoningParameter = "bad parameter" }, func(d *agents.Definition) { d.LocalModelEnv["INVALID=KEY"] = "value" }, func(d *agents.Definition) { d.LocalModelEnv["KEY"] = "bad\x00value" },
+	} {
+		d := draft()
+		change(&d)
+		if err := agents.Validate(d); !errors.Is(err, agents.ErrInvalidDefinition) {
+			t.Fatalf("accepted: %+v, %v", d, err)
+		}
+	}
+	d := draft()
+	d.Host = "pi"
+	d.WorkingDir = "/work"
+	d.AttachmentFolder = "attachments/photos"
+	d.ReasoningParameter = "reasoning_effort"
+	if err := agents.Validate(d); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -1,0 +1,139 @@
+package server_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/ShiQu1218/raspberry-agent/internal/api"
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/agents"
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/identity"
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/server"
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/store"
+)
+
+type brokenTester struct{ called bool }
+
+func (b *brokenTester) TestAgent(_ context.Context, d agents.Definition) (api.AgentTestResult, error) {
+	b.called = true
+	output := "broken command stderr"
+	return api.AgentTestResult{Ok: false, Output: &output}, errors.New("exit status 1")
+}
+func TestAgentTestReportsBrokenCommand(t *testing.T) {
+	s, err := store.Open(filepath.Join(t.TempDir(), "hub.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.RecordOwner(context.Background(), "owner@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	tester := &brokenTester{}
+	h := server.New(server.Deps{Store: s, HubURL: "https://hub.example", IdentityMode: identity.ModeServeSocket, AgentTester: tester})
+	req := httptest.NewRequest(http.MethodPost, "http://localhost/api/v1/agents/test", strings.NewReader(`{"name":"Broken","host":"pc","start":"broken","confirmed":true}`))
+	req.Header.Set("Origin", "https://hub.example")
+	req.Header.Set("Tailscale-User-Login", "owner@example.com")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	var result api.AgentTestResult
+	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != 200 || result.Ok || result.Output == nil || *result.Output != "broken command stderr" || !tester.called {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	var count int
+	if err := s.DB.QueryRow("SELECT count(*) FROM agents").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("draft saved: %d %v", count, err)
+	}
+}
+
+func customizationHandler(t *testing.T) (http.Handler, *store.Store) {
+	t.Helper()
+	s, err := store.Open(filepath.Join(t.TempDir(), "hub.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	if err := s.RecordOwner(context.Background(), "owner@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	return server.New(server.Deps{Store: s, HubURL: "https://hub.example", IdentityMode: identity.ModeServeSocket}), s
+}
+func customizationRequest(h http.Handler, method, path, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, "http://localhost/api/v1"+path, strings.NewReader(body))
+	req.Header.Set("Origin", "https://hub.example")
+	req.Header.Set("Tailscale-User-Login", "owner@example.com")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	return w
+}
+func TestAgentRoutesValidateMaskAndAudit(t *testing.T) {
+	h, s := customizationHandler(t)
+	body := `{"name":"Agent","host":"pc","start":"agent acp","localModelEnv":{"API_KEY":"private-value","MODEL":"{model}"},"confirmed":true}`
+	for _, invalid := range []string{strings.Replace(body, `"confirmed":true`, `"confirmed":null`, 1), body + `{}`, strings.Replace(body, `{model}`, `{unknown}`, 1)} {
+		if w := customizationRequest(h, "POST", "/agents", invalid); w.Code != 400 {
+			t.Fatalf("invalid: %d %s", w.Code, w.Body)
+		}
+	}
+	w := customizationRequest(h, "POST", "/agents", body)
+	var created api.Agent
+	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != 201 || created.LocalModelEnv == nil || (*created.LocalModelEnv)["API_KEY"] != "[set]" {
+		t.Fatalf("create: %d %s", w.Code, w.Body)
+	}
+	var params string
+	if err := s.DB.QueryRow("SELECT params FROM audit_log ORDER BY id DESC LIMIT 1").Scan(&params); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(params, "private-value") || !strings.Contains(params, "agent acp") {
+		t.Fatalf("audit: %s", params)
+	}
+	update := strings.Replace(strings.Replace(body, "private-value", "[set]", 1), `"confirmed":true`, `"confirmed":false`, 1)
+	if w := customizationRequest(h, "PUT", "/agents/"+created.Id, update); w.Code != 200 {
+		t.Fatalf("mask save: %d %s", w.Code, w.Body)
+	}
+	if w := customizationRequest(h, "PUT", "/agents/"+created.Id, strings.Replace(update, "agent acp", "other acp", 1)); w.Code != 400 {
+		t.Fatalf("confirmation: %d %s", w.Code, w.Body)
+	}
+	if w := customizationRequest(h, "PUT", "/agents/"+created.Id, strings.Replace(update, `{model}`, `other`, 1)); w.Code != 400 {
+		t.Fatalf("env confirmation: %d %s", w.Code, w.Body)
+	}
+	for _, path := range []string{"/agents", "/agents/templates"} {
+		w := customizationRequest(h, "GET", path, "")
+		if w.Code != 200 || strings.Contains(w.Body.String(), "private-value") {
+			t.Fatalf("read: %d %s", w.Code, w.Body)
+		}
+	}
+	if w := customizationRequest(h, "POST", "/agents/"+created.Id+"/duplicate", ""); w.Code != 201 {
+		t.Fatalf("duplicate: %d %s", w.Code, w.Body)
+	}
+	if w := customizationRequest(h, "DELETE", "/agents/"+created.Id, ""); w.Code != 204 {
+		t.Fatalf("delete: %d %s", w.Code, w.Body)
+	}
+	if w := customizationRequest(h, "DELETE", "/agents/"+created.Id, ""); w.Code != 404 {
+		t.Fatalf("missing: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestAgentMutationsFailClosedWhenAuditFails(t *testing.T) {
+	h, s := customizationHandler(t)
+	if _, err := s.DB.Exec("CREATE TRIGGER reject_audit BEFORE INSERT ON audit_log BEGIN SELECT RAISE(FAIL, 'disk full'); END"); err != nil {
+		t.Fatal(err)
+	}
+	w := customizationRequest(h, "POST", "/agents", `{"name":"Agent","host":"pc","start":"agent acp","confirmed":true}`)
+	if w.Code != 503 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	ds, err := (agents.Repository{DB: s.DB}).List(context.Background())
+	if err != nil || len(ds) != 0 {
+		t.Fatalf("executed without audit: %v %v", ds, err)
+	}
+}

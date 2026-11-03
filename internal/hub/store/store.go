@@ -34,6 +34,9 @@ var fileSharesMigration string
 //go:embed migrations/0006_ai.sql
 var aiMigration string
 
+//go:embed migrations/0007_agents.sql
+var agentsMigration string
+
 //go:embed migrations/0009_upload_settings.sql
 var uploadSettingsMigration string
 
@@ -122,6 +125,7 @@ func (s *Store) initialize() error {
 	case 4:
 	case 5:
 	case 6:
+	case 7:
 	default:
 		return fmt.Errorf("unsupported schema version: %d", version)
 	}
@@ -165,7 +169,15 @@ func (s *Store) initialize() error {
 			return err
 		}
 	}
-	// Reserved migrations 0007 and 0008 land in parallel; do not advance past them.
+	if version < 7 {
+		if _, err := tx.Exec(agentsMigration); err != nil {
+			return fmt.Errorf("apply agents migration: %w", err)
+		}
+		if _, err := tx.Exec("PRAGMA user_version = 7"); err != nil {
+			return err
+		}
+	}
+	// Idempotent, so it can run before Task 21's reserved migration 0008 exists.
 	if _, err := tx.Exec(uploadSettingsMigration); err != nil {
 		return fmt.Errorf("apply upload settings migration: %w", err)
 	}

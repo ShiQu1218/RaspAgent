@@ -37,7 +37,7 @@ func CLI(ctx context.Context, h enginehost.Host, d engines.Definition, input api
 	if err != nil {
 		return err
 	}
-	res, err := proxy(ctx, streamer.Chat(), "POST", "/engine-host/chat", bytes.NewReader(data))
+	res, err := Proxy(ctx, streamer.Chat(), "POST", "/engine-host/chat", bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
