@@ -1069,6 +1069,7 @@ button.list-row:hover {
   align-items: center;
   gap: var(--space-1);
   min-width: 0;
+  text-align: left;
   min-height: var(--touch);
   padding: 0 var(--space-2);
   border: 0;

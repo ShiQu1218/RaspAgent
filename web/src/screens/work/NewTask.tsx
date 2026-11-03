@@ -31,7 +31,9 @@ export function NewTask() {
     }, () => setFailure(t.error.unreachable));
   }, [t]);
   useEffect(() => { void load(); }, [load]);
-  const name = target && data ? (target.kind === "assistant" ? data.agents : data.engines).find((item) => item.id === target.id)?.name ?? "" : "";
+  const targetName = target && data ? (target.kind === "assistant" ? data.agents : data.engines).find((item) => item.id === target.id)?.name ?? "" : "";
+  const targetModel = target?.assistantModel?.name ?? target?.model?.id;
+  const name = targetModel ? `${targetName} · ${targetModel}` : targetName;
   const pcState = status?.pc.state ?? "unknown";
   return <><ScreenHeader menuButton={useDrawerButton()} /><div className="page work-page">
     <div className="work-intro"><h1 className="headline">{t.work.headline}</h1>

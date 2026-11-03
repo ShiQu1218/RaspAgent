@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { fill, useI18n } from "../../i18n";
 import { Button, Field, ListGroup, ListRow } from "../../ui/primitives";
 import { Sheet } from "../../ui/Sheet";
+import { fetchModels, modelChoices, rememberedModels } from "./assistantModels";
 import type { Schemas, Target } from "./data";
+import type { ConfigOption } from "./sessionState";
 
 export function TargetSheet({ agents, engines, models, onPick, onClose, onRefresh }: {
   agents: Schemas["Agent"][]; engines: Schemas["Engine"][]; models: Schemas["LocalModel"][];
@@ -18,6 +20,19 @@ export function TargetSheet({ agents, engines, models, onPick, onClose, onRefres
   const [engineId, setEngineId] = useState(engines[0]?.id ?? "");
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [offered, setOffered] = useState<{ option: ConfigOption | null; loading?: boolean; failed?: boolean }>({ option: null });
+  useEffect(() => {
+    if (!assistant) return;
+    const remembered = rememberedModels(assistant.id);
+    if (remembered) { setOffered({ option: remembered }); return; }
+    let current = true;
+    setOffered({ option: null, loading: true });
+    fetchModels(assistant).then(
+      (option) => { if (current) setOffered({ option }); },
+      () => { if (current) setOffered({ option: null, failed: true }); },
+    );
+    return () => { current = false; };
+  }, [assistant]);
   const act = async (id: string, action: string) => {
     setBusy(true); setFailure(null);
     try { await api(`/engines/${encodeURIComponent(id)}/${action}`, { method: "POST" }); onRefresh(); }
@@ -33,9 +48,15 @@ export function TargetSheet({ agents, engines, models, onPick, onClose, onRefres
       <Button onClick={() => onPick({ kind: "model", id: direct.id, ...(modelId ? { model: { engineId: direct.id, id: modelId } } : {}), ...(reasoning ? { reasoning } : {}) })}>{t.chat.useTyped}</Button>
     </> : assistant ? <>
       <Button variant="ghost" onClick={() => setAssistant(null)}>{t.chat.back}</Button>
-      <ListGroup><ListRow label={t.chat.ownModel} onClick={() => onPick({ kind: "assistant", id: assistant.id })} />
+      <ListGroup><ListRow label={t.chat.ownModel} onClick={() => onPick({ kind: "assistant", id: assistant.id })} /></ListGroup>
+      {offered.loading && <p className="meta" role="status">{t.chat.loadingModels}</p>}
+      {offered.failed && <p className="meta">{t.chat.modelsUnavailable}</p>}
+      {offered.option && modelChoices(offered.option).length > 0 && <ListGroup title={t.chat.assistantModels}>
+        {modelChoices(offered.option).map((choice) => <ListRow key={choice.value} testId="assistant-model-choice" label={choice.name} detail={choice.description} onClick={() => onPick({ kind: "assistant", id: assistant.id, assistantModel: { optionId: offered.option!.id, value: choice.value, name: choice.name } })} />)}
+      </ListGroup>}
+      {models.length > 0 && <ListGroup title={t.work.models}>
         {models.map((model) => <ListRow key={`${model.engineId}/${model.id}`} testId="model-choice" label={model.id} detail={model.engineName} onClick={() => onPick({ kind: "assistant", id: assistant.id, model: { engineId: model.engineId, id: model.id } })} />)}
-      </ListGroup>
+      </ListGroup>}
       {engines.length > 0 && <form onSubmit={(event) => { event.preventDefault(); if (typed.trim()) onPick({ kind: "assistant", id: assistant.id, model: { engineId, id: typed.trim() } }); }}>
         <Field label={t.chat.typedModel}><input className="input mono" value={typed} onChange={(event) => setTyped(event.target.value)} spellCheck={false} autoCapitalize="off" /></Field>
         {engines.length > 1 && <Field label={t.chat.engine}><select className="input" value={engineId} onChange={(event) => setEngineId(event.target.value)}>{engines.map((engine) => <option key={engine.id} value={engine.id}>{engine.name}</option>)}</select></Field>}

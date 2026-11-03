@@ -24,7 +24,7 @@ export interface ConfigOption {
   name: string;
   category?: string;
   currentValue: string;
-  options: { value: string; name: string }[];
+  options: { value: string; name: string; description?: string }[];
 }
 export type Item =
   | { type: "user"; text: string; attachments?: string[] }

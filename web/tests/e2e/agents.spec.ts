@@ -58,6 +58,112 @@ const thinkingOption = {
   ],
 };
 
+test.describe("assistant's own models", () => {
+  const offered = {
+    id: "model", name: "Model", category: "model", currentValue: "opus",
+    options: [
+      { value: "default", name: "Default (recommended)" },
+      { value: "opus", name: "Opus 5.5", description: "For complex work" },
+      { value: "sonnet", name: "Sonnet 5.5", description: "Most efficient" },
+    ],
+  };
+  const withModels = () => ({ ok: true, configOptions: [offered] }) as AgentMock["testResult"];
+  const openAssistant = async (page: Page) => {
+    await page.locator(".composer-target").click();
+    await page.getByTestId("agent-choice").filter({ hasText: "Claude Code" }).click();
+  };
+
+  test("the picker lists them and the choice applies before the first message", async ({ page }) => {
+    const mock = newAgentMock({ testResult: withModels() });
+    await setup(page, mock);
+    let promptsAtConfig = -1;
+    await page.route("**/api/v1/sessions/*/config", (route) => { promptsAtConfig = mock.prompts.length; return route.fallback(); });
+    await page.goto("/#/");
+    await openAssistant(page);
+    await expect(page.getByTestId("assistant-model-choice")).toHaveCount(2);
+    await expect(page.getByTestId("assistant-model-choice").first()).toContainText("For complex work");
+    await page.getByTestId("assistant-model-choice").filter({ hasText: "Sonnet 5.5" }).click();
+    await expect(page.locator(".composer-target")).toContainText("Sonnet 5.5");
+    await page.getByLabel("Message").fill("First task");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.getByTestId("session-header")).toBeVisible();
+    expect(mock.created[0]).toEqual({ agentId: claude.id });
+    expect(mock.configs).toEqual([{ optionId: "model", value: "sonnet" }]);
+    expect(promptsAtConfig).toBe(0);
+    expect(mock.prompts).toEqual(["First task"]);
+    expect(mock.tested[0]).not.toHaveProperty("id");
+    expect(mock.tested[0]).not.toHaveProperty("localModelEnv");
+  });
+
+  test("the list is fetched once and remembered", async ({ page }) => {
+    const mock = newAgentMock({ testResult: withModels() });
+    await setup(page, mock);
+    await page.goto("/#/");
+    await openAssistant(page);
+    await expect(page.getByTestId("assistant-model-choice")).toHaveCount(2);
+    await page.reload();
+    await openAssistant(page);
+    await expect(page.getByTestId("assistant-model-choice")).toHaveCount(2);
+    expect(mock.tested).toHaveLength(1);
+  });
+
+  test("a running task refreshes the remembered list", async ({ page }) => {
+    const refreshed = { ...offered, options: [...offered.options, { value: "haiku", name: "Haiku 5.5" }] };
+    const mock = newAgentMock({ testResult: withModels(), initialEvents: [{ kind: "config", data: [refreshed] }] });
+    await openAgentSession(page, mock);
+    await expect.poll(() => page.evaluate((id) => localStorage.getItem(`work:models:${id}`), claude.id)).toContain("haiku");
+    await page.goto("/#/");
+    await openAssistant(page);
+    await expect(page.getByTestId("assistant-model-choice")).toHaveCount(3);
+    expect(mock.tested).toHaveLength(0);
+  });
+
+  test("a task on a local model does not replace the remembered list", async ({ page }) => {
+    const local = { ...offered, options: [{ value: "qwen", name: "Local list" }] };
+    const mock = newAgentMock({ testResult: withModels(), initialEvents: [{ kind: "config", data: [local] }] });
+    await setup(page, mock);
+    await page.goto("/#/");
+    await openAssistant(page);
+    await page.getByRole("button", { name: /qwen-3\.8/ }).click();
+    await page.getByLabel("Message").fill("First task");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.getByTestId("session-header")).toContainText("qwen-3.8");
+    await page.goto("/#/");
+    await openAssistant(page);
+    await expect(page.getByTestId("assistant-model-choice").filter({ hasText: "Local list" })).toHaveCount(0);
+  });
+
+  test("when the list cannot be fetched the assistant's default still works", async ({ page }) => {
+    const mock = newAgentMock({ testResult: { ok: false, error: "engine host is unavailable" } });
+    await setup(page, mock);
+    await page.goto("/#/");
+    await openAssistant(page);
+    await expect(page.getByText("Couldn't get the model list")).toBeVisible();
+    await page.getByRole("button", { name: "Use the assistant's own model" }).click();
+    await page.getByLabel("Message").fill("First task");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.getByTestId("session-header")).toBeVisible();
+    expect(mock.configs).toEqual([]);
+  });
+
+  test("a rejected model stops the message, closes the task and fetches the list again", async ({ page }) => {
+    const mock = newAgentMock({ testResult: withModels() });
+    await setup(page, mock);
+    await page.route("**/api/v1/sessions/*/config", (route) => route.fulfill({ status: 400, json: { error: { code: "invalid", message: "unknown config option or value" } } }));
+    await page.goto("/#/");
+    await openAssistant(page);
+    await page.getByTestId("assistant-model-choice").filter({ hasText: "Sonnet 5.5" }).click();
+    await page.getByLabel("Message").fill("First task");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.getByRole("alert")).toContainText("Couldn't switch to Sonnet 5.5");
+    expect(mock.prompts).toEqual([]);
+    expect(mock.closed).toHaveLength(1);
+    await openAssistant(page);
+    await expect(page.getByTestId("assistant-model-choice")).toHaveCount(2);
+    expect(mock.tested).toHaveLength(2);
+  });
+});
+
 test.describe("chat flow", () => {
   test("choosing a local model shows loading then opens the session", async ({ page }) => {
     const mock = newAgentMock({ createDelayMs: 400 });

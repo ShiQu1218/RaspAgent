@@ -12,6 +12,7 @@ import { Message } from "./Message";
 import { sendModel, seedModel, stopModel, useModelStream } from "./modelStream";
 import { effortValues, initialState, type ConfigOption, type SessionState } from "./sessionState";
 import { ToolSteps } from "./ToolSteps";
+import { rememberModels } from "./assistantModels";
 import { startedSessions, useSendTask } from "./useSendTask";
 import { useSession } from "./useSession";
 import "./work.css";
@@ -57,6 +58,8 @@ function AssistantConversation({ work }: { work: Work }) {
   const [failure, setFailure] = useState<string | null>(null);
   const [answering, setAnswering] = useState(false);
   const path = `/sessions/${encodeURIComponent(work.id)}`;
+  // A session on a local model reports that model's list, not the assistant's own.
+  useEffect(() => { if (!work.modelId) rememberModels(work.agentId, state.config); }, [work.agentId, work.modelId, state.config]);
   const report = (error: unknown) => setFailure(error instanceof Error ? error.message : t.error.unreachable);
   const setOption = async (optionId: string, value: string) => {
     setFailure(null);

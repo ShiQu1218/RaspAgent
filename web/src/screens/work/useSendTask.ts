@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, ApiError, type Status } from "../../api/client";
 import { fill, useI18n } from "../../i18n";
 import { uploadAttachment, type Attachment } from "./AttachmentPicker";
+import { forgetModels } from "./assistantModels";
 import { sendModel } from "./modelStream";
 import { workChanged, type Schemas, type Target } from "./data";
 
@@ -63,6 +64,16 @@ export function useSendTask() {
               if (!await new Promise<boolean>((resolve) => { decision.current = resolve; })) throw new Error(t.work.cancelled);
               await api(`/sessions/${encodeURIComponent(holder.id)}`, { method: "DELETE" }); workChanged();
               session = await retryOffline(create);
+            }
+            if (target.assistantModel) {
+              // Never answer on a model the person did not choose: stop here and let them pick again.
+              const { optionId, value, name } = target.assistantModel;
+              try { await api(`/sessions/${encodeURIComponent(session.id)}/config`, { method: "POST", body: { optionId, value } }); } catch {
+                forgetModels(target.id);
+                await api(`/sessions/${encodeURIComponent(session.id)}`, { method: "DELETE" }).catch(() => undefined);
+                workChanged();
+                throw new Error(fill(t.chat.modelSwitchFailed, { model: name }));
+              }
             }
             pendingSession.current = { target: key, session };
             startedSessions.set(session.id, session); workChanged();
