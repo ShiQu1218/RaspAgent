@@ -2,12 +2,12 @@ import { expect, test } from "@playwright/test";
 import { mockHub, type PcState } from "./mock";
 
 const expectations: [PcState, string, string | null][] = [
-  ["unpaired", "Not paired", "Get pairing code"],
-  ["offline", "Off", "Turn on"],
+  ["unpaired", "Computer is not paired", null],
+  ["offline", "Computer is off", "Wake"],
   ["waking", "Turning on", null],
   ["wake-timeout", "Did not turn on", "Try again"],
   ["online-no-session", "Waiting for sign-in", "Shut down"],
-  ["online-ready", "On", "Shut down"],
+  ["online-ready", "Computer is on", "Shut down"],
   ["shutting-down", "Shutting down", null],
   ["incompatible", "Update needed", null],
 ];
@@ -16,7 +16,7 @@ test("shows every PC state with a next action", async ({ page }) => {
   for (const [state, label, action] of expectations) {
     await page.unrouteAll();
     await mockHub(page, state);
-    await page.goto("/");
+    await page.goto("/#/computer");
     await expect(page.getByTestId("pc-state")).toHaveText(label);
     await expect(page.getByTestId("pc-next")).not.toBeEmpty();
     if (action) await expect(page.getByRole("button", { name: action, exact: true })).toBeVisible();
@@ -26,7 +26,7 @@ test("shows every PC state with a next action", async ({ page }) => {
 
 test("reload during waking resumes from server state", async ({ page }) => {
   await mockHub(page, "waking");
-  await page.goto("/");
+  await page.goto("/#/computer");
   await expect(page.getByTestId("pc-state")).toHaveText("Turning on");
   await page.reload();
   await expect(page.getByTestId("pc-state")).toHaveText("Turning on");
@@ -35,7 +35,7 @@ test("reload during waking resumes from server state", async ({ page }) => {
 
 test("shutdown requires explicit confirmation", async ({ page }) => {
   const hub = await mockHub(page, "online-ready");
-  await page.goto("/");
+  await page.goto("/#/computer");
   await page.getByRole("button", { name: "Shut down", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
@@ -51,16 +51,16 @@ test("shutdown requires explicit confirmation", async ({ page }) => {
 
 test("double tap on wake sends one request", async ({ page }) => {
   const hub = await mockHub(page, "offline");
-  await page.goto("/");
-  await page.getByRole("button", { name: "Turn on", exact: true }).dblclick();
+  await page.goto("/#/computer");
+  await page.getByRole("button", { name: "Wake", exact: true }).dblclick();
   await expect(page.getByTestId("pc-state")).toHaveText("Turning on");
   expect(hub.posts).toHaveLength(1);
 });
 
 test("unreachable Hub shows no stale PC state", async ({ page }) => {
   const hub = await mockHub(page, "online-ready");
-  await page.goto("/");
-  await expect(page.getByTestId("pc-state")).toHaveText("On");
+  await page.goto("/#/computer");
+  await expect(page.getByTestId("pc-state")).toHaveText("Computer is on");
   hub.down = true;
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   await expect(page.getByTestId("pc-state")).toHaveText("Unknown");
@@ -71,19 +71,16 @@ test("unreachable Hub shows no stale PC state", async ({ page }) => {
 test("incompatible state names the side to update", async ({ page }) => {
   const hub = await mockHub(page, "incompatible");
   hub.updateTarget = "agent";
-  await page.goto("/");
-  await expect(page.getByTestId("pc-next")).toContainText("PC");
+  await page.goto("/#/computer");
+  await expect(page.getByTestId("pc-next")).toContainText("computer");
 });
 
-test.describe("language", () => {
-  test.use({ locale: "zh-TW" });
-  test("language follows browser and can be changed", async ({ page }) => {
-    await mockHub(page, "offline");
-    await page.goto("/");
-    await expect(page.getByTestId("pc-state")).toHaveText("已關機");
-    await page.getByRole("button", { name: "English" }).click();
-    await expect(page.getByTestId("pc-state")).toHaveText("Off");
-    await page.reload();
-    await expect(page.getByTestId("pc-state")).toHaveText("Off");
-  });
+test("restart is in overflow and requires confirmation", async ({ page }) => {
+  const hub = await mockHub(page, "online-ready");
+  await page.goto("/#/computer");
+  await page.getByRole("button", { name: "Computer actions" }).click();
+  await page.getByRole("button", { name: "Restart", exact: true }).click();
+  expect(hub.posts).toEqual([]);
+  await page.getByRole("dialog").getByRole("button", { name: "Restart", exact: true }).click();
+  expect(hub.posts).toEqual(['/api/v1/power/reboot {"confirmed":true}']);
 });

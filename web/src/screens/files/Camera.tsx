@@ -1,4 +1,6 @@
-import type { ChangeEvent } from "react";
+import { Icon } from "../../ui/Icon";
+import { Button } from "../../ui/primitives";
+import { useRef, type ChangeEvent } from "react";
 import { useI18n } from "../../i18n";
 
 interface Props {
@@ -9,15 +11,16 @@ interface Props {
 
 export function CameraInput({ className, disabled, onPhoto }: Props) {
   const { t } = useI18n();
+  const input = useRef<HTMLInputElement>(null);
   const onChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (file) onPhoto(file);
   };
   return (
-    <label className={disabled ? `${className} is-disabled` : className}>
-      {t.files.takePhoto}
-      <input type="file" className="sr-only" accept="image/*" capture="environment" disabled={disabled} onChange={onChange} />
-    </label>
+    <>
+      <Button className={className} disabled={disabled} onClick={() => input.current?.click()}><Icon name="camera" />{t.files.takePhoto}</Button>
+      <input ref={input} aria-label={t.files.takePhoto} type="file" hidden accept="image/*" capture="environment" disabled={disabled} onChange={onChange} />
+    </>
   );
 }

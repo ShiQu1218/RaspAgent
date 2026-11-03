@@ -38,7 +38,7 @@ export interface SendResult {
 }
 
 /** XMLHttpRequest because fetch still cannot report upload progress. */
-export function sendFile(url: string, file: File, contentType: string, onProgress: (percent: number) => void): Promise<SendResult> {
+export function sendFile(url: string, file: File, contentType: string, onProgress: (percent: number) => void, signal?: AbortSignal): Promise<SendResult> {
   return new Promise((resolve) => {
     const request = new XMLHttpRequest();
     request.open("PUT", url);
@@ -49,6 +49,10 @@ export function sendFile(url: string, file: File, contentType: string, onProgres
     request.onload = () => resolve({ status: request.status, body: request.responseText });
     request.onerror = () => resolve({ status: 0, body: "" });
     request.onabort = () => resolve({ status: 0, body: "" });
+    const abort = () => request.abort();
+    signal?.addEventListener("abort", abort, { once: true });
+    request.onloadend = () => signal?.removeEventListener("abort", abort);
+    if (signal?.aborted) { resolve({ status: 0, body: "" }); return; }
     request.send(file);
   });
 }

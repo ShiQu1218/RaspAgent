@@ -1,8 +1,11 @@
-import { useState, type ChangeEvent } from "react";
-import { ConfirmDialog } from "../../app/ConfirmAction";
+import { useEffect, useRef, useState, type ReactNode, type ChangeEvent } from "react";
+import { Sheet } from "../../ui/Sheet";
+import { Button } from "../../ui/primitives";
+import { Icon } from "../../ui/Icon";
+import { TransferTray } from "./TransferTray";
 import { fill, useI18n } from "../../i18n";
 import { CameraInput } from "./Camera";
-import { DestinationPicker } from "./DestinationPicker";
+
 import {
   canPickFolders,
   displayLocation,
@@ -10,11 +13,9 @@ import {
   fileQuery,
   foldersFor,
   joinPath,
-  photoDay,
   photoName,
   sendFile,
   type FileLocation,
-  type UploadSettings,
 } from "./transfer";
 
 const MAX_NAME_ATTEMPTS = 99;
@@ -44,29 +45,47 @@ function conflictsIn(body: string): string[] {
 }
 
 interface Props {
-  shares: string[];
   browsing: FileLocation;
-  settings: UploadSettings;
   onChanged: () => void;
+  open: boolean;
+  onClose: () => void;
+  onActive: (active: boolean) => void;
+  focusTarget: HTMLElement | null;
 }
 
-export function UploadPanel({ shares, browsing, settings, onChanged }: Props) {
+export function UploadSheet({ browsing, onChanged, open, onClose, onActive, focusTarget }: Props) {
   const { t } = useI18n();
   const f = t.files;
   const [status, setStatus] = useState<Status>({ phase: "idle" });
-  const [nextOnly, setNextOnly] = useState<FileLocation | null>(null);
-  const [picking, setPicking] = useState(false);
+  const controller = useRef<AbortController | null>(null);
+  const queue = useRef<File[]>([]);
+  const destination = useRef<FileLocation>(browsing);
+  useEffect(() => () => controller.current?.abort(), []);
+  const fileTo = browsing;
+  useEffect(() => {
+    if (!open) return;
+    return () => focusTarget?.focus();
+  }, [open, focusTarget]);
+  useEffect(() => {
+    if (!["replace", "zip", "zip-conflict"].includes(status.phase)) return;
+    return () => focusTarget?.focus();
+  }, [status.phase, focusTarget]);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
+  useEffect(() => { onActive(status.phase !== "idle" && status.phase !== "done" && status.phase !== "failed"); }, [status.phase, onActive]);
 
-  const usable = (location?: FileLocation) => (location && !location.invalid ? location : undefined);
-  const fileBase = usable(settings.defaultLocation) ?? browsing;
-  const photoBase = usable(settings.cameraLocation) ?? fileBase;
-  const fileTo = nextOnly ?? fileBase;
-  const photoTo = nextOnly ?? photoBase;
-  const sending = status.phase === "sending";
-
+  const send = async (url: string, file: File, contentType: string, onProgress: (percent: number) => void) => {
+    controller.current = new AbortController();
+    const signal = controller.current.signal;
+    const result = await sendFile(url, file, contentType, onProgress, signal);
+    return signal.aborted ? { status: -1, body: "" } : result;
+  };
+  const cancel = () => { queue.current = []; controller.current?.abort(); setStatus({ phase: "idle" }); };
   const finish = (message: string) => {
     setStatus({ phase: "done", message });
     onChanged();
+    const next = queue.current.shift();
+    if (next) selectFile(next, destination.current);
   };
   const uploaded = (name: string, to: FileLocation) => fill(f.uploadedTo, { name, to: displayLocation(to) });
   const failed = (name: string, retry?: () => void) => setStatus({ phase: "failed", message: fill(f.failed, { name }), retry });
@@ -74,9 +93,10 @@ export function UploadPanel({ shares, browsing, settings, onChanged }: Props) {
   const putFile = async (file: File, to: FileLocation, overwrite: boolean) => {
     setStatus({ phase: "sending", name: file.name, percent: 0 });
     const extra: Record<string, string> = overwrite ? { overwrite: "true", confirmed: "true" } : {};
-    const { status: code } = await sendFile(contentUrl(to, file.name, extra), file, OCTET_STREAM, (percent) =>
+    const { status: code } = await send(contentUrl(to, file.name, extra), file, OCTET_STREAM, (percent) =>
       setStatus({ phase: "sending", name: file.name, percent }),
     );
+    if (code === -1) return;
     if (code === 409) return setStatus({ phase: "replace", file, to });
     if (!succeeded(code)) return failed(file.name, () => void putFile(file, to, false));
     finish(uploaded(file.name, to));
@@ -86,40 +106,39 @@ export function UploadPanel({ shares, browsing, settings, onChanged }: Props) {
     setStatus({ phase: "sending", name: file.name, percent: 0 });
     const extra: Record<string, string> = overwrite ? { overwrite: "true", confirmed: "true" } : {};
     const url = `/api/v1/files/archive?${fileQuery(to.share, to.folder, extra)}`;
-    const { status: code, body } = await sendFile(url, file, "application/zip", (percent) =>
+    const { status: code, body } = await send(url, file, "application/zip", (percent) =>
       setStatus({ phase: "sending", name: file.name, percent }),
     );
+    if (code === -1) return;
     if (code === 409) return setStatus({ phase: "zip-conflict", file, to, conflicts: conflictsIn(body) });
     if (!succeeded(code)) return failed(file.name, () => void extract(file, to, false));
     finish(fill(f.extracted, { name: file.name, to: displayLocation(to) }));
   };
 
+  const selectFile = (file: File, to: FileLocation) => {
+    if (file.name.toLowerCase().endsWith(".zip")) setStatus({ phase: "zip", file, to });
+    else void putFile(file, to, false);
+  };
   const onFile = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+    const files = [...(event.target.files ?? [])];
     event.target.value = "";
+    const file = files.shift();
     if (!file) return;
-    setNextOnly(null);
-    if (file.name.toLowerCase().endsWith(".zip")) setStatus({ phase: "zip", file, to: fileTo });
-    else void putFile(file, fileTo, false);
+    onClose();
+    destination.current = fileTo;
+    queue.current = files;
+    selectFile(file, fileTo);
   };
 
-  const sendPhoto = async (file: File) => {
-    const dated = !nextOnly && settings.cameraDatedSubfolder;
-    const to = dated ? { ...photoTo, folder: joinPath(photoTo.folder, photoDay(file)) } : photoTo;
-    setNextOnly(null);
-    setStatus({ phase: "sending", name: photoName(file), percent: 0 });
-    const retry = () => void sendPhoto(file);
-    try {
-      if (dated) await ensureFolder(to.share, to.folder);
-    } catch {
-      return failed(photoName(file), retry);
-    }
-    // Never replaces a photo: a name already taken gets the next number.
+  const sendPhoto = async (file: File, to: FileLocation = fileTo) => {
+    onClose();
+    queue.current = [];
+    const retry = () => void sendPhoto(file, to);
     for (let attempt = 1; attempt <= MAX_NAME_ATTEMPTS; attempt++) {
       const name = photoName(file, attempt);
-      const { status: code } = await sendFile(contentUrl(to, name), file, OCTET_STREAM, (percent) =>
-        setStatus({ phase: "sending", name, percent }),
-      );
+      setStatus({ phase: "sending", name, percent: 0 });
+      const { status: code } = await send(contentUrl(to, name), file, OCTET_STREAM, (percent) => setStatus({ phase: "sending", name, percent }));
+      if (code === -1) return;
       if (code === 409) continue;
       if (!succeeded(code)) return failed(name, retry);
       return finish(uploaded(name, to));
@@ -128,17 +147,23 @@ export function UploadPanel({ shares, browsing, settings, onChanged }: Props) {
   };
 
   const sendFolder = async (files: File[], to: FileLocation) => {
+    queue.current = [];
+    const foldersController = new AbortController();
+    controller.current = foldersController;
     const relative = files.map((file) => file.webkitRelativePath || file.name);
     setStatus({ phase: "sending", name: relative[0], percent: 0 });
     for (const folder of foldersFor(relative)) {
-      await ensureFolder(to.share, joinPath(to.folder, folder)).catch(() => undefined);
+      try { await ensureFolder(to.share, joinPath(to.folder, folder)); }
+      catch { if (!foldersController.signal.aborted) failed(folder); return; }
+      if (foldersController.signal.aborted) return;
     }
     const skipped: string[] = [];
     for (const [index, file] of files.entries()) {
       const name = relative[index];
-      const { status: code } = await sendFile(contentUrl(to, name), file, OCTET_STREAM, (percent) =>
+      const { status: code } = await send(contentUrl(to, name), file, OCTET_STREAM, (percent) =>
         setStatus({ phase: "sending", name, percent }),
       );
+      if (code === -1) return;
       if (!succeeded(code)) skipped.push(name);
     }
     onChanged();
@@ -151,59 +176,22 @@ export function UploadPanel({ shares, browsing, settings, onChanged }: Props) {
     const files = [...(event.target.files ?? [])];
     event.target.value = "";
     if (files.length === 0) return;
-    setNextOnly(null);
+    onClose();
     void sendFolder(files, fileTo);
   };
 
-  const dismiss = () => setStatus({ phase: "idle" });
+  const dismiss = () => { queue.current = []; setStatus({ phase: "idle" }); };
   return (
-    <section className="upload-panel">
-      <div className="destination">
-        <p data-testid="file-destination">{fill(f.goesTo, { to: displayLocation(fileTo) })}</p>
-        <button type="button" className="text-action" onClick={() => setPicking(true)}>
-          {f.changeNext}
-        </button>
-      </div>
-      <label className={sending ? "button primary upload is-disabled" : "button primary upload"}>
-        {f.upload}
-        <input type="file" className="sr-only" disabled={sending} onChange={onFile} />
-      </label>
-      <CameraInput className="button upload" disabled={sending} onPhoto={(file) => void sendPhoto(file)} />
-      <p className="muted file-meta" data-testid="photo-destination">
-        {fill(f.photosGoTo, { to: displayLocation(photoTo) })}
-      </p>
-      {canPickFolders() ? (
-        <label className={sending ? "button upload is-disabled" : "button upload"}>
-          {f.uploadFolder}
-          <input type="file" className="sr-only" disabled={sending} multiple {...{ webkitdirectory: "" }} onChange={onFolder} />
-        </label>
-      ) : (
-        <p className="muted file-meta" data-testid="folder-fallback">
-          {f.folderFallback}
-        </p>
-      )}
-
-      {status.phase === "sending" && (
-        <p className="muted" role="status">
-          {fill(f.uploading, { name: status.name, percent: String(status.percent) })}
-        </p>
-      )}
-      {status.phase === "done" && (
-        <p className="success" role="status" data-testid="upload-status">
-          {status.message}
-        </p>
-      )}
-      {status.phase === "failed" && (
-        <div role="alert" className="alert alert-action">
-          <span>{status.message}</span>
-          {status.retry && (
-            <button type="button" className="text-action" onClick={status.retry}>
-              {f.retry}
-            </button>
-          )}
-        </div>
-      )}
-
+    <>
+      {open && <Sheet title={f.add} onClose={onClose}>
+        <p className="meta mono" data-testid="file-destination">{fill(f.goesTo, { to: displayLocation(fileTo) })}</p>
+        <Button block onClick={() => fileInput.current?.click()}><Icon name="upload" />{f.upload}</Button>
+        <input ref={fileInput} aria-label={f.upload} type="file" hidden multiple onChange={onFile} />
+        <CameraInput className="btn btn-block" onPhoto={(file) => void sendPhoto(file)} />
+        {canPickFolders() ? <><Button block onClick={() => folderInput.current?.click()}><Icon name="folder" />{f.uploadFolder}</Button><input ref={folderInput} aria-label={f.uploadFolder} type="file" hidden multiple {...{ webkitdirectory: "" }} onChange={onFolder} /></> : <p className="meta" data-testid="folder-fallback">{f.folderFallback}</p>}
+        <Button block onClick={onClose}>{t.action.cancel}</Button>
+      </Sheet>}
+      <TransferTray status={status} onCancel={cancel} />
       {status.phase === "replace" && (
         <ConfirmDialog
           title={fill(f.replaceTitle, { name: status.file.name })}
@@ -223,9 +211,9 @@ export function UploadPanel({ shares, browsing, settings, onChanged }: Props) {
           onConfirm={() => void extract(status.file, status.to, false)}
         >
           <p>{fill(f.extractBody, { to: displayLocation(status.to) })}</p>
-          <button type="button" className="text-action" onClick={() => void putFile(status.file, status.to, false)}>
+          <Button variant="ghost" onClick={() => void putFile(status.file, status.to, false)}>
             {f.keepZip}
-          </button>
+          </Button>
         </ConfirmDialog>
       )}
       {status.phase === "zip-conflict" && (
@@ -237,21 +225,14 @@ export function UploadPanel({ shares, browsing, settings, onChanged }: Props) {
           onConfirm={() => void extract(status.file, status.to, true)}
         >
           <p>{f.replaceBody}</p>
-          <pre className="command">{status.conflicts.join("\n")}</pre>
+          <pre className="mono">{status.conflicts.join("\n")}</pre>
         </ConfirmDialog>
       )}
-      {picking && (
-        <DestinationPicker
-          title={f.changeNext}
-          shares={shares}
-          initial={fileTo}
-          onCancel={() => setPicking(false)}
-          onPick={(location) => {
-            setNextOnly(location);
-            setPicking(false);
-          }}
-        />
-      )}
-    </section>
+    </>
   );
+}
+
+function ConfirmDialog({ title, children, confirmLabel, danger, onConfirm, onCancel }: { title: string; children: ReactNode; confirmLabel: string; danger?: boolean; onConfirm: () => void; onCancel: () => void }) {
+  const { t } = useI18n();
+  return <Sheet title={title} onClose={onCancel}>{children}<div className="sheet-actions"><Button autoFocus onClick={onCancel}>{t.action.cancel}</Button><Button variant={danger ? "danger" : "primary"} onClick={onConfirm}>{confirmLabel}</Button></div></Sheet>;
 }

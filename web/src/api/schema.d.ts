@@ -234,9 +234,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Human owner only. Returns newest tasks first by creation time and ID, merged with live state. */
         get: operations["listWork"];
         put?: never;
         post?: never;
+        /** @description Human owner only. Deletes ended tasks and their events; keeps live tasks. */
         delete: operations["deleteEndedWork"];
         options?: never;
         head?: never;
@@ -247,12 +249,15 @@ export interface paths {
         parameters: {
             query?: never;
             header?: never;
-            path: { id: string };
+            path: {
+                id: string;
+            };
             cookie?: never;
         };
         get?: never;
         put?: never;
         post?: never;
+        /** @description Human owner only. Closes a live task, then deletes the record and its events. */
         delete: operations["deleteWork"];
         options?: never;
         head?: never;
@@ -263,9 +268,12 @@ export interface paths {
         parameters: {
             query?: never;
             header?: never;
-            path: { id: string };
+            path: {
+                id: string;
+            };
             cookie?: never;
         };
+        /** @description Human owner only. Stored events in ascending sequence order, exclusive of after. */
         get: operations["listWorkEvents"];
         put?: never;
         post?: never;
@@ -282,7 +290,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Human owner only. */
         get: operations["getHistorySettings"];
+        /** @description Human owner only. Retention is applied at startup and daily. */
         put: operations["setHistorySettings"];
         post?: never;
         delete?: never;
@@ -300,7 +310,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Server-sent events named work, delta, conversation, error and done. The first work event returns {id:string}. User prompts and final assistant text are stored in human-only history. */
+        /** @description Server-sent events named work, delta, conversation, error and done. The first event is work with JSON data {"id":"task-id"}. User prompts and final assistant text are stored in human-only history. workId continues an open model task with the same engine and model. */
         post: operations["chat"];
         delete?: never;
         options?: never;
@@ -736,7 +746,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Server-sent events named prompt, text, thought, tool, permission, permission_resolved, commands, config, usage, done, failed and exited. The SSE id is the sequence number. Prompt data is {text:string,attachments:string[]} with attachment names only. */
+        /** @description Server-sent events named prompt, text, thought, tool, permission, permission_resolved, commands, config, usage, done, failed and exited. The SSE id is the sequence number. Each data object contains seq, kind and data. For prompt, data is {"text":"prompt text","attachments":["filename.ext"]}; attachment paths and bytes are excluded. */
         get: operations["streamSessionEvents"];
         put?: never;
         post?: never;
@@ -988,35 +998,59 @@ export interface components {
             status: components["schemas"]["EngineStatus"];
         };
         HistorySettings: {
-            /** @description 0 keeps history forever. */
+            /**
+             * @description 0 keeps history forever.
+             * @default 90
+             * @enum {integer}
+             */
             retentionDays: 0 | 30 | 90 | 365;
         };
         WorkRecord: {
             id: string;
+            /** @enum {string} */
             kind: "assistant" | "model";
             /** @description Assistant ID, or engine ID for model tasks. */
             agentId: string;
             agentName: string;
             modelId: string;
+            /** @description First line of the first prompt. */
             title: string;
+            /**
+             * @description Live state when available; ended tasks are read-only.
+             * @enum {string}
+             */
             state: "starting" | "ready" | "working" | "waiting" | "failed" | "closed" | "ended";
+            /** Format: date-time */
             createdAt: string;
+            /** Format: date-time */
             updatedAt: string;
+            /** Format: date-time */
             endedAt: string | null;
         };
         WorkEvent: {
-            /** @description History sequence; independent of the live session sequence. */
+            /**
+             * Format: int64
+             * @description History sequence; independent of the live session sequence.
+             */
             seq: number;
+            /** @enum {string} */
             kind: "prompt" | "text" | "tool" | "permission" | "permission_resolved" | "done" | "failed" | "exited";
+            /** @description Event payload. Text uses {content:{type:text,text:...}}; other stored events retain their session payload. */
             data: unknown;
+            /** Format: date-time */
             at: string;
         };
         WorkPage: {
             items: components["schemas"]["WorkRecord"][];
+            /** @description Opaque cursor for the next page; null when exhausted. */
             nextBefore: string | null;
         };
         WorkEventsPage: {
             items: components["schemas"]["WorkEvent"][];
+            /**
+             * Format: int64
+             * @description Last returned sequence when more events exist; null when exhausted.
+             */
             nextAfter: number | null;
         };
         PromptEventData: {
@@ -1250,115 +1284,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    listWork: {
-        parameters: {
-            query?: { limit?: number; before?: string };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Task page */
-            200: {
-                headers: { [name: string]: unknown };
-                content: { "application/json": components["schemas"]["WorkPage"] };
-            };
-            403: components["responses"]["Error"];
-            default: components["responses"]["Error"];
-        };
-    };
-    deleteEndedWork: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Ended tasks deleted */
-            204: {
-                headers: { [name: string]: unknown };
-                content?: never;
-            };
-            403: components["responses"]["Error"];
-            default: components["responses"]["Error"];
-        };
-    };
-    deleteWork: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: { id: string };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Task deleted */
-            204: {
-                headers: { [name: string]: unknown };
-                content?: never;
-            };
-            403: components["responses"]["Error"];
-            default: components["responses"]["Error"];
-        };
-    };
-    listWorkEvents: {
-        parameters: {
-            query?: { after?: number; limit?: number };
-            header?: never;
-            path: { id: string };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description History event page */
-            200: {
-                headers: { [name: string]: unknown };
-                content: { "application/json": components["schemas"]["WorkEventsPage"] };
-            };
-            403: components["responses"]["Error"];
-            default: components["responses"]["Error"];
-        };
-    };
-    getHistorySettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description History retention */
-            200: {
-                headers: { [name: string]: unknown };
-                content: { "application/json": components["schemas"]["HistorySettings"] };
-            };
-            403: components["responses"]["Error"];
-            default: components["responses"]["Error"];
-        };
-    };
-    setHistorySettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: { content: { "application/json": components["schemas"]["HistorySettings"] } };
-        responses: {
-            /** @description Saved retention */
-            200: {
-                headers: { [name: string]: unknown };
-                content: { "application/json": components["schemas"]["HistorySettings"] };
-            };
-            403: components["responses"]["Error"];
-            default: components["responses"]["Error"];
-        };
-    };
-
     getStatus: {
         parameters: {
             query?: never;
@@ -1689,6 +1614,149 @@ export interface operations {
                     "application/json": string[];
                 };
             };
+            default: components["responses"]["Error"];
+        };
+    };
+    listWork: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description Opaque nextBefore cursor. */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Task page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkPage"];
+                };
+            };
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteEndedWork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ended tasks deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteWork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Task deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listWorkEvents: {
+        parameters: {
+            query?: {
+                after?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description History event page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkEventsPage"];
+                };
+            };
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getHistorySettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description History retention */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistorySettings"];
+                };
+            };
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    setHistorySettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistorySettings"];
+            };
+        };
+        responses: {
+            /** @description Saved retention */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistorySettings"];
+                };
+            };
+            403: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

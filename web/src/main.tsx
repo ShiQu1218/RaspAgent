@@ -17,8 +17,8 @@ import { AIClients } from "./screens/AIClients";
 import { Approvals } from "./screens/Approvals";
 import { ChatScreen } from "./screens/chat/ChatScreen";
 import { Engines } from "./screens/Engines";
-import { Files } from "./screens/Files";
-import { Home } from "./screens/Home";
+import { FilesScreen } from "./screens/files/FilesScreen";
+import { Computer } from "./screens/computer/Computer";
 import { wizardFinished, wizardStep } from "./screens/Setup/progress";
 import { Wizard } from "./screens/Setup/Wizard";
 import { Shares } from "./screens/Shares";
@@ -38,9 +38,9 @@ function screenFor(route: Route): ComponentType {
     case "work":
       return ChatScreen;
     case "files":
-      return Files;
+      return FilesScreen;
     case "computer":
-      return Home;
+      return Computer;
     case "approvals":
       return Approvals;
     case "welcome":
@@ -70,7 +70,7 @@ function App() {
     if (setupComplete === false && !wizardStep() && !wizardFinished()) location.hash = "#/welcome";
   }, [setupComplete]);
   const Screen = screenFor(route);
-  return <Shell route={route}>{route.name === "welcome" ? <Screen /> : <LegacyFrame Screen={Screen} />}</Shell>;
+  return <Shell route={route}>{["welcome", "files", "computer"].includes(route.name) ? <Screen /> : <LegacyFrame Screen={Screen} />}</Shell>;
 }
 
 createRoot(document.getElementById("root")!).render(

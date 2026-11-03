@@ -145,7 +145,7 @@ const zipFile = { name: "report.zip", mimeType: "application/zip", buffer: Buffe
 
 test.use({ timezoneId: "Asia/Taipei" });
 
-test("camera input opens the rear camera and uploads to the camera location", async ({ page }) => {
+test("camera uploads to the viewed folder", async ({ page }) => {
   const mock = await mockTransfer(page, "online-ready", {
     settings: {
       defaultLocation: { share: "Shared", folder: "Inbox" },
@@ -153,7 +153,9 @@ test("camera input opens the rear camera and uploads to the camera location", as
     },
   });
   await page.goto("/#/files");
-  await expect(page.getByTestId("photo-destination")).toContainText("Shared / Camera");
+  await page.getByRole("button", { name: "Shared", exact: true }).click();
+  await page.getByRole("button", { name: "Camera", exact: true }).click();
+  await page.getByRole("button", { name: "Add files" }).click();
   const camera = page.getByLabel("Take a photo");
   await expect(camera).toHaveAttribute("accept", "image/*");
   await expect(camera).toHaveAttribute("capture", "environment");
@@ -168,6 +170,9 @@ test("camera photo name uses the capture time and a collision keeps both", async
     existing: new Set(["Camera/photo-20261103-142530.jpg"]),
   });
   await page.goto("/#/files");
+  await page.getByRole("button", { name: "Shared", exact: true }).click();
+  await page.getByRole("button", { name: "Camera", exact: true }).click();
+  await page.getByRole("button", { name: "Add files" }).click();
   await takePhoto(page.getByLabel("Take a photo"));
   await expect(page.getByTestId("upload-status")).toContainText("photo-20261103-142530-2.jpg");
   expect(mock.puts.map((put) => put.path)).toEqual([
@@ -177,79 +182,16 @@ test("camera photo name uses the capture time and a collision keeps both", async
   expect(mock.puts.every((put) => !put.query.has("overwrite"))).toBe(true);
 });
 
-test("every upload shows its destination and can change it once", async ({ page }) => {
-  const mock = await mockTransfer(page, "online-ready", {
-    settings: { defaultLocation: { share: "Shared", folder: "Inbox" } },
-  });
-  await page.goto("/#/files");
-  await expect(page.getByTestId("file-destination")).toContainText("Shared / Inbox");
 
-  await page.getByRole("button", { name: "Change where the next file goes" }).click();
-  const picker = page.getByRole("dialog");
-  await picker.getByRole("button", { name: "Up one level" }).click();
-  await picker.getByRole("button", { name: "Reports" }).click();
-  await picker.getByRole("button", { name: "Use this folder" }).click();
-  await expect(page.getByTestId("file-destination")).toContainText("Shared / Reports");
 
-  await page.getByLabel("Upload a file").setInputFiles(textFile("one.txt"));
-  await expect(page.getByTestId("upload-status")).toContainText("Shared / Reports");
-  await expect(page.getByTestId("file-destination")).toContainText("Shared / Inbox");
-
-  await page.getByLabel("Upload a file").setInputFiles(textFile("two.txt"));
-  await expect(page.getByTestId("upload-status")).toContainText("two.txt");
-  expect(mock.puts.map((put) => put.path)).toEqual(["Reports/one.txt", "Inbox/two.txt"]);
-});
-
-test("upload settings save and reject a removed share", async ({ page }) => {
-  const mock = await mockTransfer(page, "online-ready", {
-    settings: { defaultLocation: { share: "Old drive", folder: "Inbox", invalid: true } },
-  });
-  await page.goto("/#/files");
-  await expect(page.getByRole("alert")).toContainText("was removed");
-  await page.getByRole("button", { name: "Upload locations" }).click();
-
-  const location = page.getByTestId("default-location");
-  await expect(location).toContainText("Old drive / Inbox");
-  await expect(location).toContainText("was removed");
-
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("alert")).toContainText("no longer inside a shared folder");
-  await expect(page.getByTestId("settings-saved")).toHaveCount(0);
-
-  await location.getByRole("button", { name: "Choose another" }).click();
-  const picker = page.getByRole("dialog");
-  await picker.getByRole("button", { name: "Reports" }).click();
-  await picker.getByRole("button", { name: "Use this folder" }).click();
-  await expect(location).toContainText("Shared / Reports");
-  await expect(location).not.toContainText("was removed");
-
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByTestId("settings-saved")).toBeVisible();
-  expect(mock.savedSettings.at(-1)?.defaultLocation).toEqual({ share: "Shared", folder: "Reports" });
-});
-
-test("dated subfolder setting creates the folder", async ({ page }) => {
-  const mock = await mockTransfer(page, "online-ready", {
-    settings: { cameraLocation: { share: "Shared", folder: "Camera" } },
-  });
-  await page.goto("/#/files");
-  await page.getByRole("button", { name: "Upload locations" }).click();
-  await page.getByLabel("Put each day's photos in their own folder").check();
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByTestId("settings-saved")).toBeVisible();
-  expect(mock.savedSettings.at(-1)?.cameraDatedSubfolder).toBe(true);
-
-  await page.getByRole("button", { name: "Back to files" }).click();
-  await takePhoto(page.getByLabel("Take a photo"));
-  await expect(page.getByTestId("upload-status")).toContainText("Shared / Camera / 2026-11-03");
-  expect(mock.created).toEqual(["Camera/2026-11-03"]);
-  expect(mock.puts[0].path).toBe("Camera/2026-11-03/photo-20261103-142530.jpg");
-});
 
 test("folder download link requests a zip", async ({ page }) => {
   const mock = await mockTransfer(page);
   await page.goto("/#/files");
-  await page.getByRole("button", { name: "Reports/" }).click();
+  await page.getByRole("button", { name: "Shared", exact: true }).click();
+  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await page.getByRole("button", { name: "Folder actions" }).click();
+  await expect(page.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0);
   const link = page.getByRole("link", { name: "Download this folder as a zip" });
   await expect(link).toHaveAttribute("href", "/api/v1/files/archive?share=Shared&path=Reports");
   const download = page.waitForEvent("download");
@@ -263,7 +205,8 @@ test("folder selection falls back to zip when the browser has no folder picker",
   });
   await mockTransfer(page);
   await page.goto("/#/files");
-  await expect(page.getByLabel("Upload a folder")).toHaveCount(0);
+  await expect(page.getByLabel("Upload folder", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Add files" }).click();
   await expect(page.getByTestId("folder-fallback")).toContainText("zip");
 });
 
@@ -277,7 +220,8 @@ test("folder upload creates its folders and keeps each file in place", async ({ 
   writeFileSync(join(album, "day 1", "a.txt"), "a");
   writeFileSync(join(album, "taken.txt"), "b");
   await page.goto("/#/files");
-  await page.getByLabel("Upload a folder").setInputFiles(album);
+  await page.getByRole("button", { name: "Add files" }).click();
+  await page.getByLabel("Upload folder", { exact: true }).setInputFiles(album);
   await expect(page.getByRole("alert")).toContainText("1 of 2 files");
   expect(mock.created).toEqual(["Inbox/album", "Inbox/album/day 1"]);
   expect(mock.puts.map((put) => put.path).sort()).toEqual(["Inbox/album/day 1/a.txt", "Inbox/album/taken.txt"]);
@@ -290,7 +234,8 @@ test("extract conflict asks before replacing", async ({ page }) => {
     archiveConflicts: ["notes.txt"],
   });
   await page.goto("/#/files");
-  await page.getByLabel("Upload a file").setInputFiles(zipFile);
+  await page.getByRole("button", { name: "Add files" }).click();
+  await page.getByLabel("Upload files", { exact: true }).setInputFiles(zipFile);
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Shared / Inbox");
   await dialog.getByRole("button", { name: "Extract" }).click();
@@ -310,7 +255,8 @@ test("extract conflict asks before replacing", async ({ page }) => {
 test("a zip can be kept as a zip instead of extracted", async ({ page }) => {
   const mock = await mockTransfer(page);
   await page.goto("/#/files");
-  await page.getByLabel("Upload a file").setInputFiles(zipFile);
+  await page.getByRole("button", { name: "Add files" }).click();
+  await page.getByLabel("Upload files", { exact: true }).setInputFiles(zipFile);
   await page.getByRole("button", { name: "Keep it as a zip" }).click();
   await expect(page.getByTestId("upload-status")).toContainText("report.zip");
   expect(mock.extracts).toHaveLength(0);
@@ -320,67 +266,44 @@ test("a zip can be kept as a zip instead of extracted", async ({ page }) => {
 test("send text to PC clipboard and read it back", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const mock = await mockTransfer(page);
-  await page.goto("/#/files");
-  await page.getByRole("button", { name: "PC clipboard" }).click();
+  await page.goto("/#/computer");
+  await page.getByRole("button", { name: "Send clipboard" }).click();
 
   await page.getByLabel("Text to send").fill("會議連結 🎉");
-  await page.getByRole("button", { name: "Send to PC" }).click();
+  await page.getByRole("button", { name: "Send to computer" }).click();
   await expect(page.getByTestId("clipboard-sent")).toBeVisible();
   expect(mock.clipboard).toBe("會議連結 🎉");
   await expect(page.getByLabel("Text to send")).toHaveValue("");
 
   mock.clipboard = "from the PC";
-  await page.getByRole("button", { name: "Read PC clipboard" }).click();
-  await expect(page.getByLabel("Text from the PC")).toHaveValue("from the PC");
+  await page.getByRole("button", { name: "Read computer clipboard" }).click();
+  await expect(page.getByLabel("Text from the computer")).toHaveValue("from the PC");
   await page.getByRole("button", { name: "Copy to this phone" }).click();
   await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("from the PC");
 
-  await page.getByRole("button", { name: "Back to files" }).click();
-  await page.getByRole("button", { name: "PC clipboard" }).click();
-  await expect(page.getByLabel("Text from the PC")).toHaveCount(0);
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Send clipboard" }).click();
+  await expect(page.getByLabel("Text from the computer")).toHaveCount(0);
 });
 
 test("clipboard explains when nobody is signed in", async ({ page }) => {
   const mock = await mockTransfer(page);
   mock.clipboardCode = "no_user_session";
-  await page.goto("/#/files");
-  await page.getByRole("button", { name: "PC clipboard" }).click();
-  await page.getByRole("button", { name: "Read PC clipboard" }).click();
-  await expect(page.getByRole("alert")).toContainText("Nobody is signed in on your PC");
+  await page.goto("/#/computer");
+  await page.getByRole("button", { name: "Send clipboard" }).click();
+  await page.getByRole("button", { name: "Read computer clipboard" }).click();
+  await expect(page.getByRole("alert")).toContainText("Nobody is signed in on your computer");
 
   await page.unrouteAll();
   await mockTransfer(page, "online-no-session");
-  await page.goto("/#/files");
+  await page.goto("/#/computer");
   await page.reload();
-  await page.getByRole("button", { name: "PC clipboard" }).click();
-  await expect(page.getByRole("alert")).toContainText("Nobody is signed in on your PC");
-  await expect(page.getByRole("button", { name: "Read PC clipboard" })).toBeDisabled();
+  await page.getByRole("button", { name: "Send clipboard" }).click();
+  await expect(page.getByRole("alert")).toContainText("Nobody is signed in on your computer");
+  await expect(page.getByRole("button", { name: "Read computer clipboard" })).toBeDisabled();
 });
 
-test("new folder can be created", async ({ page }) => {
-  const mock = await mockTransfer(page);
-  await page.goto("/#/files");
-  await page.getByRole("button", { name: "Change where the next file goes" }).click();
-  const picker = page.getByRole("dialog");
-  const name = picker.getByLabel("New folder");
-
-  await name.fill("CON");
-  await picker.getByRole("button", { name: "Create" }).click();
-  await expect(picker.getByRole("alert")).toContainText("Windows does not allow");
-
-  await name.fill("Reports");
-  await picker.getByRole("button", { name: "Create" }).click();
-  await expect(picker.getByRole("alert")).toContainText("already exists");
-
-  await name.fill("報告");
-  await picker.getByRole("button", { name: "Create" }).click();
-  await expect(picker.getByTestId("picker-path")).toContainText("Shared / 報告");
-  expect(mock.created).toEqual(["報告"]);
-
-  await picker.getByRole("button", { name: "Use this folder" }).click();
-  await expect(page.getByTestId("file-destination")).toContainText("Shared / 報告");
-});
 
 async function openChat(page: Page) {
   const mock = newAgentMock();
@@ -464,4 +387,83 @@ test("removing a failed attachment unblocks sending", async ({ page }) => {
   await expect(send).toBeDisabled();
   await page.getByRole("button", { name: "Remove bad.txt" }).click();
   await expect(send).toBeEnabled();
+});
+
+test("uploads use the viewed folder instead of the default and Back restores root", async ({ page }) => {
+  const mock = await mockTransfer(page, "online-ready", { settings: { defaultLocation: { share: "Shared", folder: "Inbox" } } });
+  await page.goto("/#/files");
+  await page.getByRole("button", { name: "Shared", exact: true }).click();
+  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await page.getByRole("button", { name: "Add files" }).click();
+  await expect(page.getByTestId("file-destination")).toContainText("Shared / Reports");
+  await page.getByLabel("Upload files", { exact: true }).setInputFiles(textFile());
+  await expect(page.getByTestId("upload-status")).toContainText("Shared / Reports");
+  expect(mock.puts[0].path).toBe("Reports/new.txt");
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "Reports", exact: true })).toBeVisible();
+});
+
+test("cancel aborts a transfer without reporting success", async ({ page }) => {
+  await mockTransfer(page);
+  let started = false;
+  await page.route("**/api/v1/files/content?*", async (route) => {
+    started = true;
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await route.fulfill({ status: 201 }).catch(() => undefined);
+  });
+  await page.goto("/#/files");
+  await page.getByRole("button", { name: "Add files" }).click();
+  await page.getByLabel("Upload files", { exact: true }).setInputFiles(textFile());
+  await expect.poll(() => started).toBe(true);
+  await page.getByRole("region", { name: "Transfers" }).getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByTestId("upload-status")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("multiple files upload in order to the default at root", async ({ page }) => {
+  const mock = await mockTransfer(page, "online-ready", { settings: { defaultLocation: { share: "Shared", folder: "Inbox" } } });
+  await page.goto("/#/files");
+  await page.getByRole("button", { name: "Add files" }).click();
+  await page.getByLabel("Upload files", { exact: true }).setInputFiles([textFile("one.txt"), textFile("two.txt")]);
+  await expect(page.getByTestId("upload-status")).toContainText("two.txt");
+  expect(mock.puts.map((put) => put.path)).toEqual(["Inbox/one.txt", "Inbox/two.txt"]);
+});
+
+test("removed default folder cannot silently redirect root uploads", async ({ page }) => {
+  await mockTransfer(page, "online-ready", { settings: { defaultLocation: { share: "Removed", folder: "", invalid: true } } });
+  await page.goto("/#/files");
+  await expect(page.getByRole("status")).toContainText("was removed");
+  await expect(page.getByRole("button", { name: "Add files" })).toBeDisabled();
+});
+
+test("finishing an upload refreshes the folder currently being viewed", async ({ page }) => {
+  await mockTransfer(page, "online-ready", { folders: { "Shared/": ["Inbox", "Reports"], "Shared/Reports": ["Report child"], "Shared/Inbox": ["Inbox child"] } });
+  let complete: () => void = () => undefined;
+  let started = false;
+  await page.route("**/api/v1/files/content?*", async (route) => {
+    await new Promise<void>((resolve) => { complete = resolve; started = true; });
+    await route.fulfill({ status: 201 });
+  });
+  await page.goto("/#/files");
+  await page.getByRole("button", { name: "Shared", exact: true }).click();
+  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await page.getByRole("button", { name: "Add files" }).click();
+  await page.getByLabel("Upload files", { exact: true }).setInputFiles(textFile());
+  await expect.poll(() => started).toBe(true);
+  await page.getByRole("button", { name: "Shared", exact: true }).click();
+  await page.getByRole("button", { name: "Inbox", exact: true }).click();
+  complete();
+  await expect(page.getByTestId("upload-status")).toContainText("Shared / Reports");
+  await expect(page.getByRole("button", { name: "Inbox child", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Report child", exact: true })).toHaveCount(0);
+});
+
+test("root uploads wait for destination settings, while a viewed folder remains usable", async ({ page }) => {
+  await mockTransfer(page);
+  await page.route("**/api/v1/settings/uploads", (route) => route.fulfill(failure(500, "unavailable")));
+  await page.goto("/#/files");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add files" })).toBeDisabled();
+  await page.getByRole("button", { name: "Shared", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Add files" })).toBeEnabled();
 });

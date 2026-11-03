@@ -1,3 +1,4 @@
+import { Alert, Button, Field } from "../../ui/primitives";
 import { useState } from "react";
 import { api, ApiError } from "../../api/client";
 import type { components } from "../../api/schema";
@@ -55,47 +56,38 @@ export function Clipboard({ onBack }: { onBack: () => void }) {
 
   const shown = signedIn ? failure : f.nobodySignedIn;
   return (
-    <main className="screen">
-      <div className="screen-head">
-        <h1 className="screen-title">{f.clipboard}</h1>
-        <button type="button" className="text-button" onClick={onBack}>
-          {f.back}
-        </button>
-      </div>
-      <p className="muted">{f.clipboardNote}</p>
+    <div>
+      <p className="meta">{f.clipboardNote}</p>
       {shown && (
-        <p role="alert" className="alert">
-          {shown}
-        </p>
+        <Alert tone="danger">{shown}</Alert>
       )}
-      <div className="form">
-        <label>
-          {f.textToSend}
-          <textarea rows={4} value={outgoing} onChange={(e) => setOutgoing(e.target.value)} />
-        </label>
-        <button type="button" className="button primary" disabled={!signedIn || !outgoing} onClick={() => void send()}>
+      <div>
+        <Field label={f.textToSend}>
+          <textarea className="input" rows={4} value={outgoing} onChange={(e) => setOutgoing(e.target.value)} />
+        </Field>
+        <Button variant="primary" disabled={!signedIn || !outgoing} onClick={() => void send()}>
           {f.sendToPc}
-        </button>
+        </Button>
         {sent && (
-          <p className="success" role="status" data-testid="clipboard-sent">
+          <p className="meta" role="status" data-testid="clipboard-sent">
             {f.sentToPc}
           </p>
         )}
-        <button type="button" className="button" disabled={!signedIn} onClick={() => void read()}>
+        <Button disabled={!signedIn} onClick={() => void read()}>
           {f.readPc}
-        </button>
+        </Button>
         {incoming !== null && (
           <>
-            <label>
-              {f.textFromPc}
-              <textarea rows={4} readOnly value={incoming} />
-            </label>
-            <button type="button" className="button" onClick={() => void copy()}>
+            <Field label={f.textFromPc}>
+              <textarea className="input" rows={4} readOnly value={incoming} />
+            </Field>
+            <Button onClick={() => void copy()}>
               {copied ? f.copied : f.copyToPhone}
-            </button>
+            </Button>
           </>
         )}
+        <Button onClick={onBack}>{t.action.cancel}</Button>
       </div>
-    </main>
+    </div>
   );
 }
