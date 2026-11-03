@@ -1,0 +1,102 @@
+# Raspberry Agent
+
+[繁體中文](README.zh-TW.md)
+
+Use a private website on a Raspberry Pi to wake, monitor and shut down a Windows PC from your phone. You can also transfer files, chat with local models, and run configurable AI agents. Tailscale is required; there is no public website or direct LAN access.
+
+**Hardware verification status:** installer flows end to end, release update and rollback on a real Pi, and Android browsers have not been verified on real hardware.
+
+## Requirements
+
+- Raspberry Pi 5 with a 64-bit Debian-based system for the Hub. The image build uses Raspberry Pi OS Bookworm arm64.
+- A Windows x64 PC and a phone with a browser.
+- Tailscale installed and signed in on every device, on the same tailnet (your private Tailscale network).
+- The Pi and PC on the same LAN. The PC needs wired Ethernet and BIOS/UEFI support for Wake-on-LAN; Wi-Fi wake is not supported.
+- Node.js, including `npx`, on whichever machine runs the Claude Code ACP adapter. Install and sign in to Claude Code there when using its own service.
+- Install any model server or agent you want to use separately. None is required for power, monitoring or file transfer.
+
+## Install the Pi Hub
+
+Release filenames below match the [release workflow](.github/workflows/release.yml). It creates drafts; assets are available to users only after a maintainer publishes a release. Download from [Releases](https://github.com/ShiQu1218/raspberry-agent/releases) and check `SHA256SUMS` before running downloaded software.
+
+### New Pi
+
+1. Download `raspagent-hub.img.xz` and write it with Raspberry Pi Imager.
+2. On the card's boot partition, create a plain text file named `raspagent-authkey` containing your Tailscale auth key. Linux mounts this partition at `/boot/firmware`.
+3. Boot the Pi. `packaging/pi/firstboot.sh` removes the key file before attempting to join Tailscale, then publishes the Hub with Tailscale Serve. A failed join needs a new key file. SSH is disabled in the image build.
+
+The scripts do not read a Tailscale auth key from Imager customization fields; use the file above.
+
+### Existing Pi
+
+Use a terminal on the Pi. Download `install.sh` from the release, inspect it, and install and sign in to Tailscale before running it:
+
+```sh
+sudo tailscale up
+sudo bash install.sh
+```
+
+The actual script is [packaging/pi/install.sh](packaging/pi/install.sh). It can install Tailscale if missing, but completing setup requires Tailscale to be signed in. In that case, run `sudo tailscale up`, then finish with:
+
+```sh
+sudo bash /usr/local/lib/raspagent/install.sh --finish
+```
+
+The installer downloads the Hub and service files, checks downloaded assets against release checksums, creates service accounts, and publishes `/run/raspagent/hub.sock` through `tailscale serve --bg`. Configuration is in `/etc/raspagent/hub.yaml`.
+
+## First run and Windows installation
+
+Open the HTTPS URL printed by the Pi installer, such as `https://<your-pi>.tailnet.ts.net`, from a device connected to Tailscale.
+
+The first visit opens a setup wizard: register the owner, install on Windows, pair with a code, check BIOS wake settings and test waking, then optionally add shared folders, engines and MCP access. You can leave and continue later from the same browser.
+
+The Windows installer is built from [packaging/windows/setup.iss](packaging/windows/setup.iss):
+
+1. Install and sign in to Tailscale on the PC.
+2. Download and run `RaspberryAgentSetup.exe` from the release. Administrator rights are required.
+3. For an unsigned installer, Windows SmartScreen may show “Windows protected your PC.” After checking the download source and checksum, use **More info → Run anyway** if you trust it. Do not disable SmartScreen globally.
+4. Enter the Hub HTTPS URL without a port and a current pairing code. The wizard's pairing step shows both.
+5. Choose whether to keep Tailscale running at the Windows login screen and whether to enable network adapter wake and disable Fast Startup. Both changes require your consent. BIOS settings remain manual.
+6. Sign out and back in to start the session helper registered by the installer. Engines, PC agents, commands and clipboard operations need a signed-in user.
+
+Pairing codes last 10 minutes, work once, and are invalidated after five failed attempts. The installer supports retrying with a new code. See [troubleshooting](docs/troubleshooting.md).
+
+## Add engines and agents on the website
+
+An **engine** serves a model through an OpenAI-compatible API. An **agent** uses ACP over standard input/output to carry out work. Nothing is hardcoded to LM Studio, Claude Code or Hermes: templates only pre-fill editable fields. Commands execute on the selected PC or Pi; saving a template does not install its software.
+
+### Engines
+
+In **Setup → Engines**, add an engine and choose its host.
+
+- **LM Studio:** install LM Studio and make `lms` available to the signed-in PC user. Select the template. It uses `lms server start`, `lms server stop`, health URL `http://127.0.0.1:1234/v1/models`, API base `http://127.0.0.1:1234/v1`, and `lms load {model} --context-length {context} -y` with context length `64000`. Review, save and start it.
+- **Custom server:** enter a name, host, its actual start command, optional stop command, health URL and OpenAI-compatible API base. URLs must use a literal loopback address such as `127.0.0.1`, not `localhost` or a LAN address. Under Advanced, set an absolute working directory and model listing/loading commands if needed. Use `{model}` and `{context}` in the load command. Keep the server bound to loopback.
+
+### Agents
+
+In **Setup → Agents**, add an agent, review the command and host, press **Test**, then save. Test executes the draft command; use only commands you trust.
+
+- **Claude Code:** the template runs `npx --yes @agentclientprotocol/claude-agent-acp@0.100.0`. Node.js must be available on that host. Choose **Claude Code + local model** to pre-fill `ANTHROPIC_BASE_URL={apiBase}`, `ANTHROPIC_AUTH_TOKEN=local` and `ANTHROPIC_MODEL={model}` under Advanced.
+- **Hermes:** it is optional and is not installed by the base installer. On the Pi, download `install-hermes.sh` from the release, inspect it, and replace the placeholder with an exact trusted tag or commit:
+
+  ```sh
+  sudo env HERMES_REF='<exact-tag-or-commit>' bash install-hermes.sh --yes
+  ```
+
+  [The script](packaging/pi/install-hermes.sh) replaces `/opt/hermes` with a root-owned installation. It does not schedule automatic updates; keep Hermes automatic updates off. It does not set an upstream auto-update option, so that setting cannot be confirmed from this repository. The spec records a spike with Hermes `0.22.6`, but this repository does not establish its upstream tag spelling. Select the Hermes agent template (`hermes acp`, host Pi), test and save it. Its local-model environment is editable.
+
+Pi agents and commands run as the unprivileged `raspagent-exec` account, separate from the Hub's `raspagent` account. PC agents run with the signed-in user's rights. Agents decide when to ask permission; a phone prompt is not a security boundary. Read [security](docs/security.md) before enabling them.
+
+In Chat, select an agent and then its own model or a local model; choose no agent for direct model chat. Local-model selection starts the engine and runs its configured load command. Only one local model runs at a time.
+
+## Features and limits
+
+- Wake, shut down and reboot the paired PC; show whether a user is signed in.
+- Live PC and Pi metrics; NVIDIA GPU metrics when `nvidia-smi` is available. No metric history.
+- Editable engines and ACP agents, model selection, streamed chat and agent permission prompts. No push notifications.
+- Shared-folder file uploads/downloads, folder zip transfer, new folders, camera uploads and chat attachments. No resumable transfers.
+- Text clipboard exchange by a human button press, with a signed-in PC user.
+- Per-client MCP tokens, permissions, website approvals and a 30-day audit log. MCP endpoint: `https://<your-pi>.tailnet.ts.net/mcp`. Create an AI client in Setup to get its token and a copyable Claude Code connection command.
+- English and Traditional Chinese UI. One PC and one human owner; no screen viewing, remote login or forced power-off.
+
+[Troubleshooting](docs/troubleshooting.md) · [Security and vulnerability reports](docs/security.md) · [MIT license](LICENSE)
