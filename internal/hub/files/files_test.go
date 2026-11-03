@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"mime"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -206,6 +208,35 @@ func download(t *testing.T, base string, size int64) {
 	tail, err := io.ReadAll(res.Body)
 	if err != nil || string(tail) != "end!" {
 		t.Fatalf("tail: %q %v", tail, err)
+	}
+}
+
+func TestDownloadKeepsTheFileName(t *testing.T) {
+	base, root := streamServer(t)
+	if err := os.Mkdir(filepath.Join(root, "album"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"IMG_0001.HEIC", "照片 1.jpg"} {
+		if err := os.WriteFile(filepath.Join(root, "album", name), []byte("photo"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		res, err := http.Get(base + "/api/v1/files/content?share=docs&path=" + url.QueryEscape("album/"+name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		kind, params, err := mime.ParseMediaType(res.Header.Get("Content-Disposition"))
+		if res.StatusCode != 200 || err != nil || kind != "attachment" || params["filename"] != name {
+			t.Fatalf("%s: status %d, header %q, parse error %v", name, res.StatusCode, res.Header.Get("Content-Disposition"), err)
+		}
+	}
+	res, err := http.Get(base + "/api/v1/files/content?share=docs&path=missing.jpg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode == 200 || res.Header.Get("Content-Disposition") != "" {
+		t.Fatalf("missing file: status %d, header %q", res.StatusCode, res.Header.Get("Content-Disposition"))
 	}
 }
 
