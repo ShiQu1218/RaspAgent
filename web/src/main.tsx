@@ -15,7 +15,8 @@ import { Activity } from "./screens/Activity";
 import { Agents } from "./screens/Agents";
 import { AIClients } from "./screens/AIClients";
 import { Approvals } from "./screens/Approvals";
-import { ChatScreen } from "./screens/chat/ChatScreen";
+import { NewTask } from "./screens/work/NewTask";
+import { Conversation } from "./screens/work/Conversation";
 import { Engines } from "./screens/Engines";
 import { FilesScreen } from "./screens/files/FilesScreen";
 import { Computer } from "./screens/computer/Computer";
@@ -35,8 +36,9 @@ const SETTINGS: Record<string, ComponentType> = {
 function screenFor(route: Route): ComponentType {
   switch (route.name) {
     case "new":
+      return NewTask;
     case "work":
-      return ChatScreen;
+      return Conversation;
     case "files":
       return FilesScreen;
     case "computer":
@@ -64,13 +66,16 @@ function LegacyFrame({ Screen }: { Screen: ComponentType }) {
 
 function App() {
   const route = useRoute();
+  useEffect(() => {
+    if (/^#\/?chat\/?$/.test(location.hash)) location.replace("#/");
+  }, [route]);
   const setupComplete = useLiveStatus().status?.setupComplete;
   // Only the first visit is sent here. Someone who left the wizard chose to, and gets a drawer link instead.
   useEffect(() => {
     if (setupComplete === false && !wizardStep() && !wizardFinished()) location.hash = "#/welcome";
   }, [setupComplete]);
   const Screen = screenFor(route);
-  return <Shell route={route}>{["welcome", "files", "computer"].includes(route.name) ? <Screen /> : <LegacyFrame Screen={Screen} />}</Shell>;
+  return <Shell route={route}>{["welcome", "files", "computer", "new", "work"].includes(route.name) ? <Screen /> : <LegacyFrame Screen={Screen} />}</Shell>;
 }
 
 createRoot(document.getElementById("root")!).render(

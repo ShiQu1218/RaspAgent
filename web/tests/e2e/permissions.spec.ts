@@ -87,7 +87,8 @@ test("approval shows client, machine and full command without truncation", async
   await page.goto("/#/approvals");
   const card = page.getByTestId("prompt-card");
   await expect(card).toContainText("Claude on the Pi");
-  await expect(card).toContainText("PC");
+  await expect(card).toContainText("Computer");
+  await card.getByText("Details", { exact: true }).click();
   await expect(card).toContainText("command_run");
   await expect(card).toContainText("END-OF-COMMAND");
 });
@@ -95,6 +96,7 @@ test("approval shows client, machine and full command without truncation", async
 test("long commands stay readable on a phone", async ({ page }) => {
   await setup(page, { approvals: [approval()] });
   await page.goto("/#/approvals");
+  await page.getByTestId("prompt-card").getByText("Details", { exact: true }).click();
   await expect(page.getByTestId("prompt-parameters")).toContainText("END-OF-COMMAND");
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   expect(overflow).toBe(false);
@@ -124,10 +126,13 @@ test("approval shows remaining time and expires visibly", async ({ page }) => {
 test("pending approval is visible from every screen", async ({ page }) => {
   const { hub } = await setup(page, { approvals: [approval()] });
   hub.pendingApprovals = 1;
-  for (const route of ["/#/home", "/#/files", "/#/chat", "/#/agents"]) {
+  for (const route of ["/#/home", "/#/files", "/#/", "/#/agents"]) {
     await page.goto(route);
+    await page.getByTestId("open-drawer").click();
     await expect(page.getByTestId("pending-approvals")).toContainText("1");
+    await page.keyboard.press("Escape");
   }
+  await page.getByTestId("open-drawer").click();
   await page.getByTestId("pending-approvals").click();
   await expect(page.getByTestId("prompt-card")).toBeVisible();
 });

@@ -4,7 +4,7 @@ import { fill, useI18n } from "../../i18n";
 import { CameraInput } from "../files/Camera";
 import { photoName } from "../files/transfer";
 
-export type Attachment = components["schemas"]["Attachment"];
+export type Attachment = components["schemas"]["Attachment"] & { file?: File };
 
 interface Item {
   key: number;
@@ -16,12 +16,13 @@ interface Item {
 }
 
 interface Props {
-  sessionId: string;
+  sessionId?: string;
+  expanded?: boolean;
   /** Sending must wait while `blocked`, so a message never leaves without what it promised. */
   onChange: (attachments: Attachment[], blocked: boolean) => void;
 }
 
-async function uploadAttachment(sessionId: string, name: string, file: File): Promise<Attachment> {
+export async function uploadAttachment(sessionId: string, name: string, file: File): Promise<Attachment> {
   const query = new URLSearchParams({ name });
   const response = await fetch(`/api/v1/sessions/${encodeURIComponent(sessionId)}/attachments?${query}`, {
     method: "POST",
@@ -32,7 +33,7 @@ async function uploadAttachment(sessionId: string, name: string, file: File): Pr
   return (await response.json()) as Attachment;
 }
 
-export function AttachmentPicker({ sessionId, onChange }: Props) {
+export function AttachmentPicker({ sessionId, expanded, onChange }: Props) {
   const { t } = useI18n();
   const s = t.session;
   const [items, setItems] = useState<Item[]>([]);
@@ -55,7 +56,7 @@ export function AttachmentPicker({ sessionId, onChange }: Props) {
   const send = async (key: number, name: string, file: File) => {
     update(key, { state: "sending" });
     try {
-      update(key, { state: "ready", attachment: await uploadAttachment(sessionId, name, file) });
+      update(key, { state: "ready", attachment: sessionId ? await uploadAttachment(sessionId, name, file) : { name, path: "", isImage: file.type.startsWith("image/"), file } });
     } catch {
       update(key, { state: "failed" });
     }
@@ -84,34 +85,34 @@ export function AttachmentPicker({ sessionId, onChange }: Props) {
   };
 
   return (
-    <div className="attachments">
+    <div className="work-attachments">
       {items.map((item) => (
-        <div key={item.key} className="attachment" data-testid="attachment">
+        <div key={item.key} className="work-attachments" data-testid="attachment">
           {item.preview && <img src={item.preview} alt="" />}
-          <span className="attachment-name">{item.name}</span>
-          {item.state === "sending" && <span className="muted">{s.attaching}</span>}
+          <span className="meta">{item.name}</span>
+          {item.state === "sending" && <span className="meta">{s.attaching}</span>}
           {item.state === "failed" && (
             <>
-              <span role="alert" className="error-text">
+              <span role="alert" className="meta">
                 {fill(s.attachFailed, { name: item.name })}
               </span>
-              <button type="button" className="text-action" onClick={() => void send(item.key, item.name, item.file)}>
+              <button type="button" className="btn btn-ghost" onClick={() => void send(item.key, item.name, item.file)}>
                 {t.files.retry}
               </button>
             </>
           )}
-          <button type="button" className="text-action" aria-label={fill(s.attachRemove, { name: item.name })} onClick={() => remove(item)}>
+          <button type="button" className="btn btn-ghost" aria-label={fill(s.attachRemove, { name: item.name })} onClick={() => remove(item)}>
             {t.engines.remove}
           </button>
         </div>
       ))}
-      <div className="attachment-actions">
-        <label className="chip upload">
+      {expanded && <div className="work-actions">
+        <label className="btn">
           {s.attachFile}
           <input type="file" className="sr-only" multiple onChange={onFile} />
         </label>
-        <CameraInput className="chip upload" onPhoto={(file) => add(file, photoName(file))} />
-      </div>
+        <CameraInput className="btn" onPhoto={(file) => add(file, photoName(file))} />
+      </div>}
     </div>
   );
 }

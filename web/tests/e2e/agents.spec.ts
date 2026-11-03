@@ -14,9 +14,8 @@ async function setup(page: Page, mock: AgentMock, state: "online-ready" | "offli
 
 async function openAgentSession(page: Page, mock: AgentMock) {
   await setup(page, mock);
-  await page.goto("/#/chat");
-  await page.getByRole("button", { name: /Claude Code/ }).click();
-  await page.getByRole("button", { name: "Use the agent's own model" }).click();
+  const id = openSession(mock);
+  await page.goto(`/#/work/${id}`);
   await expect(page.getByTestId("session-header")).toBeVisible();
   return mock.sessions[0].id;
 }
@@ -63,9 +62,12 @@ test.describe("chat flow", () => {
   test("choosing a local model shows loading then opens the session", async ({ page }) => {
     const mock = newAgentMock({ createDelayMs: 400 });
     await setup(page, mock);
-    await page.goto("/#/chat");
-    await page.getByRole("button", { name: /Claude Code/ }).click();
+    await page.goto("/#/");
+    await page.locator(".composer-target").click();
+    await page.getByTestId("agent-choice").filter({ hasText: "Claude Code" }).click();
     await page.getByRole("button", { name: /qwen-3\.8/ }).click();
+    await page.getByLabel("Message").fill("First task");
+    await page.getByRole("button", { name: "Send" }).click();
     await expect(page.getByRole("status")).toContainText("Loading qwen-3.8");
     await expect(page.getByTestId("session-header")).toContainText("qwen-3.8");
     await expect(page.getByLabel("Message")).toBeVisible();
@@ -77,21 +79,28 @@ test.describe("chat flow", () => {
       createFailures: [{ status: 400, code: "session_failed", message: "The model does not fit in memory" }],
     });
     await setup(page, mock);
-    await page.goto("/#/chat");
-    await page.getByRole("button", { name: /Claude Code/ }).click();
+    await page.goto("/#/");
+    await page.locator(".composer-target").click();
+    await page.getByTestId("agent-choice").filter({ hasText: "Claude Code" }).click();
     await page.getByRole("button", { name: /qwen-3\.8/ }).click();
+    await page.getByLabel("Message").fill("First task");
+    await page.getByRole("button", { name: "Send" }).click();
     await expect(page.getByRole("alert")).toContainText("The model does not fit in memory");
+    await page.getByText("Details", { exact: true }).click();
     await expect(page.getByTestId("engine-logs")).toContainText("port 1234 is already in use");
-    await expect(page.getByText("larger or smaller context")).toBeVisible();
+    await expect(page.getByText("context length")).toBeVisible();
   });
 
   test("a typed model ID can be used", async ({ page }) => {
     const mock = newAgentMock();
     await setup(page, mock);
-    await page.goto("/#/chat");
-    await page.getByRole("button", { name: /Claude Code/ }).click();
+    await page.goto("/#/");
+    await page.locator(".composer-target").click();
+    await page.getByTestId("agent-choice").filter({ hasText: "Claude Code" }).click();
     await page.getByLabel("Model ID").fill("my/custom-model");
     await page.getByRole("button", { name: "Use this model" }).click();
+    await page.getByLabel("Message").fill("First task");
+    await page.getByRole("button", { name: "Send" }).click();
     await expect(page.getByTestId("session-header")).toContainText("my/custom-model");
     expect(mock.created[0].localModel).toEqual({ engineId: "e1", id: "my/custom-model" });
   });
@@ -101,7 +110,9 @@ test.describe("chat flow", () => {
     await openAgentSession(page, mock);
     const card = page.getByTestId("prompt-card");
     await expect(card).toContainText("Write note.txt");
+    await card.getByText("Details", { exact: true }).click();
     await expect(card).toContainText("END-OF-CONTENT");
+    await expect(card).toHaveCSS("background-color", "rgb(255, 240, 244)");
     for (const name of ["Allow once", "Allow always", "Reject"]) {
       await expect(card.getByRole("button", { name })).toBeVisible();
     }
@@ -139,7 +150,7 @@ test.describe("chat flow", () => {
 
     const second = await context.newPage();
     await setup(second, mock);
-    await second.goto("/#/chat");
+    await second.goto(`/#/work/${mock.sessions[0].id}`);
     await second.getByTestId("prompt-card").getByRole("button", { name: "Reject" }).click();
     await expect(second.getByTestId("prompt-card")).toHaveCount(0);
     await expect(page.getByTestId("prompt-card")).toHaveCount(0);
@@ -194,11 +205,12 @@ test.describe("chat flow", () => {
     });
     await openAgentSession(page, mock);
     await expect(page.getByRole("alert")).toContainText("agent exited");
+    await page.getByText("Details", { exact: true }).click();
     await expect(page.getByTestId("session-output")).toContainText("panic: out of memory");
     await expect(page.getByLabel("Message")).toHaveCount(0);
-    await page.getByRole("button", { name: "New session" }).click();
-    await expect(page.getByRole("button", { name: /Claude Code/ })).toBeVisible();
-    expect(mock.closed).toHaveLength(1);
+    await page.getByRole("button", { name: "Start a new task with the same assistant" }).click();
+    await expect(page.getByLabel("Message")).toBeVisible();
+    expect(mock.closed).toHaveLength(0);
   });
 
   test("Pi agent with PC off offers turning on the PC", async ({ page }) => {
@@ -207,13 +219,15 @@ test.describe("chat flow", () => {
       createFailures: [{ status: 503, code: "pc_offline", message: "pc_offline: the PC must be online" }],
     });
     const { hub } = await setup(page, mock, "offline");
-    await page.goto("/#/chat");
-    await page.getByRole("button", { name: /Hermes/ }).click();
+    await page.goto("/#/");
+    await page.locator(".composer-target").click();
+    await page.getByTestId("agent-choice").filter({ hasText: "Hermes" }).click();
     await page.getByRole("button", { name: /qwen-3\.8/ }).click();
-    await expect(page.getByRole("alert")).toContainText("Your PC needs to be on");
-    await page.getByRole("button", { name: "Turn on" }).click();
+    await page.getByLabel("Message").fill("First task");
+    await page.getByRole("button", { name: "Send" }).click();
+
     await expect.poll(() => hub.posts.some((post) => post.includes("/power/wake"))).toBe(true);
-    await expect(page.getByRole("status")).toContainText("Turning on your PC");
+    await expect(page.getByRole("status")).toContainText("Waking your computer");
     hub.state = "online-ready";
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(page.getByTestId("session-header")).toContainText("qwen-3.8");
@@ -225,7 +239,9 @@ test.describe("chat flow", () => {
       initialEvents: [{ kind: "config", data: [modelOption, thinkingOption] }],
     });
     await openAgentSession(page, mock);
-    const thinking = page.getByLabel("Thinking");
+    await page.getByRole("button", { name: "Task actions" }).click();
+    await page.getByRole("button", { name: "Model and thinking" }).click();
+    const thinking = page.getByLabel("Thinking", { exact: true });
     await expect(thinking.getByRole("option")).toHaveText(["Quick", "Deep"]);
     await thinking.selectOption("high");
     await expect.poll(() => mock.configs).toEqual([{ optionId: "depth", value: "high" }]);
@@ -234,7 +250,7 @@ test.describe("chat flow", () => {
       sessionUpdate: "config_option_update",
       configOptions: [modelOption],
     });
-    await expect(page.getByLabel("Thinking")).toHaveCount(0);
+    await expect(page.getByLabel("Thinking", { exact: true })).toHaveCount(0);
     await expect(page.getByLabel("Model", { exact: true }).getByRole("option")).toHaveText(["Sonnet", "Opus"]);
   });
 
@@ -244,8 +260,11 @@ test.describe("chat flow", () => {
       initialEvents: [{ kind: "commands", data: { sessionUpdate: "available_commands_update", availableCommands } }],
     });
     await openAgentSession(page, mock);
-    await page.getByLabel("Thinking").selectOption("high");
+    await page.getByRole("button", { name: "Task actions" }).click();
+    await page.getByRole("button", { name: "Model and thinking" }).click();
+    await page.getByLabel("Thinking", { exact: true }).selectOption("high");
     await expect.poll(() => mock.prompts).toEqual(["/effort high"]);
+    await expect(page.getByTestId("message-user")).toHaveCount(0);
   });
 
   test("hidden controls: an agent with no commands shows no command list", async ({ page }) => {
@@ -253,7 +272,7 @@ test.describe("chat flow", () => {
     await openAgentSession(page, mock);
     await page.getByLabel("Message").fill("/");
     await expect(page.getByTestId("command-list")).toHaveCount(0);
-    await expect(page.getByLabel("Thinking")).toHaveCount(0);
+    await expect(page.getByLabel("Thinking", { exact: true })).toHaveCount(0);
     await expect(page.getByLabel("Model", { exact: true })).toHaveCount(0);
   });
 
@@ -282,12 +301,15 @@ test.describe("chat flow", () => {
     await setup(page, mock);
     const held = openSession(mock);
     mock.sessions[0].modelId = "other-model";
-    await page.goto("/#/chat");
+    await page.goto("/#/");
+    await page.locator(".composer-target").click();
     await page.getByTestId("agent-choice").filter({ hasText: "Claude Code" }).click();
     await page.getByRole("button", { name: /qwen-3\.8/ }).click();
+    await page.getByLabel("Message").fill("First task");
+    await page.getByRole("button", { name: "Send" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("other-model");
-    await dialog.getByRole("button", { name: "Close it and load" }).click();
+    await dialog.getByRole("button", { name: "End it and load" }).click();
     await expect(page.getByTestId("session-header")).toContainText("qwen-3.8");
     expect(mock.closed).toEqual([held]);
   });
@@ -300,16 +322,23 @@ test.describe("chat flow", () => {
     let sent: Record<string, unknown> = {};
     await page.route("**/api/v1/chat", (route) => {
       sent = route.request().postDataJSON() as Record<string, unknown>;
-      return route.fulfill({ contentType: "text/event-stream", body: 'event: delta\ndata: "ok"\n\n' });
+      mock.work = [{ id: "m1", kind: "model", agentId: "e1", agentName: "LM Studio", modelId: "qwen-3.8", title: "Hi", state: "ready", createdAt: "2026-11-03T09:00:00Z", updatedAt: "2026-11-03T09:00:00Z", endedAt: null }];
+      return route.fulfill({ contentType: "text/event-stream", body: 'event: work\ndata: {"id":"m1"}\n\nevent: delta\ndata: "ok"\n\nevent: done\ndata: null\n\n' });
     });
-    await page.goto("/#/chat");
-    await page.getByRole("button", { name: /LM Studio/ }).click();
+    await page.goto("/#/");
+    await page.locator(".composer-target").click();
+    await page.getByTestId("engine-choice").click();
     await page.getByLabel("Model", { exact: true }).selectOption("qwen-3.8");
-    await page.getByLabel("Thinking").selectOption("high");
+    await page.getByLabel("Thinking", { exact: true }).selectOption("high");
+    await page.getByRole("button", { name: "Use this model" }).click();
     await page.getByLabel("Message").fill("Hi");
-    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.getByTestId("message-assistant")).toHaveText("ok");
     expect(sent).toMatchObject({ engineId: "e1", model: "qwen-3.8", reasoning: "high" });
+    await page.getByLabel("Message").fill("Next");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.getByTestId("message-user")).toHaveCount(2);
+    expect(sent).toMatchObject({ workId: "m1", reasoning: "high" });
   });
 });
 

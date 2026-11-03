@@ -23,6 +23,7 @@ export const hermes: Schemas["Agent"] = {
 export const localModel: Schemas["LocalModel"] = { engineId: "e1", engineName: "LM Studio", id: "qwen-3.8" };
 
 export interface AgentMock {
+  work: Schemas["WorkRecord"][];
   agents: Schemas["Agent"][];
   models: Schemas["LocalModel"][];
   sessions: Schemas["AgentSession"][];
@@ -47,6 +48,7 @@ export interface AgentMock {
 
 export function newAgentMock(overrides: Partial<AgentMock> = {}): AgentMock {
   return {
+    work: [],
     agents: [claude],
     models: [localModel],
     sessions: [],
@@ -91,7 +93,7 @@ export function openSession(mock: AgentMock, agent: Schemas["Agent"] = claude): 
 
 /** Answers the agent, model, session and settings routes the way the Hub does, from shared state. */
 export async function routeAgents(page: Page, mock: AgentMock) {
-  await page.route(/\/api\/v1\/(agents|models|sessions|settings)(\/|\?|$)/, async (route) => {
+  await page.route(/\/api\/v1\/(agents|models|sessions|settings|work)(\/|\?|$)/, async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const path = url.pathname.replace("/api/v1", "");
@@ -99,6 +101,22 @@ export async function routeAgents(page: Page, mock: AgentMock) {
     const body = () => request.postDataJSON() as Record<string, unknown>;
     const parts = path.split("/").filter(Boolean);
 
+    if (parts[0] === "work") {
+      const live = mock.sessions.map((session): Schemas["WorkRecord"] => ({ ...session, kind: "assistant", state: session.state === "loading-model" ? "starting" : session.state, title: ((mock.events[session.id] ?? []).find((event) => event.kind === "prompt")?.data as { text?: string })?.text?.split("\n")[0] ?? session.agentName, modelId: session.modelId ?? "", updatedAt: session.createdAt, endedAt: null }));
+      const records = [...live, ...mock.work.filter((work) => !live.some((item) => item.id === work.id))];
+      if (parts.length === 1) {
+        const offset = Number(url.searchParams.get("before") ?? 0);
+        const limit = Number(url.searchParams.get("limit") ?? 30);
+        return route.fulfill({ json: { items: records.slice(offset, offset + limit), nextBefore: records.length > offset + limit ? String(offset + limit) : null } });
+      }
+      if (parts[2] === "events") {
+        const after = Number(url.searchParams.get("after") ?? 0);
+        const limit = Number(url.searchParams.get("limit") ?? 200);
+        const events = (mock.events[parts[1]] ?? []).filter((event) => event.seq > after);
+        return route.fulfill({ json: { items: events.slice(0, limit), nextAfter: events.length > limit ? events[limit - 1].seq : null } });
+      }
+      if (method === "DELETE") { mock.work = mock.work.filter((work) => work.id !== parts[1]); return route.fulfill({ status: 204 }); }
+    }
     if (path === "/models") return route.fulfill({ json: mock.models });
     if (path === "/agents/templates") {
       return route.fulfill({ json: [{ name: "Hermes", host: "pi", start: "hermes acp" }] });
@@ -169,6 +187,8 @@ export async function routeAgents(page: Page, mock: AgentMock) {
     }
     switch (parts[2]) {
       case undefined:
+        mock.work.push({ ...session, kind: "assistant", modelId: session.modelId ?? "", title: session.agentName, state: "ended", updatedAt: session.createdAt, endedAt: session.createdAt });
+        pushEvent(mock, id, "exited", {});
         mock.closed.push(id);
         mock.sessions = mock.sessions.filter((candidate) => candidate.id !== id);
         return route.fulfill({ status: 204 });
@@ -182,6 +202,7 @@ export async function routeAgents(page: Page, mock: AgentMock) {
       case "prompt":
         mock.prompts.push(body().text as string);
         mock.promptBodies.push(body() as unknown as Schemas["SessionPrompt"]);
+        pushEvent(mock, id, "prompt", { text: body().text, attachments: ((body().attachments ?? []) as { name: string }[]).map((item) => item.name) });
         session.state = "working";
         return route.fulfill({ status: 202, body: "" });
       case "cancel":

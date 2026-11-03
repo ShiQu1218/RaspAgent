@@ -1,0 +1,11 @@
+.work-page { flex: 1; display: flex; flex-direction: column; gap: var(--space-3); }
+.work-intro { margin-top: auto; display: flex; flex-direction: column; gap: var(--space-3); }
+.work-intro + .work-composer { margin-top: 0; }
+.work-messages { display: flex; flex-direction: column; gap: var(--space-4); flex: 1; }
+.work-composer { position: sticky; bottom: 0; margin-top: auto; }
+.work-attachments, .work-target-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.work-attachments img { max-width: var(--space-7); max-height: var(--space-7); }
+.work-target-row > :first-child { flex: 1; }
+.work-actions { display: flex; gap: var(--space-2); }
+
+.work-composer .composer { position: static; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); }

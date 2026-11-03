@@ -3,11 +3,6 @@ export interface SessionEvent {
   kind: string;
   data: unknown;
 }
-export interface StoredPrompt {
-  text: string;
-  afterSeq: number;
-  attachments?: string[];
-}
 export interface PermissionOption {
   optionId: string;
   name: string;
@@ -35,13 +30,11 @@ export type Item =
   | { type: "user"; text: string; attachments?: string[] }
   | { type: "assistant"; text: string }
   | { type: "thought"; text: string }
-  | { type: "tool"; id: string; title: string; status: string };
+  | { type: "tool"; id: string; title: string; status: string; detail?: unknown };
 
 export interface SessionState {
   lastSeq: number;
   timeline: Item[];
-  /** Prompts not yet placed, because no later event has arrived. */
-  queued: StoredPrompt[];
   busy: boolean;
   exited: boolean;
   permissions: Permission[];
@@ -53,16 +46,13 @@ export interface SessionState {
 
 export type SessionAction =
   | { type: "event"; event: SessionEvent }
-  | { type: "prompt"; prompt: StoredPrompt }
-  | { type: "drop-prompt"; prompt: StoredPrompt }
   | { type: "answered"; id: string }
   | { type: "config-value"; optionId: string; value: string };
 
-export function initialState(prompts: StoredPrompt[], busy: boolean): SessionState {
+export function initialState(busy = false): SessionState {
   return {
     lastSeq: 0,
     timeline: [],
-    queued: prompts,
     busy,
     exited: false,
     permissions: [],
@@ -73,8 +63,6 @@ export function initialState(prompts: StoredPrompt[], busy: boolean): SessionSta
   };
 }
 
-const promptItem = (prompt: StoredPrompt): Item => ({ type: "user", text: prompt.text, attachments: prompt.attachments });
-
 function appendChunk(timeline: Item[], type: "assistant" | "thought", text: string): Item[] {
   const last = timeline[timeline.length - 1];
   return last?.type === type
@@ -82,13 +70,13 @@ function appendChunk(timeline: Item[], type: "assistant" | "thought", text: stri
     : [...timeline, { type, text }];
 }
 
-function applyTool(timeline: Item[], data: { toolCallId?: string; title?: string; status?: string }): Item[] {
+function applyTool(timeline: Item[], data: { toolCallId?: string; title?: string; status?: string; rawInput?: unknown; content?: unknown }): Item[] {
   const id = data.toolCallId ?? "";
   const index = timeline.findIndex((item) => item.type === "tool" && item.id === id);
-  if (index < 0) return [...timeline, { type: "tool", id, title: data.title ?? id, status: data.status ?? "pending" }];
+  if (index < 0) return [...timeline, { type: "tool", id, title: data.title ?? id, status: data.status ?? "pending", detail: data.rawInput ?? data.content }];
   return timeline.map((item, position) =>
     position === index && item.type === "tool"
-      ? { ...item, title: data.title ?? item.title, status: data.status ?? item.status }
+      ? { ...item, title: data.title ?? item.title, status: data.status ?? item.status, detail: data.rawInput ?? data.content ?? item.detail }
       : item,
   );
 }
@@ -118,16 +106,14 @@ interface RawEvent {
 }
 
 function applyEvent(state: SessionState, event: SessionEvent): SessionState {
-  // A prompt sent before this event belongs ahead of it, including after a reload.
-  const placed = state.queued.filter((prompt) => prompt.afterSeq < event.seq);
-  const base: SessionState = {
-    ...state,
-    lastSeq: event.seq,
-    queued: state.queued.filter((prompt) => prompt.afterSeq >= event.seq),
-    timeline: [...state.timeline, ...placed.map(promptItem)],
-  };
+  const base = { ...state, lastSeq: event.seq };
   const data = (event.data ?? {}) as RawEvent;
   switch (event.kind) {
+    case "prompt": {
+      const prompt = event.data as { text: string; attachments?: string[] };
+      if (/^\/effort(?:\s|$)/.test(prompt.text)) return base;
+      return { ...base, busy: true, failure: null, timeline: [...base.timeline, { type: "user", ...prompt }] };
+    }
     case "text":
     case "thought": {
       const text = data.content?.text;
@@ -165,10 +151,6 @@ export function reduceSession(state: SessionState, action: SessionAction): Sessi
   switch (action.type) {
     case "event":
       return action.event.seq > state.lastSeq ? applyEvent(state, action.event) : state;
-    case "prompt":
-      return { ...state, queued: [...state.queued, action.prompt], failure: null };
-    case "drop-prompt":
-      return { ...state, queued: state.queued.filter((prompt) => prompt !== action.prompt) };
     case "answered":
       return { ...state, permissions: state.permissions.filter((item) => item.id !== action.id) };
     case "config-value":
@@ -179,16 +161,6 @@ export function reduceSession(state: SessionState, action: SessionAction): Sessi
         ),
       };
   }
-}
-
-/** Everything to show, with prompts no event has followed yet at the end. */
-export function visibleItems(state: SessionState): Item[] {
-  return [...state.timeline, ...state.queued.map(promptItem)];
-}
-
-/** A prompt no event has followed yet means work is still running, even right after a reload. */
-export function isWorking(state: SessionState): boolean {
-  return !state.exited && (state.busy || state.queued.length > 0);
 }
 
 /** `/effort` values come from the command's hint, such as "low | medium | high". */

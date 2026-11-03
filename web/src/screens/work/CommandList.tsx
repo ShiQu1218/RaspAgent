@@ -15,11 +15,11 @@ export function CommandList({ commands, input, onPick }: Props) {
   const matches = commands.filter((command) => command.name.toLowerCase().includes(typed)).slice(0, MAX_SHOWN);
   if (matches.length === 0) return null;
   return (
-    <div className="command-list" data-testid="command-list">
+    <div className="work-commands" data-testid="command-list">
       {matches.map((command) => (
-        <button key={command.name} type="button" className="command-choice" onClick={() => onPick(command.name)}>
-          <span className="command-name">/{command.name}</span>
-          {command.description && <span className="muted">{command.description}</span>}
+        <button key={command.name} type="button" className="btn btn-ghost" onClick={() => onPick(command.name)}>
+          <span className="mono">/{command.name}</span>
+          {command.description && <span className="meta">{command.description}</span>}
         </button>
       ))}
     </div>

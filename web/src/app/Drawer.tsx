@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { api } from "../api/client";
 import type { components } from "../api/schema";
 import { useI18n } from "../i18n";
@@ -7,8 +7,11 @@ import { Icon } from "../ui/Icon";
 import { StatusDot, type Tone } from "../ui/primitives";
 import { useLiveStatus } from "./LiveStatus";
 import { workHref, type Route } from "./routes";
+import { hasEnded } from "../screens/work/data";
+import { Button } from "../ui/primitives";
 
-type AgentSession = components["schemas"]["AgentSession"];
+type Work = components["schemas"]["WorkRecord"];
+type WorkPage = components["schemas"]["WorkPage"];
 
 function Mark() {
   // A raspberry drawn as its drupelets: the product's name as its symbol.
@@ -41,22 +44,53 @@ function computerTone(state: string | undefined): Tone {
 export function DrawerContent({ route, onNavigate }: { route: Route; onNavigate: () => void }) {
   const { t } = useI18n();
   const { status } = useLiveStatus();
-  const [tasks, setTasks] = useState<AgentSession[]>([]);
+  const [tasks, setTasks] = useState<Work[]>([]);
+  const [nextBefore, setNextBefore] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const pageCount = useRef(1);
+  const generation = useRef(0);
   const pending = status?.pendingApprovals ?? 0;
 
   useEffect(() => {
     let current = true;
-    api<AgentSession[]>("/sessions").then(
-      (next) => {
-        if (current) setTasks(next);
-      },
-      // The drawer stays usable when the task list cannot load.
-      () => undefined,
-    );
+    pageCount.current = 1;
+    generation.current++;
+    setLoading(false);
+    const refresh = async () => {
+      const request = ++generation.current;
+      const items: Work[] = [];
+      let before: string | null = null;
+      try {
+        for (let page = 0; page < pageCount.current; page++) {
+          const next: WorkPage = await api(`/work?limit=30${before ? `&before=${encodeURIComponent(before)}` : ""}`);
+          items.push(...next.items); before = next.nextBefore;
+          if (!before) break;
+        }
+        if (current && request === generation.current) { setTasks(items); setNextBefore(before); }
+      } catch { /* The navigation stays usable when history is unavailable. */ }
+    };
+    void refresh();
+    window.addEventListener("work-changed", refresh);
+    const timer = setInterval(() => void refresh(), 15000);
     return () => {
       current = false;
+      window.removeEventListener("work-changed", refresh);
+      clearInterval(timer);
     };
   }, [route.name, route.params[0]]);
+
+  const showMore = async () => {
+    if (!nextBefore || loading) return;
+    setLoading(true);
+    const request = ++generation.current;
+    try {
+      const page = await api<WorkPage>(`/work?limit=30&before=${encodeURIComponent(nextBefore)}`);
+      if (request !== generation.current) return;
+      setTasks((current) => [...current, ...page.items.filter((item) => !current.some((task) => task.id === item.id))]);
+      setNextBefore(page.nextBefore);
+      pageCount.current++;
+    } finally { setLoading(false); }
+  };
 
   const onClick = (event: MouseEvent) => {
     if ((event.target as Element).closest("a")) onNavigate();
@@ -97,18 +131,20 @@ export function DrawerContent({ route, onNavigate }: { route: Route; onNavigate:
           <span className="drawer-link-label">{t.wizard.resume}</span>
         </a>
       )}
-      {tasks.length > 0 && <div className="drawer-group-title">{t.shell.inProgress}</div>}
-      {tasks.map((task) => (
+      {[false, true].map((ended) => <div key={String(ended)}>
+      {tasks.some((task) => hasEnded(task) === ended) && <div className="drawer-group-title">{ended ? t.shell.recent : t.shell.inProgress}</div>}
+      {tasks.filter((task) => hasEnded(task) === ended).map((task) => (
         <a
           key={task.id}
           className="drawer-link"
           href={workHref(task.id)}
           aria-current={route.name === "work" && route.params[0] === task.id ? "page" : undefined}
         >
-          <span className="drawer-link-label">{task.agentName}</span>
-          {task.state === "waiting" && <span className="count-pill">{t.shell.needsApproval}</span>}
+          <span className="drawer-link-label" title={task.title}>{task.title || task.agentName}</span>
+          {task.state === "waiting" && <span className="count-pill" aria-label={t.shell.needsApproval}>1</span>}
         </a>
-      ))}
+      ))}</div>)}
+      {nextBefore && <Button variant="ghost" disabled={loading} onClick={() => void showMore().catch(() => undefined)}>{t.work.showMore}</Button>}
       <div className="drawer-spacer" />
       <a className="drawer-link" href="#/settings" aria-current={current("settings")} data-testid="nav-settings">
         <Icon name="settings" />

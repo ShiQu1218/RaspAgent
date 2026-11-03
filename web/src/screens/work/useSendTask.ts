@@ -1,0 +1,80 @@
+import { useRef, useState } from "react";
+import { api, ApiError, type Status } from "../../api/client";
+import { fill, useI18n } from "../../i18n";
+import { uploadAttachment, type Attachment } from "./AttachmentPicker";
+import { sendModel } from "./modelStream";
+import { workChanged, type Schemas, type Target } from "./data";
+
+export const startedSessions = new Map<string, Schemas["AgentSession"]>();
+export function useSendTask() {
+  const { t } = useI18n();
+  const [progress, setProgress] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [logs, setLogs] = useState<string[] | null>(null);
+  const [conflict, setConflict] = useState<Schemas["AgentSession"] | null>(null);
+  const decision = useRef<((answer: boolean) => void) | null>(null);
+  const pendingSession = useRef<{ target: string; session: Schemas["AgentSession"] } | null>(null);
+  const resolveConflict = (answer: boolean) => { decision.current?.(answer); decision.current = null; setConflict(null); };
+  const retryOffline = async <T,>(action: () => Promise<T>): Promise<T> => {
+    try { return await action(); } catch (error) {
+      if (!(error instanceof ApiError) || error.code !== "pc_offline") throw error;
+      setProgress(t.chat.wakingPc);
+      await api("/power/wake", { method: "POST" });
+      const deadline = Date.now() + 180_000;
+      while (Date.now() < deadline) {
+        const status = await api<Status>("/status");
+        if (status.pc.state === "online-ready") return action();
+        if (["wake-timeout", "incompatible", "unpaired"].includes(status.pc.state)) throw new Error(t.work.wakeFailed);
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+      throw new Error(t.work.wakeFailed);
+    }
+  };
+  const send = async (text: string, target: Target, attachments: Attachment[], sessionId?: string) => {
+    setError(null); setLogs(null); setProgress(t.work.sending);
+    try {
+      if (target.kind === "model") {
+        setProgress(t.work.startingModel);
+        await retryOffline(async () => {
+          const engines = await api<Schemas["Engine"][]>("/engines");
+          if (engines.find((engine) => engine.id === target.id)?.status.state !== "ready") await api(`/engines/${encodeURIComponent(target.id)}/start`, { method: "POST" });
+        });
+        await retryOffline(() => sendModel({ engineId: target.id, messages: [{ role: "user", content: text }], ...(target.model ? { model: target.model.id } : {}), ...(target.reasoning ? { reasoning: target.reasoning } : {}) }, (id) => { location.hash = `#/work/${encodeURIComponent(id)}`; }));
+      } else {
+        let id = sessionId;
+        if (!id) {
+          const key = JSON.stringify(target);
+          let session = pendingSession.current?.target === key ? pendingSession.current.session : undefined;
+          if (!session) {
+            const create = () => api<Schemas["AgentSession"]>("/sessions", { method: "POST", body: { agentId: target.id, ...(target.model ? { localModel: target.model } : {}) } });
+            setProgress(target.model ? fill(t.chat.loadingModel, { model: target.model.id }) : t.work.starting);
+            try { session = await retryOffline(create); } catch (error) {
+              if (!(error instanceof ApiError) || error.code !== "session_conflict") throw error;
+              const sessions = await api<Schemas["AgentSession"][]>("/sessions");
+              const holder = sessions.find((item) => item.modelId) ?? sessions[0];
+              if (!holder) throw error;
+              setConflict(holder);
+              if (!await new Promise<boolean>((resolve) => { decision.current = resolve; })) throw new Error(t.work.cancelled);
+              await api(`/sessions/${encodeURIComponent(holder.id)}`, { method: "DELETE" }); workChanged();
+              session = await retryOffline(create);
+            }
+            pendingSession.current = { target: key, session };
+            startedSessions.set(session.id, session); workChanged();
+          }
+          id = session.id;
+        }
+        const uploaded = await Promise.all(attachments.map((item) => item.file ? uploadAttachment(id!, item.name, item.file) : item));
+        setProgress(t.work.sending);
+        await retryOffline(() => api(`/sessions/${encodeURIComponent(id!)}/prompt`, { method: "POST", body: { text, ...(uploaded.length ? { attachments: uploaded } : {}) } }));
+        pendingSession.current = null;
+        workChanged(); location.hash = `#/work/${encodeURIComponent(id)}`;
+      }
+    } catch (error) {
+      setError(error instanceof Error ? error.message : t.error.unreachable);
+      const engineId = target.kind === "model" ? target.id : target.model?.engineId;
+      if (engineId) setLogs(await api<string[]>(`/engines/${encodeURIComponent(engineId)}/logs`).catch(() => null));
+      throw error;
+    } finally { setProgress(null); }
+  };
+  return { send, progress, error, logs, conflict, resolveConflict };
+}

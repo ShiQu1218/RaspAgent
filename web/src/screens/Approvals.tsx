@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import type { components } from "../api/schema";
 import { fill, useI18n } from "../i18n";
-import { PromptCard } from "./chat/PromptCard";
+import { ApprovalCard as PromptCard } from "./work/ApprovalCard";
 
 type Approval = components["schemas"]["Approval"];
 

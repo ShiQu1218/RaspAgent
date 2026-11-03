@@ -1,0 +1,163 @@
+import { useEffect, useRef, useState } from "react";
+import { api, ApiError } from "../../api/client";
+import { useRoute } from "../../app/routes";
+import { useDrawerButton } from "../../app/Shell";
+import { useI18n } from "../../i18n";
+import { Button, Disclosure, Field, Menu, ScreenHeader } from "../../ui/primitives";
+import { Sheet } from "../../ui/Sheet";
+import { ApprovalCard } from "./ApprovalCard";
+import { Composer } from "./Composer";
+import { findWork, hasEnded, loadHistory, workChanged, type Schemas, type Work } from "./data";
+import { Message } from "./Message";
+import { sendModel, seedModel, stopModel, useModelStream } from "./modelStream";
+import { effortValues, initialState, type ConfigOption, type SessionState } from "./sessionState";
+import { ToolSteps } from "./ToolSteps";
+import { startedSessions, useSendTask } from "./useSendTask";
+import { useSession } from "./useSession";
+import "./work.css";
+
+export function Conversation() {
+  const id = useRoute().params[0] ?? "";
+  return <LoadConversation key={id} id={id} />;
+}
+
+function LoadConversation({ id }: { id: string }) {
+  const { t } = useI18n();
+  const menuButton = useDrawerButton();
+  const [work, setWork] = useState<Work | null>(null);
+  const [failure, setFailure] = useState(false);
+  useEffect(() => {
+    let current = true;
+    const refresh = () => findWork(id).then((next) => {
+      if (current) { setWork(next); setFailure(false); if (hasEnded(next)) clearInterval(timer); }
+    }, () => { if (current) setFailure(true); });
+    void refresh();
+    const timer = setInterval(() => void refresh(), 5000);
+    window.addEventListener("work-changed", refresh);
+    return () => { current = false; clearInterval(timer); window.removeEventListener("work-changed", refresh); };
+  }, [id]);
+  if (work) return hasEnded(work) ? <HistoryConversation key={`ended:${id}`} work={work} /> : work.kind === "assistant" ? <AssistantConversation work={work} /> : <ModelConversation work={work} />;
+  const session = startedSessions.get(id);
+  if (session) return <AssistantConversation work={{ ...session, state: session.state === "loading-model" ? "starting" : session.state, kind: "assistant", modelId: session.modelId ?? "", title: "", updatedAt: session.createdAt, endedAt: null }} />;
+  return <><ScreenHeader menuButton={menuButton} title={t.shell.newTask} /><div className="page">{failure && <p className="alert" role="alert">{t.work.loadFailed}</p>}</div></>;
+}
+
+function HistoryConversation({ work }: { work: Work }) {
+  const { t } = useI18n();
+  const [state, setState] = useState(initialState());
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { let current = true; loadHistory(work.id).then((next) => { if (current) setState({ ...next, permissions: [] }); }, () => { if (current) setError(t.work.loadFailed); }); return () => { current = false; }; }, [work.id, t]);
+  return <ConversationView work={work} state={state} ended error={error} />;
+}
+
+function AssistantConversation({ work }: { work: Work }) {
+  const { t } = useI18n();
+  const { state, dispatch, gone } = useSession({ id: work.id, agentId: work.agentId, agentName: work.agentName, modelId: work.modelId, state: work.state === "ended" ? "closed" : work.state, createdAt: work.createdAt });
+  const sender = useSendTask();
+  const [failure, setFailure] = useState<string | null>(null);
+  const [answering, setAnswering] = useState(false);
+  const path = `/sessions/${encodeURIComponent(work.id)}`;
+  const report = (error: unknown) => setFailure(error instanceof Error ? error.message : t.error.unreachable);
+  const setOption = async (optionId: string, value: string) => {
+    setFailure(null);
+    try { await api(`${path}/config`, { method: "POST", body: { optionId, value } }); dispatch({ type: "config-value", optionId, value }); } catch (error) { report(error); }
+  };
+  const answer = async (id: string, optionId: string) => {
+    setAnswering(true); setFailure(null);
+    try { await api(`${path}/permissions/${encodeURIComponent(id)}`, { method: "POST", body: { optionId } }); dispatch({ type: "answered", id }); workChanged(); }
+    catch (error) { if (error instanceof ApiError && error.code === "already_answered") dispatch({ type: "answered", id }); else report(error); }
+    finally { setAnswering(false); }
+  };
+  if (gone) return <HistoryConversation work={{ ...work, state: "ended" }} />;
+  return <ConversationView work={work} state={state} ended={state.exited} error={failure || sender.error} progress={sender.progress} answering={answering} onAnswer={(id, option) => void answer(id, option)}
+    onOption={(id, value) => void setOption(id, value)} onEffort={(value) => void api(`${path}/prompt`, { method: "POST", body: { text: `/effort ${value}` } }).catch(report)}
+    onSend={(text, attachments) => sender.send(text, { kind: "assistant", id: work.agentId }, attachments, work.id)}
+    onStop={() => void api(`${path}/cancel`, { method: "POST" }).catch(report)}
+    onEnd={async () => { await api(path, { method: "DELETE" }); startedSessions.delete(work.id); workChanged(); }} />;
+}
+
+function ModelConversation({ work }: { work: Work }) {
+  const { t } = useI18n();
+  const run = useModelStream(work.id);
+  const [error, setError] = useState<string | null>(null);
+  const [models, setModels] = useState<Schemas["LocalModel"][]>([]);
+  const [model, setModel] = useState(run?.model ?? work.modelId);
+  const [reasoning, setReasoning] = useState(run?.reasoning ?? "");
+  useEffect(() => { void api<Schemas["LocalModel"][]>("/models").then(setModels, () => undefined); }, []);
+  useEffect(() => {
+    if (run || work.state === "working") return;
+    // shortcut: POST streams cannot resume after reload; use live replay when the API provides it.
+    let current = true;
+    loadHistory(work.id).then((state) => { if (current) seedModel(work.id, state); }, () => { if (current) setError(t.work.loadFailed); });
+    return () => { current = false; };
+  }, [run, work.id, work.state, t]);
+  const state = run?.state ?? initialState(work.state === "working");
+  const offered = models.filter((candidate) => candidate.engineId === work.agentId);
+  const thinking = offered.find((candidate) => candidate.id === model)?.reasoningOptions ?? [];
+  const options: ConfigOption[] = offered.length ? [{ id: "model", name: t.chat.model, category: "model", currentValue: model, options: [{ value: "", name: t.chat.defaultChoice }, ...offered.map((item) => ({ value: item.id, name: item.id }))] }] : [];
+  if (thinking.length) options.push({ id: "reasoning", name: t.chat.thinking, category: "thought_level", currentValue: reasoning, options: [{ value: "", name: t.chat.defaultChoice }, ...thinking.map((value) => ({ value, name: value }))] });
+  return <ConversationView work={work} state={{ ...state, config: options }} error={error} ended={false} progress={!run && work.state === "working" ? t.work.waitingForReply : null}
+    onOption={(id, value) => { if (id === "model") { setModel(value); setReasoning(""); } else setReasoning(value); }}
+    onSend={run ? async (text) => {
+      setError(null);
+      const messages: Schemas["ChatRequest"]["messages"] = state.timeline.flatMap((item) => item.type === "user" || item.type === "assistant" ? [{ role: item.type, content: item.text }] : []);
+      const sameModel = model === work.modelId;
+      try { await sendModel({ ...(sameModel ? { workId: work.id } : {}), engineId: work.agentId, messages: [...messages, { role: "user", content: text }], ...(model ? { model } : {}), ...(reasoning ? { reasoning } : {}) }, (id) => { if (!sameModel) location.hash = `#/work/${encodeURIComponent(id)}`; }); }
+      catch (error) { setError(error instanceof Error ? error.message : t.error.unreachable); throw error; }
+    } : undefined} onStop={() => stopModel(work.id)}
+    // shortcut: model tasks have no end operation that preserves history; connect it when the API provides it.
+    onEnd={async () => { throw new Error(t.work.modelEndUnavailable); }} />;
+}
+
+function ConversationView({ work, state, ended, error, progress, answering, onAnswer, onOption, onEffort, onSend, onStop, onEnd }: {
+  work: Work; state: SessionState; ended: boolean; error?: string | null; progress?: string | null; answering?: boolean;
+  onAnswer?: (id: string, option: string) => void; onOption?: (id: string, value: string) => void; onEffort?: (value: string) => void;
+  onSend?: (text: string, attachments: Schemas["Attachment"][]) => Promise<void>; onStop?: () => void; onEnd?: () => Promise<void>;
+}) {
+  const { t } = useI18n();
+  const [settings, setSettings] = useState(false);
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [ending, setEnding] = useState(false);
+  const [following, setFollowing] = useState(true);
+  const bottom = useRef<HTMLDivElement>(null);
+  const followingRef = useRef(true);
+  useEffect(() => {
+    const container = document.querySelector(".app-main");
+    const onScroll = () => { if (container) { followingRef.current = container.scrollHeight - container.scrollTop - container.clientHeight < 80; setFollowing(followingRef.current); } };
+    container?.addEventListener("scroll", onScroll);
+    return () => container?.removeEventListener("scroll", onScroll);
+  }, []);
+  useEffect(() => { if (followingRef.current) bottom.current?.scrollIntoView({ block: "end" }); }, [state.timeline, state.permissions]);
+  const title = work.title || state.timeline.find((item) => item.type === "user")?.text.split("\n")[0] || work.agentName;
+  const efforts = state.config.some((option) => option.category === "thought_level") ? [] : effortValues(state.commands);
+  const options = state.config.filter((option) => ["model", "thought_level"].includes(option.category ?? ""));
+  const startSame = () => { localStorage.setItem("work:target", JSON.stringify({ kind: work.kind, id: work.agentId })); location.hash = "#/"; };
+  return <><ScreenHeader menuButton={useDrawerButton()} title={title} subtitle={`${work.agentName} · ${t.pc}`} actions={!ended && <Menu label={t.work.actions} items={[
+    ...((options.length || efforts.length) ? [{ label: t.work.options, onSelect: () => setSettings(true) }] : []),
+    { label: t.work.endTask, danger: true, onSelect: () => setConfirmEnd(true) },
+  ]} />} /><div className="page work-page">
+    <div data-testid="session-header" className="meta mono">{work.agentName}{work.modelId ? ` · ${work.modelId}` : ""}</div>
+    <div className="work-messages" aria-live="polite">{state.timeline.map((item, index, items) => {
+      if (item.type === "tool") {
+        if (items[index - 1]?.type === "tool") return null;
+        const group = [];
+        for (let next = index; next < items.length && items[next].type === "tool"; next++) group.push(items[next] as Extract<typeof item, { type: "tool" }>);
+        return <ToolSteps key={index} items={group} />;
+      }
+      if (item.type === "thought") return <Disclosure key={index} summary={t.session.thought}><p className="meta">{item.text}</p></Disclosure>;
+      return <Message key={index} {...item} />;
+    })}
+      {!ended && state.permissions.map((permission) => <ApprovalCard key={permission.id} title={permission.title} parameters={permission.parameters} choices={permission.options.map((option) => ({ id: option.optionId, name: option.name, kind: option.kind }))} disabled={answering} onChoose={(choice) => onAnswer?.(permission.id, choice)} />)}
+      {(error || state.failure || actionError) && <p className="alert" role="alert">{t.work.sendFailed} {error || state.failure || actionError}</p>}
+      {state.output && <Disclosure summary={t.work.details}><pre className="mono" data-testid="session-output">{state.output}</pre></Disclosure>}
+      {!onSend && progress && <p className="meta" role="status">{progress}</p>}
+      {!following && <button className="jump-latest" onClick={() => { followingRef.current = true; setFollowing(true); bottom.current?.scrollIntoView({ block: "end" }); }}>{t.work.jumpLatest}</button>}
+    </div>
+    {ended ? <div><p className="meta">{t.session.ended}</p><Button onClick={startSame}>{t.work.startSame}</Button></div> : onSend && <Composer sessionId={work.id} model={work.kind === "model"} target={work.agentName} working={state.busy} disabled={!!progress} commands={state.commands} onSend={onSend} onStop={onStop}>{progress && <p className="meta" role="status">{progress}</p>}</Composer>}
+    <div ref={bottom} />
+    {settings && <Sheet title={t.work.options} onClose={() => setSettings(false)}>{options.map((option) => <Field key={option.id} label={option.category === "model" ? t.chat.model : t.chat.thinking} hint={work.kind === "model" && option.category === "model" ? t.work.modelChangeHint : undefined}><select className="input" aria-label={option.category === "model" ? t.chat.model : t.chat.thinking} disabled={work.kind === "model" && state.busy} value={option.currentValue} onChange={(event) => onOption?.(option.id, event.target.value)}>{option.options.map((choice) => <option key={choice.value} value={choice.value}>{choice.name}</option>)}</select></Field>)}
+      {efforts.length > 0 && <Field label={t.chat.thinking}><select className="input" aria-label={t.chat.thinking} defaultValue="" disabled={state.busy} onChange={(event) => onEffort?.(event.target.value)}><option value="">{t.chat.defaultChoice}</option>{efforts.map((value) => <option key={value}>{value}</option>)}</select></Field>}<Button onClick={() => setSettings(false)}>{t.work.done}</Button></Sheet>}
+    {confirmEnd && <Sheet title={t.work.endConfirm} onClose={() => setConfirmEnd(false)}><p>{t.work.endBody}</p><div className="sheet-actions"><Button disabled={ending} onClick={() => setConfirmEnd(false)}>{t.action.cancel}</Button><Button variant="danger" disabled={ending} onClick={() => { setEnding(true); void onEnd?.().then(() => setConfirmEnd(false), (error: unknown) => { setActionError(error instanceof Error ? error.message : t.error.unreachable); setConfirmEnd(false); }).finally(() => setEnding(false)); }}>{t.work.endTask}</Button></div></Sheet>}
+  </div></>;
+}

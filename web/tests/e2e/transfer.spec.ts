@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { components } from "../../src/api/schema";
-import { newAgentMock, routeAgents } from "./agents-mock";
+import { newAgentMock, openSession, routeAgents } from "./agents-mock";
 import { mockEngines, mockMetrics, readyEngine } from "./features";
 import { mockHub, type PcState } from "./mock";
 
@@ -322,10 +322,10 @@ async function openChat(page: Page) {
     }
     return route.fulfill({ status: 201, json: { name, path: `C:\\work\\${name}`, isImage: name.endsWith(".jpg") } });
   });
-  await page.goto("/#/chat");
-  await page.getByRole("button", { name: /Claude Code/ }).click();
-  await page.getByRole("button", { name: "Use the agent's own model" }).click();
+  const id = openSession(mock);
+  await page.goto(`/#/work/${id}`);
   await expect(page.getByTestId("session-header")).toBeVisible();
+  await page.getByRole("button", { name: "Add attachments" }).click();
   return { mock, uploads, fail };
 }
 
