@@ -540,3 +540,146 @@ type enginehost.Host interface {
 - [ ] **Step 5: `[User]` Run the phone flow from outside the home network:** wake, start engine, chat, transfer, shut down.
 - [ ] **Step 6: Commit** `docs: add release checklist results`.
 - [ ] **Step 7: Ask the user** whether to push to GitHub and publish the first release. Do neither without approval.
+
+---
+
+## Milestone 4B: Agents and local models
+
+Implements spec section 15. Run Tasks 19 to 22 after Task 13 and before Task 14, because Task 14 reuses the prompt card built here.
+
+**Review Focus for this milestone:**
+
+1. **Phone sleeps while a permission prompt waits:** on return the card is still there and answerable, and a second tab's answer is not applied twice. Tested in Tasks 19 and 21.
+2. **The agent process dies mid-prompt:** the session shows the failure and stderr tail rather than spinning forever. Tested in Task 19.
+3. **A model will not load or does not fit:** the chat states the reason, shows engine output and suggests a larger or smaller context. Tested in Task 20.
+4. **A user pastes a broken agent command:** the Test button reports the real failure before they rely on it. Tested in Tasks 20 and 22.
+5. **A Pi agent uses a PC model while the PC is off:** the session reports that the PC must be on, and turning it on is one tap. Tested in Tasks 21 and 22.
+
+### Task 19: ACP client and session manager `[Codex]`
+
+**Files:**
+- Create: `internal/agent/acp/{client.go,client_test.go}`, `internal/agent/session/agents.go`, `internal/agent/session/agents_test.go`
+
+**Interfaces:**
+- Produces:
+
+```go
+type acp.Event struct { Seq int64; Kind string; Data json.RawMessage }
+// Kind: text, thought, tool, permission, permission_resolved, commands, config, usage, done, failed, exited
+type acp.Session struct { /* one agent process */ }
+func acp.Start(ctx context.Context, cmd *exec.Cmd, cwd string) (*acp.Session, error)
+func (*acp.Session) Prompt(ctx context.Context, text string) error
+func (*acp.Session) Cancel(ctx context.Context) error
+func (*acp.Session) AnswerPermission(id, optionID string) error
+func (*acp.Session) SetConfig(ctx context.Context, optionID, value string) error
+func (*acp.Session) Events(after int64) ([]acp.Event, <-chan struct{})
+func (*acp.Session) Close() error
+const acp.EventBufferBytes = 8 << 20
+```
+
+The fake agent for tests is a re-executed test binary that speaks JSON-RPC over stdio, as `TestSessionProcess` does.
+
+- [ ] **Step 1: Write failing tests:**
+  - `TestInitializeThenNewSession`: sends `protocolVersion: 1`, and a higher version from the agent fails with a clear error.
+  - `TestTextChunksBecomeOrderedEvents`: `agent_message_chunk` updates produce `text` events with rising `Seq`.
+  - `TestPermissionWaitsWithoutTimeout`: a `session/request_permission` stays pending 2 seconds and resolves only after `AnswerPermission`.
+  - `TestSecondPermissionAnswerIsRejected`: returns `ErrAlreadyAnswered`, and the agent receives one response.
+  - `TestUnknownOptionIsRejected`: an option the agent did not offer is refused and nothing is sent.
+  - `TestAgentDeathFailsPendingPrompt`: the process exiting mid-prompt yields a `failed` event carrying the stderr tail.
+  - `TestUnknownUpdatesAreIgnored`: an unknown `sessionUpdate` and an unknown client request get no crash, and the request gets JSON-RPC `-32601`.
+  - `TestEventsReplayAfterSeq`: `Events(n)` returns only later events.
+  - `TestBufferDropsOldestButKeepsPendingPermission`: past `EventBufferBytes`, old text is dropped and a pending permission survives.
+  - `TestCancelSendsSessionCancel`.
+  - `TestIdleSessionEndsAfterThirtyMinutes`: with a fake clock, no client and no pending prompt ends it; a pending permission keeps it alive.
+- [ ] **Step 2: Run.** `go test ./internal/agent/acp ./internal/agent/session`. Expected: FAIL.
+- [ ] **Step 3: Implement** with stdlib JSON-RPC. Advertise no `fs` or `terminal` client capability. Run under the same job object or process group as engines, with the `raspagent-exec` command on the Pi.
+- [ ] **Step 4: Run.** Expected: PASS on Windows, and on the real Pi by copying the test binary.
+- [ ] **Step 5: Commit** `feat: add ACP client and agent sessions`.
+
+### Task 20: Agents, models and customization API `[Claude drafts contract, Codex implements]`
+
+**Files:**
+- Create: `internal/hub/agents/{agents.go,templates.go,agents_test.go}`, `internal/hub/models/{models.go,models_test.go}`, `internal/hub/server/agents.go`, `internal/hub/store/migrations/0007_agents.sql`
+- Modify: `api/openapi.yaml`, `internal/hub/engines/{definition.go,engines.go,templates.go}`
+
+**Interfaces:**
+- Produces: `agents.Definition{ID, Name, Host, Start, WorkingDir, LocalModelEnv map[string]string}`; `models.Ref{Source string /* agent|local */, EngineID, ID string}`; `models.Manager` with `List(ctx) ([]Model, error)` and `Ensure(ctx, ref) (apiBase string, err error)`.
+- Routes: `/agents` CRUD, `/agents/templates`, `/agents/{id}/duplicate`, `POST /agents/test`, `/models`, `/settings/import`.
+
+- [ ] **Step 1: `[Claude]` Add the routes and fields to `api/openapi.yaml`**, with `x-op-class`. `POST /agents/test` is `engine-config`, runs the draft command through ACP `initialize` and `session/new`, and returns its name, version, command count, config options, or the stderr tail.
+- [ ] **Step 2: Write failing tests:**
+  - `TestAgentCommandChangeNeedsConfirmation`, and the same for `LocalModelEnv`.
+  - `TestTemplatesPinVersions`: no template runs an unpinned package or `-y` latest.
+  - `TestAgentTestReportsBrokenCommand`: a command that exits returns its stderr tail with status 200 and `ok: false`.
+  - `TestDuplicateCreatesEditableCopy`: a new ID, name suffixed, and the source is unchanged.
+  - `TestPlaceholdersAreExpanded`: `{apiBase}`, `{model}` and `{context}`; an unknown placeholder is rejected at save with its name.
+  - `TestModelNameCannotInjectCommands`: a model ID containing `;` or quotes reaches `loadCommand` as one argument.
+  - `TestEnsureStartsEngineAndLoads`: start, ready, load, once under concurrent calls.
+  - `TestEnsureStopsPreviousLocalModel`.
+  - `TestEnsureReportsLoadFailure`: returns command output and suggests changing `contextLength`.
+  - `TestFreeTextModelIsAllowed`: an ID not in any list is accepted for a local engine.
+  - `TestImportValidatesEverythingFirst`: one bad item imports nothing.
+  - `TestExportImportRoundTrip`: export excludes secret env values, and import reports which values must be re-entered.
+- [ ] **Step 3: Run.** `go test ./internal/hub/agents ./internal/hub/models ./internal/hub/server`. Expected: FAIL.
+- [ ] **Step 4: Implement.** Env keys matching the secret-name rule from Task 13 are write-only: reads return `"[set]"`. Templates: Claude Code (`claude-agent-acp` pinned to a tested version), Claude Code with a local model, and Hermes (`hermes acp`), which sets its strictest approval option if one exists.
+- [ ] **Step 5: Run.** Expected: PASS.
+- [ ] **Step 6: Commit** `feat: add agents, model loading and customization API`.
+
+### Task 21: Hub session routes and Pi-to-PC model access `[Codex]`
+
+**Files:**
+- Create: `internal/hub/sessions/{sessions.go,sessions_test.go}`, `internal/hub/server/sessions.go`, `internal/hub/modelproxy/{proxy.go,proxy_test.go}`
+- Modify: `api/openapi.yaml` (Claude reviews), `internal/agent/service/api.go`
+- Delete: the `cli` engine type: `internal/hub/chat/cli.go`, `internal/agent/session/chat.go`, their tests, and its templates and contract value. A migration removes saved `cli` engines.
+
+**Interfaces:**
+- Consumes: `acp.Session`, `models.Manager`, `ops.Runner`.
+- Routes: `POST /sessions`, `GET /sessions`, `DELETE /sessions/{id}`, `GET /sessions/{id}/events?after=` (SSE), `POST /sessions/{id}/prompt`, `/cancel`, `/config`, `/permissions/{requestId}`.
+
+- [ ] **Step 1: Write failing tests:**
+  - `TestSessionCreateEnsuresModelThenStartsAgent`: local model env reaches only that process.
+  - `TestReconnectReplaysMissedEvents`.
+  - `TestPermissionAnswerIsHumanOnlyAndAudited`: bearer tokens get `401`, and the audit has agent, tool and choice.
+  - `TestTwoTabsAnswerOnce`: the second gets `409` and both views converge.
+  - `TestMCPCannotAnswerPrompts`: no MCP tool reaches a permission.
+  - `TestProxyTokenIsScopedToOneSession`: rejected after the session closes, and rejected for another engine.
+  - `TestProxyAllowsOnlyModelPaths`: only `/v1/*` of the selected engine.
+  - `TestPiAgentWithPCOffFailsClearly`: returns `pc_offline`, and nothing starts.
+  - `TestRemovingCliEnginesMigrates`.
+- [ ] **Step 2: Run.** `go test ./internal/hub/sessions ./internal/hub/modelproxy ./internal/hub/server`. Expected: FAIL.
+- [ ] **Step 3: Implement.** The proxy listens on loopback on the Pi on a random port for each session, because Pi agents need a plain URL, and requires the session token as the API key. It forwards through the Agent to the engine.
+- [ ] **Step 4: Run.** Expected: PASS.
+- [ ] **Step 5: Commit** `feat: add agent sessions and scoped model access`.
+
+### Task 22: Agent chat and customization screens `[Claude]`
+
+**Files:**
+- Create: `web/src/screens/chat/{ChatScreen.tsx,AgentPicker.tsx,ModelPicker.tsx,PromptCard.tsx,CommandList.tsx,ToolLine.tsx}`, `web/src/screens/Agents.tsx`, `web/src/screens/AgentForm.tsx`, `web/tests/e2e/agents.spec.ts`
+- Modify: `web/src/screens/Chat.tsx` (removed), `web/src/screens/EngineForm.tsx`, `web/src/app/Shell.tsx`
+
+**Interfaces:**
+- Consumes: Tasks 20 and 21 routes.
+- Produces: `<PromptCard>`, which Task 14 reuses for AI approvals.
+
+- [ ] **Step 1: Write failing Playwright tests** at 390x844:
+  - `choosing a local model shows loading then opens the session`.
+  - `model failure shows the reason and engine output`.
+  - `a typed model ID can be used`.
+  - `permission card shows full parameters and every option the agent offered`.
+  - `question options appear as buttons`.
+  - `card survives reload and a second tab's answer clears it`.
+  - `typing slash lists commands and filtering 233 commands stays responsive`.
+  - `tool activity shows as a compact line`.
+  - `agent crash shows the error and a new session action`.
+  - `Pi agent with PC off offers turning on the PC`.
+  - `test button reports success and failure before saving`.
+  - `form opens with only name, command and where it runs; advanced fields are one tap away`.
+  - `duplicate opens an editable copy`.
+  - `env editor adds, removes and hides secret values`.
+  - `export then import restores agents and lists values to re-enter`.
+  - `hidden controls: an agent with no commands shows no command list`.
+- [ ] **Step 2: Run.** `npm --prefix web run test:e2e -- agents`. Expected: FAIL.
+- [ ] **Step 3: Implement the screens.** Agents and engines share one settings area. The form states that the agent may act without asking, and that PC agents have the user's rights. Plain words, with command-line detail under Advanced.
+- [ ] **Step 4: Run.** Expected: PASS.
+- [ ] **Step 5: Real check.** Update the Hub and Agent. `[User]` on a phone: Claude Code with a local model answers a Write prompt, runs a `/` command and answers a question; Hermes on the Pi uses a PC model; Strata as a model. Record any feature that fails, and hide it.
+- [ ] **Step 6: Commit** `feat: add agent chat and customization screens`.

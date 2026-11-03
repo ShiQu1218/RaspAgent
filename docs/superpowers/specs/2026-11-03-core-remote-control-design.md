@@ -235,6 +235,18 @@ The wizard guides the user through the BIOS Wake-on-LAN setting, which software 
 
 ## 12. Verification
 
+### Customization
+
+Everything here is editable in the website without touching files, and a new user should not need to read a manual.
+
+- The agent form opens with only name, command and where it runs. Other fields sit under Advanced.
+- A Test button runs the draft agent before saving and reports its name, what it offers, or the real error.
+- Any agent or engine can be duplicated, then edited.
+- The model menu accepts a typed model ID as well as listed ones.
+- Environment values are edited as a list, and secret values are hidden after saving.
+- Agents and engines can be exported and imported as a file so people can share setups. Secrets are never exported, and import lists the values to re-enter.
+- Unknown placeholders are rejected on save, naming the placeholder.
+
 ### Spike results
 
 | ID | Question | Result |
