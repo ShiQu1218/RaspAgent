@@ -108,7 +108,7 @@ func (c *Client) RunCommand(ctx context.Context, cmd string, timeout time.Durati
 	err := c.call(ctx, "POST", "/command", commandRequest{cmd, timeout}, &result)
 	return result, err
 }
-func (c *Client) Chat() http.Handler {
+func (c *Client) AgentHandler() http.Handler {
 	return c.Relay()
 }
 func (c *Client) Proxy(id string) http.Handler {
@@ -173,13 +173,6 @@ func Handler(h Host) http.Handler {
 	if host, ok := h.(interface{ AgentHandler() http.Handler }); ok {
 		mux.Handle("/engine-host/agents/", host.AgentHandler())
 	}
-	mux.HandleFunc("POST /engine-host/chat", func(w http.ResponseWriter, r *http.Request) {
-		if host, ok := h.(interface{ Chat() http.Handler }); ok {
-			host.Chat().ServeHTTP(w, r)
-			return
-		}
-		writeHostError(w, 503, "chat_unavailable", errors.New("CLI chat is unavailable"))
-	})
 	decode := func(w http.ResponseWriter, r *http.Request, v any) bool {
 		r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
 		d := json.NewDecoder(r.Body)

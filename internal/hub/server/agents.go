@@ -42,6 +42,10 @@ func registerAgents(mux *http.ServeMux, deps Deps, runner *ops.Runner) {
 		defer a.mu.Unlock()
 		return a.host(ctx, target)
 	})
+	sessions := registerSessions(mux, deps, runner, a, manager)
+	if deps.AgentTester == nil {
+		deps.AgentTester = sessions
+	}
 	respond := func(w http.ResponseWriter, value any, err error, code int) {
 		if errors.Is(err, agents.ErrInvalidDefinition) {
 			identity.Error(w, 400, "invalid_configuration", err.Error())

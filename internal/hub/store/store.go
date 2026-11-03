@@ -37,6 +37,9 @@ var aiMigration string
 //go:embed migrations/0007_agents.sql
 var agentsMigration string
 
+//go:embed migrations/0008_remove_cli_engines.sql
+var removeCliMigration string
+
 //go:embed migrations/0009_upload_settings.sql
 var uploadSettingsMigration string
 
@@ -126,6 +129,7 @@ func (s *Store) initialize() error {
 	case 5:
 	case 6:
 	case 7:
+	case 8:
 	default:
 		return fmt.Errorf("unsupported schema version: %d", version)
 	}
@@ -177,7 +181,15 @@ func (s *Store) initialize() error {
 			return err
 		}
 	}
-	// Idempotent, so it can run before Task 21's reserved migration 0008 exists.
+	if version < 8 {
+		if _, err := tx.Exec(removeCliMigration); err != nil {
+			return fmt.Errorf("remove CLI engines: %w", err)
+		}
+		if _, err := tx.Exec("PRAGMA user_version = 8"); err != nil {
+			return err
+		}
+	}
+	// Task 23's idempotent migration remains unversioned until its reserved version is enabled.
 	if _, err := tx.Exec(uploadSettingsMigration); err != nil {
 		return fmt.Errorf("apply upload settings migration: %w", err)
 	}

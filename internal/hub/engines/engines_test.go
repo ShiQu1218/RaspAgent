@@ -21,7 +21,7 @@ import (
 )
 
 func definition() engines.Definition {
-	return engines.Definition{Name: "Test", Host: "pc", Type: "cli", Start: "echo test"}
+	return engines.Definition{Name: "Test", Host: "pc", Type: "openai-api", HealthURL: "http://127.0.0.1:1234/health", APIBase: "http://127.0.0.1:1234/v1", Start: "echo test"}
 }
 func TestValidateRequiresTypeFields(t *testing.T) {
 	d := definition()
@@ -111,7 +111,7 @@ func TestTemplatesAreNotSaved(t *testing.T) {
 }
 func TestEngineCommandChangeUsesEngineConfigClass(t *testing.T) {
 	h, s := testHandler(t, nil)
-	body := `{"name":"Test","host":"pc","type":"cli","start":"echo test","confirmed":false}`
+	body := `{"name":"Test","host":"pc","type":"openai-api","healthUrl":"http://127.0.0.1:1234/health","apiBase":"http://127.0.0.1:1234/v1","start":"echo test","confirmed":false}`
 	if w := request(h, "POST", "/engines", body); w.Code != 400 {
 		t.Fatalf("unconfirmed: %d %s", w.Code, w.Body)
 	}
@@ -165,8 +165,8 @@ func (h *rebootHost) Logs(context.Context, string) ([]string, error) {
 func TestEngineRoutesValidatePersistAndAudit(t *testing.T) {
 	host := &rebootHost{state: "stopped"}
 	h, s := testHandler(t, host)
-	body := `{"name":"Test","host":"pc","type":"cli","start":"echo test","confirmed":true}`
-	for _, invalid := range []string{strings.Replace(body, `"confirmed":true`, `"confirmed":null`, 1), body + `{}`, strings.Replace(body, `"cli"`, `"unknown"`, 1), strings.Replace(body, `"confirmed":true`, `"confirmed":true,"health_url":"http://127.0.0.1"`, 1)} {
+	body := `{"name":"Test","host":"pc","type":"openai-api","healthUrl":"http://127.0.0.1:1234/health","apiBase":"http://127.0.0.1:1234/v1","start":"echo test","confirmed":true}`
+	for _, invalid := range []string{strings.Replace(body, `"confirmed":true`, `"confirmed":null`, 1), body + `{}`, strings.Replace(body, `"openai-api"`, `"unknown"`, 1), strings.Replace(body, `"confirmed":true`, `"confirmed":true,"health_url":"http://127.0.0.1"`, 1)} {
 		if w := request(h, "POST", "/engines", invalid); w.Code != 400 {
 			t.Fatalf("invalid input: %d %s", w.Code, w.Body)
 		}
@@ -236,7 +236,7 @@ func TestRebootClearsRunningEngineState(t *testing.T) {
 	}))
 	defer agent.Close()
 	h, _ := testHandler(t, &enginehost.AgentHost{Client: session.NewClient(agent.URL, "test-token", nil)})
-	w := request(h, "POST", "/engines", `{"name":"Test","host":"pc","type":"cli","start":"echo test","confirmed":true}`)
+	w := request(h, "POST", "/engines", `{"name":"Test","host":"pc","type":"openai-api","healthUrl":"http://127.0.0.1:1234/health","apiBase":"http://127.0.0.1:1234/v1","start":"echo test","confirmed":true}`)
 	if w.Code != 201 {
 		t.Fatalf("create: %d %s", w.Code, w.Body)
 	}
@@ -259,7 +259,7 @@ func TestRebootClearsRunningEngineState(t *testing.T) {
 func TestEngineStartFailureIsReportedAndAudited(t *testing.T) {
 	host := &rebootHost{state: "stopped", startErr: errors.New("engine executable was not found")}
 	h, s := testHandler(t, host)
-	w := request(h, "POST", "/engines", `{"name":"Test","host":"pc","type":"cli","start":"missing-executable","confirmed":true}`)
+	w := request(h, "POST", "/engines", `{"name":"Test","host":"pc","type":"openai-api","healthUrl":"http://127.0.0.1:1234/health","apiBase":"http://127.0.0.1:1234/v1","start":"missing-executable","confirmed":true}`)
 	var e struct{ ID string }
 	if err := json.Unmarshal(w.Body.Bytes(), &e); err != nil || w.Code != 201 {
 		t.Fatalf("create: %d %s", w.Code, w.Body)

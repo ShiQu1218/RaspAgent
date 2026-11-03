@@ -18,7 +18,31 @@ func Validate(d Definition) error {
 	if err := ValidateLoadCommand(d.LoadCommand); err != nil {
 		return err
 	}
-	if strings.TrimSpace(d.Name) == "" || utf8.RuneCountInString(d.Name) > 64 || (d.Host != "pc" && d.Host != "pi") || (d.Type != "cli" && d.Type != "openai-api") {
+	if d.Type != "openai-api" {
+		return errors.New("unsupported engine type")
+	}
+	if err := ValidateProcess(d); err != nil {
+		return err
+	}
+	if d.HealthURL == "" || d.APIBase == "" {
+		return errors.New("openai-api requires health_url and api_base")
+	}
+	for _, raw := range []string{d.HealthURL, d.APIBase} {
+		u, err := url.Parse(raw)
+		if err != nil {
+			return errors.New("invalid engine URL")
+		}
+		ip, ipErr := netip.ParseAddr(u.Hostname())
+		if (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || strings.Contains(raw, "#") || u.RawQuery != "" || u.ForceQuery || ipErr != nil || !ip.IsLoopback() {
+			return errors.New("engine URLs must use literal loopback HTTP or HTTPS without queries or fragments")
+		}
+	}
+	return nil
+}
+
+// ValidateProcess shares command and host validation with ACP agent definitions.
+func ValidateProcess(d Definition) error {
+	if strings.TrimSpace(d.Name) == "" || utf8.RuneCountInString(d.Name) > 64 || (d.Host != "pc" && d.Host != "pi") {
 		return errors.New("invalid engine name, host or type")
 	}
 	if strings.TrimSpace(d.Start) == "" || len(d.Start) > 65536 || len(d.Stop) > 65536 || strings.ContainsRune(d.Start+d.Stop+d.WorkingDir, 0) {
@@ -31,22 +55,6 @@ func Validate(d Definition) error {
 		}
 		if !absolute {
 			return errors.New("working directory must be absolute on its host")
-		}
-	}
-	if d.Type == "openai-api" && (d.HealthURL == "" || d.APIBase == "") {
-		return errors.New("openai-api requires health_url and api_base")
-	}
-	for _, raw := range []string{d.HealthURL, d.APIBase} {
-		if raw == "" {
-			continue
-		}
-		u, err := url.Parse(raw)
-		if err != nil {
-			return errors.New("invalid engine URL")
-		}
-		ip, ipErr := netip.ParseAddr(u.Hostname())
-		if (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || strings.Contains(raw, "#") || u.RawQuery != "" || u.ForceQuery || ipErr != nil || !ip.IsLoopback() {
-			return errors.New("engine URLs must use literal loopback HTTP or HTTPS without queries or fragments")
 		}
 	}
 	return nil

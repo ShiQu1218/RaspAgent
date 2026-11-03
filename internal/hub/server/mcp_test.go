@@ -96,7 +96,7 @@ func (h *mcpHost) RunCommand(_ context.Context, command string, timeout time.Dur
 func (h *mcpHost) Start(context.Context, engines.Definition) error { h.starts++; return nil }
 func TestMCPCommandDispatchAndApproval(t *testing.T) {
 	pc, pi := &mcpHost{}, &mcpHost{}
-	session, p, a, id, s := mcpFixture(t, map[string]enginehost.Host{"pc": pc, "pi": pi})
+	session, p, a, id, _ := mcpFixture(t, map[string]enginehost.Host{"pc": pc, "pi": pi})
 	policy := ops.DefaultPolicy()
 	policy[ops.HighRisk] = ops.Allow
 	if err := p.SetPolicy(context.Background(), id, policy); err != nil {
@@ -111,18 +111,6 @@ func TestMCPCommandDispatchAndApproval(t *testing.T) {
 	}
 	if len(pc.commands) != 1 || len(pi.commands) != 1 || pc.commands[0] != command || pi.commands[0] != command {
 		t.Fatalf("pc=%v pi=%v", pc.commands, pi.commands)
-	}
-	d := engines.Definition{ID: "cli", Name: "CLI", Host: "pc", Type: "cli", Start: "run agent"}
-	if err := (engines.Repository{DB: s.DB}).Save(context.Background(), d, true); err != nil {
-		t.Fatal(err)
-	}
-	policy[ops.HighRisk] = ops.Deny
-	if err := p.SetPolicy(context.Background(), id, policy); err != nil {
-		t.Fatal(err)
-	}
-	result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "engine_start", Arguments: map[string]any{"id": "cli"}})
-	if err != nil || !result.IsError || pc.starts != 0 {
-		t.Fatalf("CLI bypass: %+v %v starts=%d", result, err, pc.starts)
 	}
 	policy[ops.HighRisk] = ops.Approve
 	if err := p.SetPolicy(context.Background(), id, policy); err != nil {
@@ -191,15 +179,15 @@ func TestAIManagementTokenResponses(t *testing.T) {
 		t.Fatalf("%d %s", policy.Code, policy.Body)
 	}
 }
-func TestMCPCLIStopKeepsControlClass(t *testing.T) {
+func TestMCPEngineStopKeepsControlClass(t *testing.T) {
 	s := testStore(t)
 	repo := engines.Repository{DB: s.DB}
-	d := engines.Definition{ID: "cli", Name: "CLI", Host: "pc", Type: "cli", Start: "run"}
+	d := engines.Definition{ID: "model", Name: "Model", Host: "pc", Type: "openai-api", HealthURL: "http://127.0.0.1:1234/health", APIBase: "http://127.0.0.1:1234/v1", Start: "run"}
 	if err := repo.Save(context.Background(), d, true); err != nil {
 		t.Fatal(err)
 	}
 	e := mcpExecutor{repo: repo}
-	r, err := e.prepare(context.Background(), ops.Request{Op: "engine_stop", Class: ops.Control, Params: map[string]any{"id": "cli"}})
+	r, err := e.prepare(context.Background(), ops.Request{Op: "engine_stop", Class: ops.Control, Params: map[string]any{"id": "model"}})
 	if err != nil || r.Class != ops.Control {
 		t.Fatalf("class=%s err=%v", r.Class, err)
 	}

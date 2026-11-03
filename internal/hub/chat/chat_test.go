@@ -10,8 +10,6 @@ import (
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -202,117 +200,16 @@ func TestUpstreamErrorBecomesErrorEvent(t *testing.T) {
 	}
 }
 
-func cliHost(t *testing.T, mode string, commands *[]string) enginehost.Host {
-	t.Helper()
-	helper := session.NewHelper(func(command, dir string) *exec.Cmd {
-		if commands != nil {
-			*commands = append(*commands, command)
-		}
-		cmd := exec.Command(os.Args[0], "-test.run=^TestCLIProcess$", "--", command)
-		cmd.Env = append(os.Environ(), "RASPAGENT_CHAT_TEST="+mode)
-		cmd.Dir = dir
-		return cmd
-	})
-	t.Cleanup(func() {
-		if err := helper.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	up := httptest.NewServer(session.Handler(helper))
-	t.Cleanup(up.Close)
-	return &enginehost.AgentHost{Client: session.NewClient(up.URL, "", nil)}
-}
-
-func TestCLIProcess(t *testing.T) {
-	mode := os.Getenv("RASPAGENT_CHAT_TEST")
-	if mode == "" {
-		return
-	}
-	input, err := io.ReadAll(os.Stdin)
-	if err != nil {
-		os.Exit(2)
-	}
-	if mode == "denied" {
-		fmt.Fprint(os.Stderr, "permission approval required")
-		os.Exit(1)
-	}
-	if mode == "long" {
-		event := map[string]any{"type": "stream_event", "event": map[string]any{"type": "content_block_delta", "delta": map[string]string{"type": "text_delta", "text": strings.Repeat("x", 100<<10)}}}
-		for range 30 {
-			if err := json.NewEncoder(os.Stdout).Encode(event); err != nil {
-				os.Exit(2)
-			}
-		}
-		fmt.Println(`{"type":"result","is_error":false,"session_id":"12345678-1234-1234-1234-123456789abc"}`)
-		os.Exit(0)
-	}
-	if mode == "output-limit" {
-		event := map[string]any{"type": "stream_event", "event": map[string]any{"type": "content_block_delta", "delta": map[string]string{"type": "text_delta", "text": strings.Repeat("x", 600<<10)}}}
-		if err := json.NewEncoder(os.Stdout).Encode(event); err != nil {
-			os.Exit(2)
-		}
-		fmt.Println(`{"type":"result","is_error":false,"session_id":"12345678-1234-1234-1234-123456789abc"}`)
-		time.Sleep(100 * time.Millisecond)
-		fmt.Fprint(os.Stderr, strings.Repeat("e", 600<<10))
-		os.Exit(0)
-	}
-	// Claude Code emits string-valued "event" fields on system lines, unlike its stream events.
-	fmt.Println(`{"type":"system","subtype":"ui_invalidate","event":"ui.render","session_id":"12345678-1234-1234-1234-123456789abc"}`)
-	fmt.Println(`{"type":"system","subtype":"init","session_id":"12345678-1234-1234-1234-123456789abc"}`)
-	event := map[string]any{"type": "stream_event", "event": map[string]any{"type": "content_block_delta", "delta": map[string]string{"type": "text_delta", "text": string(input)}}}
-	if err := json.NewEncoder(os.Stdout).Encode(event); err != nil {
-		os.Exit(2)
-	}
-	fmt.Println(`{"type":"result","is_error":false,"session_id":"12345678-1234-1234-1234-123456789abc"}`)
-	os.Exit(0)
-}
-
-func TestCLIUsesPromptWithoutShellInjection(t *testing.T) {
-	var commands []string
-	h, _ := setup(t, cliHost(t, "echo", &commands), "cli")
-	prompt := `"; rm -rf ~`
-	w := serve(h, chatBody(prompt, ""))
-	encoded, _ := json.Marshal(prompt)
-	if w.Code != 200 || !strings.Contains(w.Body.String(), "event: delta") || !strings.Contains(w.Body.String(), string(encoded)) || len(commands) != 1 || strings.Contains(commands[0], prompt) {
-		t.Fatalf("response=%d %s commands=%q", w.Code, w.Body.String(), commands)
-	}
-}
-
-func TestCLIConversationIDPersistsBetweenTurns(t *testing.T) {
-	var commands []string
-	h, _ := setup(t, cliHost(t, "echo", &commands), "cli")
-	w := serve(h, chatBody("first", ""))
-	id := "12345678-1234-1234-1234-123456789abc"
-	if !strings.Contains(w.Body.String(), "event: conversation") || !strings.Contains(w.Body.String(), id) {
-		t.Fatalf("first turn: %s", w.Body.String())
-	}
-	w = serve(h, chatBody("second", id))
-	if !strings.Contains(w.Body.String(), "event: done") || len(commands) != 2 || !strings.Contains(commands[1], "--resume "+id) {
-		t.Fatalf("second turn: %s commands=%q", w.Body.String(), commands)
-	}
-}
-
-func TestCLIPermissionFailureIsVisible(t *testing.T) {
-	h, _ := setup(t, cliHost(t, "denied", nil), "cli")
-	w := serve(h, chatBody("hello", ""))
-	if !strings.Contains(w.Body.String(), "event: error") || !strings.Contains(w.Body.String(), "permission approval required") || strings.Contains(w.Body.String(), "event: done") {
-		t.Fatalf("response=%d %s", w.Code, w.Body.String())
-	}
-}
-
 func TestHubDoesNotStoreChatContent(t *testing.T) {
-	for _, kind := range []string{"cli", "openai-api"} {
+	for _, kind := range []string{"openai-api"} {
 		t.Run(kind, func(t *testing.T) {
 			secret := "private-prompt-7c95"
 			var host enginehost.Host
-			if kind == "cli" {
-				host = cliHost(t, "echo", nil)
-			} else {
-				host = openAIHost(t, func(w http.ResponseWriter, r *http.Request) {
-					w.Header().Set("Content-Type", "text/event-stream")
-					fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"content\":%q}}]}\n\ndata: [DONE]\n\n", secret)
-				})
-			}
+
+			host = openAIHost(t, func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"content\":%q}}]}\n\ndata: [DONE]\n\n", secret)
+			})
 			h, s := setup(t, host, kind)
 			w := serve(h, chatBody(secret, ""))
 			if !strings.Contains(w.Body.String(), "event: done") {
@@ -372,38 +269,6 @@ func TestHubDoesNotStoreChatContent(t *testing.T) {
 }
 
 // A real agent run easily passes 1 MiB, the limit that applies to commands.
-func TestCLILongRunIsNotCut(t *testing.T) {
-	h, _ := setup(t, cliHost(t, "long", nil), "cli")
-	w := serve(h, chatBody("hello", ""))
-	if strings.Contains(w.Body.String(), "event: error") || !strings.Contains(w.Body.String(), "event: done") {
-		t.Fatalf("long run was cut: status=%d, suffix=%s", w.Code, w.Body.String()[max(0, w.Body.Len()-300):])
-	}
-}
-
-func TestCLIOutputLimitIncludesLateStderr(t *testing.T) {
-	previous := session.ChatOutputLimit
-	session.ChatOutputLimit = 1 << 20
-	defer func() { session.ChatOutputLimit = previous }()
-	h, _ := setup(t, cliHost(t, "output-limit", nil), "cli")
-	w := serve(h, chatBody("hello", ""))
-	if !strings.Contains(w.Body.String(), "event: error") || !strings.Contains(w.Body.String(), "chat limit") || strings.Contains(w.Body.String(), "event: done") {
-		t.Fatalf("output limit not enforced: status=%d, suffix=%s", w.Code, w.Body.String()[max(0, w.Body.Len()-300):])
-	}
-}
-
-func TestCLIStartTemplateStreams(t *testing.T) {
-	for _, d := range engines.Templates() {
-		if d.Type != "cli" {
-			continue
-		}
-		for _, flag := range []string{"-p", "--output-format stream-json", "--verbose", "--include-partial-messages"} {
-			if !strings.Contains(d.Start, flag) {
-				t.Errorf("CLI template missing %s: %s", flag, d.Start)
-			}
-		}
-	}
-}
-
 func TestOpenAIOmitsUnspecifiedModel(t *testing.T) {
 	h, _ := setup(t, openAIHost(t, func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
@@ -422,13 +287,10 @@ func TestOpenAIOmitsUnspecifiedModel(t *testing.T) {
 }
 
 func TestChatRejectsInvalidInput(t *testing.T) {
-	var commands []string
-	h, _ := setup(t, cliHost(t, "echo", &commands), "cli")
+	h, _ := setup(t, openAIHost(t, func(w http.ResponseWriter, r *http.Request) { t.Error("invalid chat reached model") }), "openai-api")
 	for _, body := range []string{
 		`{"engineId":"test","messages":[]}`,
 		`{"engineId":"test","messages":[{"role":"tool","content":"hello"}]}`,
-		`{"engineId":"test","messages":[{"role":"assistant","content":"hello"}]}`,
-		chatBody("hello", `"; rm -rf ~`),
 		chatBody("hello", "") + `{}`,
 		`{"engineId":"test","messages":[{"role":"user","content":"hello"}],"unknown":true}`,
 		chatBody(strings.Repeat("x", 256<<10), ""),
@@ -436,9 +298,6 @@ func TestChatRejectsInvalidInput(t *testing.T) {
 		if w := serve(h, body); w.Code != 400 {
 			t.Errorf("invalid request returned %d", w.Code)
 		}
-	}
-	if len(commands) != 0 {
-		t.Fatalf("invalid chat executed commands: %q", commands)
 	}
 }
 
@@ -457,11 +316,11 @@ func TestChatOnlyDisablesWriteDeadlineOnStreams(t *testing.T) {
 		method, path string
 		disabled     bool
 	}{
-		{"POST", "/engine-host/chat", true},
+		{"POST", "/engine-host/agents/test/prompt", true},
 		{"POST", "/engine-host/proxy/test/chat/completions", true},
 		{"GET", "/engine-host/proxy/test/models", false},
 		{"POST", "/engine-host/command", false},
-		{"GET", "/engine-host/chat", false},
+		{"GET", "/engine-host/agents/test/events", true},
 	} {
 		w := &deadlineWriter{ResponseRecorder: httptest.NewRecorder()}
 		if !session.ChatWriteDeadline(w, httptest.NewRequest(route.method, "http://agent"+route.path, nil)) {
@@ -470,23 +329,6 @@ func TestChatOnlyDisablesWriteDeadlineOnStreams(t *testing.T) {
 		if (len(w.deadlines) == 1) != route.disabled || len(w.deadlines) > 0 && !w.deadlines[0].IsZero() {
 			t.Errorf("%s %s deadlines=%v", route.method, route.path, w.deadlines)
 		}
-	}
-}
-
-func TestCLIChatUsesPairedToken(t *testing.T) {
-	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer paired-token" {
-			http.Error(w, "paired token required", 401)
-			return
-		}
-		fmt.Fprintln(w, `{"type":"result","is_error":false,"session_id":"12345678-1234-1234-1234-123456789abc"}`)
-		fmt.Fprintln(w, `{"type":"raspagent_exit","error":""}`)
-	}))
-	defer up.Close()
-	h, _ := setup(t, &enginehost.AgentHost{Client: session.NewClient(up.URL, "paired-token", nil)}, "cli")
-	w := serve(h, chatBody("hello", ""))
-	if !strings.Contains(w.Body.String(), "event: done") {
-		t.Fatalf("authenticated CLI chat failed: %s", w.Body.String())
 	}
 }
 

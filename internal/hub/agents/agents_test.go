@@ -138,7 +138,7 @@ func TestImportValidatesEverythingFirst(t *testing.T) {
 	d := draft()
 	bad := draft()
 	bad.Host = "invalid"
-	e := engines.Definition{Name: "Engine", Host: "pc", Type: "cli", Start: "echo ok"}
+	e := engines.Definition{Name: "Engine", Host: "pc", Type: "openai-api", HealthURL: "http://127.0.0.1:1234/health", APIBase: "http://127.0.0.1:1234/v1", Start: "echo ok"}
 	_, err := r.Import(ctx, agents.Bundle{Agents: []agents.Definition{d, bad}, Engines: []engines.Definition{e}})
 	if err == nil {
 		t.Fatal("accepted invalid agent")
@@ -206,7 +206,7 @@ func TestImportRollsBackDatabaseFailure(t *testing.T) {
 	if _, err := r.DB.Exec("CREATE TRIGGER reject_engine BEFORE INSERT ON engines BEGIN SELECT RAISE(FAIL, 'disk full'); END"); err != nil {
 		t.Fatal(err)
 	}
-	_, err := r.Import(context.Background(), agents.Bundle{Agents: []agents.Definition{draft()}, Engines: []engines.Definition{{Name: "Engine", Host: "pc", Type: "cli", Start: "echo ok"}}})
+	_, err := r.Import(context.Background(), agents.Bundle{Agents: []agents.Definition{draft()}, Engines: []engines.Definition{{Name: "Engine", Host: "pc", Type: "openai-api", HealthURL: "http://127.0.0.1:1234/health", APIBase: "http://127.0.0.1:1234/v1", Start: "echo ok"}}})
 	if err == nil {
 		t.Fatal("missing database error")
 	}
