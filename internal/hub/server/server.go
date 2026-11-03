@@ -15,6 +15,7 @@ import (
 
 	"github.com/ShiQu1218/raspberry-agent/internal/api"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/enginehost"
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/engines"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/identity"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/ops"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/pairing"
@@ -49,6 +50,7 @@ func New(deps Deps) http.Handler {
 	registerPower(mux, deps)
 	if deps.Store != nil {
 		registerEngines(mux, deps, runner)
+		registerChat(mux, &engineAPI{deps: deps, repo: engines.Repository{DB: deps.Store.DB}, runner: runner})
 		registerMetrics(mux, deps, runner)
 	}
 	mux.HandleFunc("GET /api/v1/setup", func(w http.ResponseWriter, r *http.Request) {

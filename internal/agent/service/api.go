@@ -83,6 +83,9 @@ func NewAPI(tokenPath string, health func() (agentproto.Health, error), power fu
 			apiError(w, 401, "token_required", "A valid bearer token is required")
 			return
 		}
+		if !session.ChatWriteDeadline(w, r) {
+			return
+		}
 		mux.ServeHTTP(w, r)
 	})
 }

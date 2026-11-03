@@ -108,6 +108,9 @@ func (c *Client) RunCommand(ctx context.Context, cmd string, timeout time.Durati
 	err := c.call(ctx, "POST", "/command", commandRequest{cmd, timeout}, &result)
 	return result, err
 }
+func (c *Client) Chat() http.Handler {
+	return c.Relay()
+}
 func (c *Client) Proxy(id string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		target, err := url.Parse(c.base)
@@ -144,7 +147,13 @@ func (c *Client) Relay() http.Handler {
 	p.Transport = c.http.Transport
 	p.ErrorHandler = hostProxyError
 	director := p.Director
-	p.Director = func(r *http.Request) { director(r); r.Header.Del("Authorization") }
+	p.Director = func(r *http.Request) {
+		director(r)
+		r.Header.Del("Authorization")
+		if c.token != "" {
+			r.Header.Set("Authorization", "Bearer "+c.token)
+		}
+	}
 	return p
 }
 
@@ -160,6 +169,13 @@ func writeHostError(w http.ResponseWriter, status int, code string, err error) {
 }
 func Handler(h Host) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST /engine-host/chat", func(w http.ResponseWriter, r *http.Request) {
+		if host, ok := h.(interface{ Chat() http.Handler }); ok {
+			host.Chat().ServeHTTP(w, r)
+			return
+		}
+		writeHostError(w, 503, "chat_unavailable", errors.New("CLI chat is unavailable"))
+	})
 	decode := func(w http.ResponseWriter, r *http.Request, v any) bool {
 		r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
 		d := json.NewDecoder(r.Body)
@@ -216,9 +232,24 @@ func Handler(h Host) http.Handler {
 		}
 	})
 	mux.HandleFunc("/engine-host/proxy/{id}/{path...}", func(w http.ResponseWriter, r *http.Request) {
+		if !ChatWriteDeadline(w, r) {
+			return
+		}
 		r.URL.Path = "/" + r.PathValue("path")
 		r.URL.RawPath = ""
 		h.Proxy(r.PathValue("id")).ServeHTTP(w, r)
 	})
 	return mux
+}
+
+// ChatWriteDeadline exempts only chat streams from server write timeouts.
+func ChatWriteDeadline(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method != "POST" || (r.URL.Path != "/engine-host/chat" && !(strings.HasPrefix(r.URL.Path, "/engine-host/proxy/") && strings.HasSuffix(r.URL.Path, "/chat/completions"))) {
+		return true
+	}
+	if err := http.NewResponseController(w).SetWriteDeadline(time.Time{}); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		writeHostError(w, 500, "stream_failed", err)
+		return false
+	}
+	return true
 }

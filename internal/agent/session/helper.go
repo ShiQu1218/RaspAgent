@@ -332,6 +332,7 @@ func (h *Helper) runCommand(ctx context.Context, command, dir string, timeout ti
 type outputCapture struct {
 	mu             sync.Mutex
 	stdout, stderr bytes.Buffer
+	streamed       int
 	truncated      bool
 }
 type captureWriter struct {
@@ -344,7 +345,7 @@ func (w *captureWriter) Write(p []byte) (int, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	n := len(p)
-	remaining := (1 << 20) - c.stdout.Len() - c.stderr.Len()
+	remaining := (1 << 20) - c.stdout.Len() - c.stderr.Len() - c.streamed
 	if len(p) > remaining {
 		p = p[:remaining]
 		c.truncated = true
