@@ -1,9 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { api, type PcStatus, type Status } from "../api/client";
 
 const REFRESH_MS = 15_000;
 
-export function useLiveStatus() {
+interface LiveStatus {
+  status: Status | null;
+  unreachable: boolean;
+  applyPc: (pc: PcStatus) => void;
+}
+
+const LiveStatusContext = createContext<LiveStatus | null>(null);
+
+export function LiveStatusProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status | null>(null);
   const [unreachable, setUnreachable] = useState(false);
 
@@ -45,5 +53,16 @@ export function useLiveStatus() {
     [],
   );
 
-  return { status, unreachable, applyPc };
+  return <LiveStatusContext.Provider value={{ status, unreachable, applyPc }}>{children}</LiveStatusContext.Provider>;
+}
+
+export function useLiveStatus(): LiveStatus {
+  const value = useContext(LiveStatusContext);
+  if (!value) throw new Error("useLiveStatus must be used inside LiveStatusProvider");
+  return value;
+}
+
+export function usePcReady(): boolean {
+  const { status, unreachable } = useLiveStatus();
+  return !unreachable && status?.pc.state === "online-ready";
 }

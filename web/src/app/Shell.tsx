@@ -1,5 +1,23 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n";
+
+export type Route = "home" | "engines" | "chat" | "files";
+const ROUTES: Route[] = ["home", "engines", "chat", "files"];
+
+function currentRoute(): Route {
+  const name = location.hash.replace(/^#\//, "");
+  return ROUTES.find((route) => route === name) ?? "home";
+}
+
+export function useRoute(): Route {
+  const [route, setRoute] = useState(currentRoute);
+  useEffect(() => {
+    const onChange = () => setRoute(currentRoute());
+    window.addEventListener("hashchange", onChange);
+    return () => window.removeEventListener("hashchange", onChange);
+  }, []);
+  return route;
+}
 
 function Mark() {
   // A raspberry drawn as its drupelets: the product's name as its symbol.
@@ -22,7 +40,7 @@ function Mark() {
   );
 }
 
-export function Shell({ children }: { children: ReactNode }) {
+export function Shell({ route, children }: { route: Route; children: ReactNode }) {
   const { t, toggle } = useI18n();
   return (
     <div className="shell">
@@ -36,6 +54,13 @@ export function Shell({ children }: { children: ReactNode }) {
         </button>
       </header>
       {children}
+      <nav className="bottom-nav" aria-label={t.product}>
+        {ROUTES.map((name) => (
+          <a key={name} href={`#/${name}`} aria-current={route === name ? "page" : undefined}>
+            <span>{t.nav[name]}</span>
+          </a>
+        ))}
+      </nav>
     </div>
   );
 }

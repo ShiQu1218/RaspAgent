@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, type PcState, type PcStatus } from "../api/client";
 import { ConfirmAction } from "../app/ConfirmAction";
-import { useLiveStatus } from "../app/useLiveStatus";
+import { useLiveStatus } from "../app/LiveStatus";
 import { fill, useI18n } from "../i18n";
+import { Metrics } from "./Metrics";
 
 // Matches the Hub's wake and shutdown timeouts.
 const TRANSITION_LIMIT_S = 180;
@@ -127,6 +128,8 @@ export function Home() {
           {failure}
         </p>
       )}
+
+      {!unreachable && <Metrics pcOnline={online} />}
 
       {stateKey === "wake-timeout" && (
         <section className="panel">
