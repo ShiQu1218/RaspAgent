@@ -1,0 +1,17 @@
+[Unit]
+Description=Apply an explicitly requested Raspberry Agent Hub update
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+EnvironmentFile=-/etc/raspagent/update.env
+ExecStart=/usr/local/bin/raspagent-hub update-worker
+ExecStartPost=/bin/systemctl try-restart raspagent-hub.service
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/usr/local/bin /var/lib/raspagent/update
+TimeoutStartSec=180

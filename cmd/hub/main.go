@@ -17,6 +17,7 @@ import (
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/power"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/server"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/store"
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/update"
 	"gopkg.in/yaml.v3"
 )
 
@@ -37,6 +38,9 @@ func main() {
 }
 
 func run() error {
+	if len(os.Args) == 2 && os.Args[1] == "update-worker" {
+		return update.New(version, "hub").ProcessPending(context.Background())
+	}
 	f, err := os.Open("/etc/raspagent/hub.yaml")
 	if err != nil {
 		return fmt.Errorf("open Hub configuration: %w", err)
