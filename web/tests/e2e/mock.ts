@@ -8,12 +8,13 @@ export interface MockHub {
   posts: string[];
   down: boolean;
   updateTarget?: "hub" | "agent";
+  pendingApprovals?: number;
 }
 
 function statusBody(hub: MockHub) {
   return {
     hubVersion: "0.1.0",
-    pendingApprovals: 0,
+    pendingApprovals: hub.pendingApprovals ?? 0,
     setupComplete: true,
     pc: {
       state: hub.state,

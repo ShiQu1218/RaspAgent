@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useI18n } from "../../i18n";
 
 export interface PromptChoice {
@@ -10,6 +11,7 @@ interface Props {
   title: string;
   /** Shown in full, because the person is deciding on exactly this. Omitted for plain questions. */
   parameters?: unknown;
+  note?: ReactNode;
   choices: PromptChoice[];
   disabled?: boolean;
   onChoose: (id: string) => void;
@@ -19,7 +21,7 @@ function display(parameters: unknown): string {
   return typeof parameters === "string" ? parameters : JSON.stringify(parameters, null, 2);
 }
 
-export function PromptCard({ title, parameters, choices, disabled, onChoose }: Props) {
+export function PromptCard({ title, parameters, note, choices, disabled, onChoose }: Props) {
   const { t } = useI18n();
   return (
     <section className="prompt-card" data-testid="prompt-card" aria-label={t.session.promptLabel}>
@@ -29,6 +31,7 @@ export function PromptCard({ title, parameters, choices, disabled, onChoose }: P
           {display(parameters)}
         </pre>
       )}
+      {note}
       <div className="prompt-choices">
         {choices.map((choice) => (
           <button

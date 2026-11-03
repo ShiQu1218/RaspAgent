@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { useI18n } from "../i18n";
+import { fill, useI18n } from "../i18n";
+import { useLiveStatus } from "./LiveStatus";
 
-export type Route = "home" | "setup" | "engines" | "agents" | "chat" | "files";
+export type Route = "home" | "setup" | "engines" | "agents" | "shares" | "ai" | "activity" | "approvals" | "chat" | "files";
 const NAV = ["home", "setup", "chat", "files"] as const;
-const SETUP_ROUTES: Route[] = ["setup", "engines", "agents"];
-const ROUTES: Route[] = ["home", ...SETUP_ROUTES, "chat", "files"];
+const SETUP_ROUTES: Route[] = ["setup", "engines", "agents", "shares", "ai", "activity"];
+const ROUTES: Route[] = ["home", ...SETUP_ROUTES, "approvals", "chat", "files"];
 
 function currentRoute(): Route {
   const name = location.hash.replace(/^#\//, "");
@@ -44,6 +45,7 @@ function Mark() {
 
 export function Shell({ route, children }: { route: Route; children: ReactNode }) {
   const { t, toggle } = useI18n();
+  const pending = useLiveStatus().status?.pendingApprovals ?? 0;
   return (
     <div className="shell">
       <header className="topbar">
@@ -55,6 +57,11 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
           {t.otherLanguage}
         </button>
       </header>
+      {pending > 0 && route !== "approvals" && (
+        <a className="pending-banner" href="#/approvals" data-testid="pending-approvals">
+          {fill(t.approvals.banner, { count: String(pending) })}
+        </a>
+      )}
       {children}
       <nav className="bottom-nav" aria-label={t.product}>
         {NAV.map((name) => (

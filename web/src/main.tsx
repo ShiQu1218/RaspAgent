@@ -8,13 +8,17 @@ import { createRoot } from "react-dom/client";
 import { LiveStatusProvider } from "./app/LiveStatus";
 import { Shell, useRoute } from "./app/Shell";
 import { I18nProvider } from "./i18n";
+import { Activity } from "./screens/Activity";
 import { Agents } from "./screens/Agents";
+import { AIClients } from "./screens/AIClients";
+import { Approvals } from "./screens/Approvals";
 import { ChatScreen } from "./screens/chat/ChatScreen";
 import { Engines } from "./screens/Engines";
 import { Files } from "./screens/Files";
 import { Home } from "./screens/Home";
+import { Shares } from "./screens/Shares";
 
-const SCREENS = { home: Home, setup: Agents, agents: Agents, engines: Engines, chat: ChatScreen, files: Files };
+const SCREENS = { home: Home, setup: Agents, agents: Agents, engines: Engines, shares: Shares, ai: AIClients, activity: Activity, approvals: Approvals, chat: ChatScreen, files: Files };
 
 function App() {
   const route = useRoute();

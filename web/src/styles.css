@@ -1036,6 +1036,43 @@ textarea {
   font-size: 13px;
 }
 
+.pending-banner {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 20px;
+  background: var(--warning);
+  color: #171719;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.policy {
+  display: grid;
+  gap: 10px;
+}
+
+.policy-row {
+  display: grid;
+  grid-template-columns: 1fr minmax(96px, 36%);
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.policy-row strong {
+  padding-left: 12px;
+}
+
+.tabs {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs a {
+  flex: none;
+}
+
 @media (min-width: 561px) {
   .sheet {
     margin: auto;
