@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/agent/session"
 	"github.com/ShiQu1218/raspberry-agent/internal/api"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/chat"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/identity"
@@ -45,10 +44,6 @@ func registerChat(mux *http.ServeMux, a *engineAPI) {
 			engineError(w, err)
 			return
 		}
-		if d.Type == "cli" && (input.Messages[len(input.Messages)-1].Role != api.User || input.Messages[len(input.Messages)-1].Content == "" || input.ConversationId != nil && !session.ValidConversationID(*input.ConversationId)) {
-			invalidChat(w)
-			return
-		}
 		a.mu.Lock()
 		h, err := a.host(r.Context(), d.Host)
 		a.mu.Unlock()
@@ -62,9 +57,6 @@ func registerChat(mux *http.ServeMux, a *engineAPI) {
 			emit, err = chat.Events(w)
 			if err != nil {
 				return nil, err
-			}
-			if d.Type == "cli" {
-				return nil, chat.CLI(ctx, h, d, input, emit)
 			}
 			return nil, chat.OpenAI(ctx, h, d.ID, input, emit)
 		})

@@ -8,24 +8,32 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/user"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ShiQu1218/raspberry-agent/internal/agent/acp"
+	"github.com/ShiQu1218/raspberry-agent/internal/agent/winfiles"
+	"github.com/ShiQu1218/raspberry-agent/internal/api"
 )
 
 type AgentCommand struct {
-	ID         string            `json:"id"`
-	Command    string            `json:"command"`
-	WorkingDir string            `json:"workingDir"`
-	Env        map[string]string `json:"env,omitempty"`
+	ID               string            `json:"id"`
+	Command          string            `json:"command"`
+	WorkingDir       string            `json:"workingDir"`
+	Env              map[string]string `json:"env,omitempty"`
+	AttachmentFolder string            `json:"attachmentFolder,omitempty"`
 }
 type managedAgent struct {
-	session    *acp.Session
-	lastClient time.Time
-	clients    int
-	cancel     context.CancelFunc
+	session          *acp.Session
+	lastClient       time.Time
+	clients          int
+	cancel           context.CancelFunc
+	workingDir       string
+	attachmentFolder string
+	files            *winfiles.FS
+	attachments      map[string]api.Attachment
 }
 
 func (h *Helper) StartAgent(ctx context.Context, input AgentCommand) (*acp.Session, error) {
@@ -36,12 +44,28 @@ func (h *Helper) StartAgent(ctx context.Context, input AgentCommand) (*acp.Sessi
 		return nil, err
 	}
 	if input.WorkingDir == "" {
-		return nil, errors.New("agent working directory is required")
+		var err error
+		probe := h.command(input.Command, "")
+		if len(probe.Args) > 3 && probe.Args[0] == "sudo" && probe.Args[3] == "raspagent-exec" {
+			account, lookupErr := user.Lookup("raspagent-exec")
+			err = lookupErr
+			if err == nil {
+				input.WorkingDir = account.HomeDir
+			}
+		} else {
+			input.WorkingDir, err = os.UserHomeDir()
+		}
+		if err != nil {
+			return nil, err
+		}
 	}
 	for key, value := range input.Env {
 		if key == "" || strings.ContainsAny(key, "=\x00") || strings.ContainsRune(value, 0) {
 			return nil, errors.New("invalid agent environment")
 		}
+	}
+	if err := winfiles.ValidatePath(input.AttachmentFolder); err != nil {
+		return nil, err
 	}
 	h.mu.Lock()
 	if h.closed {
@@ -91,6 +115,10 @@ func (h *Helper) StartAgent(ctx context.Context, input AgentCommand) (*acp.Sessi
 		return nil, errors.Join(errors.New("helper is closed"), closeErr)
 	}
 	entry.session = session
+	entry.workingDir = input.WorkingDir
+	entry.attachmentFolder = input.AttachmentFolder
+	entry.files = winfiles.Workspace(input.WorkingDir)
+	entry.attachments = make(map[string]api.Attachment)
 	entry.clients = 0
 	entry.lastClient = h.agentNow()
 	return session, nil
@@ -195,8 +223,18 @@ func (h *Helper) AgentHandler() http.Handler {
 	mux.HandleFunc("POST /engine-host/agents/start", func(w http.ResponseWriter, r *http.Request) {
 		var input AgentCommand
 		if decode(w, r, &input) {
-			_, err := h.StartAgent(r.Context(), input)
-			respond(w, err)
+			s, err := h.StartAgent(r.Context(), input)
+			if err != nil {
+				respond(w, err)
+				return
+			}
+			h.mu.Lock()
+			dir := h.agents[input.ID].workingDir
+			h.mu.Unlock()
+			w.Header().Set("Content-Type", "application/json")
+			if err := json.NewEncoder(w).Encode(map[string]any{"workingDir": dir, "test": s.Metadata()}); err != nil {
+				return
+			}
 		}
 	})
 	mux.HandleFunc("DELETE /engine-host/agents/{id}", func(w http.ResponseWriter, r *http.Request) { respond(w, h.CloseAgent(r.PathValue("id"))) })
@@ -212,17 +250,21 @@ func (h *Helper) AgentHandler() http.Handler {
 		}
 	}
 	mux.HandleFunc("POST /engine-host/agents/{id}/prompt", withSession(func(s *acp.Session, w http.ResponseWriter, r *http.Request) {
-		var input struct {
-			Text string `json:"text"`
-		}
+		var input api.SessionPrompt
 		if decode(w, r, &input) {
 			if err := http.NewResponseController(w).SetWriteDeadline(time.Time{}); err != nil && !errors.Is(err, http.ErrNotSupported) {
 				respond(w, err)
 				return
 			}
-			respond(w, s.Prompt(r.Context(), input.Text))
+			text, images, err := h.agentPrompt(r.PathValue("id"), input, s.Metadata().Images)
+			if err != nil {
+				respond(w, err)
+				return
+			}
+			respond(w, s.PromptWithImages(r.Context(), text, images))
 		}
 	}))
+	mux.HandleFunc("POST /engine-host/agents/{id}/attachments", h.uploadAttachment)
 	mux.HandleFunc("POST /engine-host/agents/{id}/cancel", withSession(func(s *acp.Session, w http.ResponseWriter, r *http.Request) { respond(w, s.Cancel(r.Context())) }))
 	mux.HandleFunc("POST /engine-host/agents/{id}/permissions/{requestID}", withSession(func(s *acp.Session, w http.ResponseWriter, r *http.Request) {
 		var input struct {

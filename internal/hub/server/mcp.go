@@ -72,10 +72,6 @@ func (e *mcpExecutor) prepare(ctx context.Context, r ops.Request) (ops.Request, 
 		}
 		r.Target = d.Host
 		if r.Op == "engine_start" || r.Op == "engine_stop" {
-			// Starting a CLI engine grants command execution to AI callers.
-			if r.Op == "engine_start" && d.Type == "cli" {
-				r.Class = ops.HighRisk
-			}
 			r.Params["start"], r.Params["stop"] = d.Start, d.Stop
 		}
 		r.Params["definition"] = d

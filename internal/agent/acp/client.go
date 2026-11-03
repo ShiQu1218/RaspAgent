@@ -4,6 +4,7 @@ package acp
 import (
 	"bufio"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -71,6 +72,22 @@ type Session struct {
 	eventBytes  int
 	changed     chan struct{}
 	stderr      tailBuffer
+	metadata    Metadata
+}
+
+type Metadata struct {
+	AgentName     string          `json:"agentName"`
+	AgentVersion  string          `json:"agentVersion"`
+	ConfigOptions json.RawMessage `json:"configOptions,omitempty"`
+	Images        bool            `json:"images"`
+}
+
+func (s *Session) Metadata() Metadata {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m := s.metadata
+	m.ConfigOptions = append(json.RawMessage(nil), s.config...)
+	return m
 }
 
 // Start uses ctx for negotiation only; the session lives until Close, idle expiry, or process exit.
@@ -152,6 +169,19 @@ func Start(ctx context.Context, cmd *exec.Cmd, cwd string) (*Session, error) {
 	if initialized.ProtocolVersion != 1 {
 		return fail(fmt.Errorf("unsupported ACP protocol version %d (expected 1)", initialized.ProtocolVersion))
 	}
+	var info struct{ Name, Version string }
+	var capabilities struct{ PromptCapabilities struct{ Image bool } }
+	if len(initialized.AgentInfo) > 0 {
+		if err = json.Unmarshal(initialized.AgentInfo, &info); err != nil {
+			return fail(err)
+		}
+	}
+	if len(initialized.AgentCapabilities) > 0 {
+		if err = json.Unmarshal(initialized.AgentCapabilities, &capabilities); err != nil {
+			return fail(err)
+		}
+	}
+	s.metadata = Metadata{AgentName: info.Name, AgentVersion: info.Version, Images: capabilities.PromptCapabilities.Image}
 	result, err = s.call(initCtx, "session/new", map[string]any{"cwd": cwd, "mcpServers": []any{}})
 	if err != nil {
 		return fail(err)
@@ -371,8 +401,32 @@ func (s *Session) receivePermission(m message) error {
 	return nil
 }
 func (s *Session) Prompt(ctx context.Context, text string) error {
-	if strings.TrimSpace(text) == "" || len(text) > 1<<20 || strings.ContainsRune(text, 0) {
+	return s.PromptWithImages(ctx, text, nil)
+}
+
+type Image struct {
+	Data     string `json:"data"`
+	MimeType string `json:"mimeType"`
+}
+
+func (s *Session) PromptWithImages(ctx context.Context, text string, images []Image) error {
+	if (strings.TrimSpace(text) == "" && len(images) == 0) || len(text) > 1<<20 || strings.ContainsRune(text, 0) {
 		return errors.New("invalid ACP prompt")
+	}
+	blocks := []any{map[string]string{"type": "text", "text": text}}
+	if len(images) > 128 {
+		return errors.New("too many images")
+	}
+	total := len(text)
+	for _, image := range images {
+		total += len(image.Data)
+		if !s.Metadata().Images || total > 256<<20 || !strings.HasPrefix(image.MimeType, "image/") {
+			return errors.New("unsupported image content")
+		}
+		if _, err := base64.StdEncoding.DecodeString(image.Data); err != nil {
+			return err
+		}
+		blocks = append(blocks, map[string]string{"type": "image", "data": image.Data, "mimeType": image.MimeType})
 	}
 	s.mu.Lock()
 	if s.prompting {
@@ -383,7 +437,7 @@ func (s *Session) Prompt(ctx context.Context, text string) error {
 	id := s.id
 	s.mu.Unlock()
 	defer func() { s.mu.Lock(); s.prompting = false; s.mu.Unlock() }()
-	result, err := s.call(ctx, "session/prompt", map[string]any{"sessionId": id, "prompt": []any{map[string]string{"type": "text", "text": text}}})
+	result, err := s.call(ctx, "session/prompt", map[string]any{"sessionId": id, "prompt": blocks})
 	if ctx.Err() != nil {
 		cancelCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()

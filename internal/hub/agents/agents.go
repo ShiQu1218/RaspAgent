@@ -43,7 +43,7 @@ func Validate(d Definition) error {
 	return nil
 }
 func validate(d Definition) error {
-	if err := engines.Validate(engines.Definition{Name: d.Name, Host: d.Host, Type: "cli", Start: d.Start, WorkingDir: d.WorkingDir}); err != nil {
+	if err := engines.ValidateProcess(engines.Definition{Name: d.Name, Host: d.Host, Start: d.Start, WorkingDir: d.WorkingDir}); err != nil {
 		return err
 	}
 	if d.AttachmentFolder != "" {
