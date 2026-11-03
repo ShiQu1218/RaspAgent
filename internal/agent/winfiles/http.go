@@ -172,7 +172,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		jsonResponse(w, 200, h.shares)
 		return
 	}
-	if r.URL.Path != "/files" && r.URL.Path != "/files/content" {
+	if r.URL.Path != "/files" && r.URL.Path != "/files/content" && r.URL.Path != "/files/folder" && r.URL.Path != "/files/archive" {
 		http.NotFound(w, r)
 		return
 	}
@@ -184,6 +184,10 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f := h.files[q.share]
 	if f == nil {
 		fileError(w, os.ErrNotExist)
+		return
+	}
+	if r.URL.Path == "/files/folder" || r.URL.Path == "/files/archive" {
+		h.transfer(w, r, f, q)
 		return
 	}
 	if r.URL.Path == "/files" && r.Method == http.MethodGet {
@@ -283,7 +287,7 @@ func urlQuery(r *http.Request) (fileQuery, error) {
 			return result, ErrInvalidName
 		}
 	}
-	if result.share == "" || r.URL.Path == "/files/content" && (result.path == "" || result.path == ".") {
+	if result.share == "" || (r.URL.Path == "/files/content" || r.URL.Path == "/files/folder") && (result.path == "" || result.path == ".") {
 		return result, ErrInvalidName
 	}
 	for _, key := range []string{"overwrite", "confirmed"} {

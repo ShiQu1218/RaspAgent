@@ -28,6 +28,10 @@ func New(credentials func(context.Context) (string, string, error), runner *ops.
 	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/api/v1")
+		if path == "/settings/uploads" {
+			uploadSettings(w, r, db, runner)
+			return
+		}
 		class, op := ops.Read, "files_list"
 		params := map[string]any{}
 		q, err := url.ParseQuery(r.URL.RawQuery)
@@ -67,6 +71,15 @@ func New(credentials func(context.Context) (string, string, error), runner *ops.
 			r.Body = io.NopCloser(bytes.NewReader(data))
 			r.ContentLength = int64(len(data))
 		case path == "/files" && r.Method == http.MethodGet:
+		case path == "/files/folder" && r.Method == http.MethodPost:
+			class, op = ops.Control, "files_create_folder"
+		case path == "/files/archive" && r.Method == http.MethodGet:
+			op = "files_archive_read"
+		case path == "/files/archive" && r.Method == http.MethodPut:
+			class, op = ops.Control, "files_archive_extract"
+			if q.Get("overwrite") == "true" {
+				class, op = ops.HighRisk, "files_archive_overwrite"
+			}
 		case path == "/files/content" && r.Method == http.MethodGet:
 			op = "files_read"
 		case path == "/files/content" && r.Method == http.MethodPut:
@@ -80,11 +93,11 @@ func New(credentials func(context.Context) (string, string, error), runner *ops.
 			identity.Error(w, 405, "method_not_allowed", "Unsupported file operation")
 			return
 		}
-		if path != "/shares" && (q.Get("share") == "" || path == "/files/content" && q.Get("path") == "") {
+		if path != "/shares" && (q.Get("share") == "" || (path == "/files/content" || path == "/files/folder") && q.Get("path") == "") {
 			identity.Error(w, 400, "invalid_query", "Share and file path are required")
 			return
 		}
-		if path == "/files/content" {
+		if path == "/files/content" || path == "/files/archive" {
 			c := http.NewResponseController(w)
 			if err := c.SetWriteDeadline(time.Time{}); err != nil && !errors.Is(err, http.ErrNotSupported) {
 				identity.Error(w, 500, "stream_unavailable", "File streaming is unavailable")
