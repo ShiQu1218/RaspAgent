@@ -1,85 +1,76 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { fill, useI18n } from "../i18n";
-import { wizardFinished, wizardStep } from "../screens/Setup/progress";
-import { useLiveStatus } from "./LiveStatus";
+import { createContext, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useI18n } from "../i18n";
+import { IconButton } from "../ui/primitives";
+import { DrawerContent } from "./Drawer";
+import type { Route } from "./routes";
 
-export type Route = "home" | "setup" | "engines" | "agents" | "shares" | "ai" | "activity" | "approvals" | "welcome" | "chat" | "files";
-const NAV = ["home", "setup", "chat", "files"] as const;
-const SETUP_ROUTES: Route[] = ["setup", "engines", "agents", "shares", "ai", "activity"];
-const ROUTES: Route[] = ["home", ...SETUP_ROUTES, "approvals", "welcome", "chat", "files"];
+const WIDE = "(min-width: 1024px)";
 
-function currentRoute(): Route {
-  const name = location.hash.replace(/^#\//, "");
-  return ROUTES.find((route) => route === name) ?? "home";
-}
-
-export function useRoute(): Route {
-  const [route, setRoute] = useState(currentRoute);
+function useIsWide(): boolean {
+  const [wide, setWide] = useState(() => matchMedia(WIDE).matches);
   useEffect(() => {
-    const onChange = () => setRoute(currentRoute());
-    window.addEventListener("hashchange", onChange);
-    return () => window.removeEventListener("hashchange", onChange);
+    const query = matchMedia(WIDE);
+    const onChange = () => setWide(query.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
   }, []);
-  return route;
+  return wide;
 }
 
-function Mark() {
-  // A raspberry drawn as its drupelets: the product's name as its symbol.
-  const drupelets = [
-    [8, 5],
-    [14, 5],
-    [5, 10],
-    [11, 10],
-    [17, 10],
-    [8, 15],
-    [14, 15],
-    [11, 20],
-  ];
+const DrawerButtonContext = createContext<ReactElement | null>(null);
+
+/** The button that opens the drawer, or null where the drawer is always visible. Pass it to ScreenHeader's menuButton. */
+export function useDrawerButton(): ReactElement | null {
+  return useContext(DrawerButtonContext);
+}
+
+function DrawerOverlay({ route, onClose }: { route: Route; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current;
+    if (element && !element.open) element.showModal();
+  }, []);
   return (
-    <svg viewBox="0 0 22 24" width="20" height="22" aria-hidden="true">
-      {drupelets.map(([cx, cy]) => (
-        <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="3" fill="#c8375f" />
-      ))}
-    </svg>
+    <dialog
+      ref={dialog}
+      className="drawer-dialog"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        // A click whose target is the dialog itself landed on the backdrop.
+        if (event.target === dialog.current) onClose();
+      }}
+    >
+      <DrawerContent route={route} onNavigate={onClose} />
+    </dialog>
   );
 }
 
 export function Shell({ route, children }: { route: Route; children: ReactNode }) {
-  const { t, toggle } = useI18n();
-  const pending = useLiveStatus().status?.pendingApprovals ?? 0;
+  const { t } = useI18n();
+  const wide = useIsWide();
+  const [open, setOpen] = useState(false);
+
+  // First-run setup is a full-screen flow.
+  if (route.name === "welcome") return <main className="app-main">{children}</main>;
+
+  const drawerButton = wide ? null : (
+    <IconButton icon="menu" label={t.shell.openMenu} data-testid="open-drawer" onClick={() => setOpen(true)} />
+  );
+
   return (
-    <div className="shell">
-      <header className="topbar">
-        <span className="brand">
-          <Mark />
-          {t.product}
-        </span>
-        <button type="button" className="text-button" onClick={toggle}>
-          {t.otherLanguage}
-        </button>
-      </header>
-      {pending > 0 && route !== "approvals" && (
-        <a className="pending-banner" href="#/approvals" data-testid="pending-approvals">
-          {fill(t.approvals.banner, { count: String(pending) })}
-        </a>
+    <div className="app">
+      {wide && (
+        <div className="drawer-sidebar">
+          <DrawerContent route={route} onNavigate={() => undefined} />
+        </div>
       )}
-      {wizardStep() && !wizardFinished() && route !== "welcome" && (
-        <a className="resume-banner" href="#/welcome" data-testid="setup-resume">
-          {t.wizard.resume}
-        </a>
-      )}
-      {children}
-      <nav className="bottom-nav" aria-label={t.product}>
-        {NAV.map((name) => (
-          <a
-            key={name}
-            href={`#/${name}`}
-            aria-current={route === name || (name === "setup" && SETUP_ROUTES.includes(route)) ? "page" : undefined}
-          >
-            <span>{t.nav[name]}</span>
-          </a>
-        ))}
-      </nav>
+      {!wide && open && <DrawerOverlay route={route} onClose={() => setOpen(false)} />}
+      <div className="app-main">
+        <DrawerButtonContext.Provider value={drawerButton}>{children}</DrawerButtonContext.Provider>
+      </div>
     </div>
   );
 }

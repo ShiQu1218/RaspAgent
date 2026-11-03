@@ -1,7 +1,8 @@
 import type { Messages } from "./en";
 
 export const zhTW: Messages = {
-  product: "Raspberry Agent",
+  product: "RaspAgent",
+  shell: { newTask: "新工作", files: "檔案", computer: "電腦", needsApproval: "待核准", inProgress: "進行中", recent: "最近", settings: "設定", openMenu: "開啟選單" },
   otherLanguage: "English",
   phone: "手機",
   pi: "樹莓派",
@@ -19,7 +20,7 @@ export const zhTW: Messages = {
   },
   next: {
     unknown: "手機連不到樹莓派，請確認 Tailscale 已開啟。",
-    unpaired: "請在電腦安裝 Raspberry Agent，再用這組配對碼配對。",
+    unpaired: "請在電腦安裝 RaspAgent，再用這組配對碼配對。",
     offline: "電腦目前關機，開機大約需要一分鐘。",
     waking: "喚醒訊號已送出，正在等電腦回應。",
     "wake-timeout": "電腦在 3 分鐘內沒有回應。",
@@ -164,7 +165,7 @@ export const zhTW: Messages = {
     import: "匯入",
     exportTitle: "要匯出設定嗎？",
     exportBody: "機密值不會匯出，但指令裡可能含有機密。分享前請先檢查檔案。",
-    importInvalid: "這不是 Raspberry Agent 的匯出檔。",
+    importInvalid: "這不是 RaspAgent 的匯出檔。",
     importDone: "已匯入 {agents} 個 Agent 和 {engines} 個引擎。",
     reenter: "請重新輸入這些值：",
     form: {
@@ -332,9 +333,9 @@ export const zhTW: Messages = {
       engine: "新增引擎或 Agent",
       mcp: "連接 AI",
     },
-    ownerBody: "你現在使用的 Tailscale 帳號會成為這台 Raspberry Agent 的擁有者。",
+    ownerBody: "你現在使用的 Tailscale 帳號會成為這台 RaspAgent 的擁有者。",
     ownerAction: "這是我的帳號",
-    ownerTaken: "這台 Raspberry Agent 已屬於另一個帳號，請用該帳號登入 Tailscale。",
+    ownerTaken: "這台 RaspAgent 已屬於另一個帳號，請用該帳號登入 Tailscale。",
     agentBody: "在電腦上開啟這個頁面，下載安裝程式並執行。",
     agentDownload: "下載頁面",
     agentSmartScreen: "安裝程式尚未簽章，Windows 可能會警告無法辨識。請按「其他資訊」，再按「仍要執行」。",
@@ -350,7 +351,7 @@ export const zhTW: Messages = {
     wakeFailed: "電腦沒有回應。請確認 BIOS 已開啟 Wake-on-LAN 並關閉 ErP，然後再測試一次。",
     sharesBody: "選擇手機可以存取哪些電腦資料夾，之後再做也可以。",
     sharesLink: "選擇資料夾",
-    engineBody: "告訴 Raspberry Agent 如何啟動你用的程式，例如 LM Studio 或 Claude Code，之後再做也可以。",
+    engineBody: "告訴 RaspAgent 如何啟動你用的程式，例如 LM Studio 或 Claude Code，之後再做也可以。",
     engineLink: "新增引擎",
     mcpBody: "可略過。讓電腦或樹莓派上的 AI 在你設定的範圍內使用這些控制功能。",
     mcpDefaultName: "Claude Code",

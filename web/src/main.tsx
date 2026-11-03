@@ -3,11 +3,14 @@ import "@fontsource/public-sans/600.css";
 import "@fontsource/jetbrains-mono/500.css";
 import "@fontsource/jetbrains-mono/600.css";
 import "./styles.css";
-import { StrictMode, useEffect } from "react";
+import "./ui/tokens.css";
+import "./ui/ui.css";
+import { StrictMode, useEffect, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import { LiveStatusProvider, useLiveStatus } from "./app/LiveStatus";
-import { Shell, useRoute } from "./app/Shell";
-import { I18nProvider } from "./i18n";
+import { useRoute, type Route } from "./app/routes";
+import { Shell, useDrawerButton } from "./app/Shell";
+import { I18nProvider, useI18n } from "./i18n";
 import { Activity } from "./screens/Activity";
 import { Agents } from "./screens/Agents";
 import { AIClients } from "./screens/AIClients";
@@ -19,22 +22,55 @@ import { Home } from "./screens/Home";
 import { wizardFinished, wizardStep } from "./screens/Setup/progress";
 import { Wizard } from "./screens/Setup/Wizard";
 import { Shares } from "./screens/Shares";
+import { ScreenHeader } from "./ui/primitives";
 
-const SCREENS = { home: Home, setup: Agents, agents: Agents, engines: Engines, shares: Shares, ai: AIClients, activity: Activity, approvals: Approvals, welcome: Wizard, chat: ChatScreen, files: Files };
+const SETTINGS: Record<string, ComponentType> = {
+  assistants: Agents,
+  models: Engines,
+  folders: Shares,
+  "external-ai": AIClients,
+  activity: Activity,
+};
+
+function screenFor(route: Route): ComponentType {
+  switch (route.name) {
+    case "new":
+    case "work":
+      return ChatScreen;
+    case "files":
+      return Files;
+    case "computer":
+      return Home;
+    case "approvals":
+      return Approvals;
+    case "welcome":
+      return Wizard;
+    case "settings":
+      return SETTINGS[route.params[0] ?? ""] ?? Agents;
+  }
+}
+
+/** Gives a screen not yet rebuilt a way to open the drawer. */
+function LegacyFrame({ Screen }: { Screen: ComponentType }) {
+  const menuButton = useDrawerButton();
+  const { t } = useI18n();
+  return (
+    <>
+      <ScreenHeader menuButton={menuButton} title={t.product} />
+      <Screen />
+    </>
+  );
+}
 
 function App() {
   const route = useRoute();
   const setupComplete = useLiveStatus().status?.setupComplete;
-  // Only the first visit is sent here. Someone who left the wizard chose to, and gets a banner instead.
+  // Only the first visit is sent here. Someone who left the wizard chose to, and gets a drawer link instead.
   useEffect(() => {
     if (setupComplete === false && !wizardStep() && !wizardFinished()) location.hash = "#/welcome";
   }, [setupComplete]);
-  const Screen = SCREENS[route];
-  return (
-    <Shell route={route}>
-      <Screen />
-    </Shell>
-  );
+  const Screen = screenFor(route);
+  return <Shell route={route}>{route.name === "welcome" ? <Screen /> : <LegacyFrame Screen={Screen} />}</Shell>;
 }
 
 createRoot(document.getElementById("root")!).render(

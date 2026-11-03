@@ -1,0 +1,53 @@
+:root {
+  --bg: #141517;
+  --surface: #1d1f22;
+  --raised: #26292d;
+  --inset: #0e0f11;
+  --line: #2e3135;
+  --text: #ececea;
+  --muted: #94979c;
+  --accent: #c81e5b;
+  --accent-hover: #d92f6c;
+  --accent-text: #f0628f;
+  --ok: #57c78a;
+  --warn: #f0b65c;
+  --danger: #f0647c;
+  --approval-bg: #fff0f4;
+  --approval-ink: #2c1019;
+  --approval-label: #a30c3e;
+  --approval-line: #e7b6c6;
+  --scrim: rgb(8 9 10 / 62%);
+
+  --sans: "Public Sans", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+
+  --text-xs: 11.5px;
+  --text-sm: 13px;
+  --text-md: 15px;
+  --text-lg: 17px;
+  --text-xl: 22px;
+  --text-2xl: 28px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-sheet: 16px;
+  --radius-pill: 999px;
+
+  --touch: 44px;
+  --drawer-width: 280px;
+  --content-width: 760px;
+
+  --fast: 150ms;
+  --slide: 240ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  color-scheme: dark;
+}
