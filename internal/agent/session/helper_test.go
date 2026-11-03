@@ -38,6 +38,15 @@ func TestSessionProcess(t *testing.T) {
 		switch args[i+1] {
 		case "exit":
 			os.Exit(7)
+		case "daemon-launcher":
+			// Like `lms server start` waking its service: the child keeps this process's output open.
+			child := exec.Command(os.Args[0], "-test.run=^TestSessionProcess$", "--", "wait", "")
+			child.Stdout = os.Stdout
+			child.Stderr = os.Stderr
+			if err := child.Start(); err != nil {
+				os.Exit(3)
+			}
+			os.Exit(0)
 		case "launcher":
 			os.Exit(0)
 		case "output":

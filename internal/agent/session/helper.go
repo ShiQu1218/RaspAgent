@@ -129,7 +129,9 @@ func (h *Helper) Start(ctx context.Context, d engines.Definition) error {
 		code := cmd.ProcessState.ExitCode()
 		// A launcher such as `lms server start` exits cleanly and leaves its server running,
 		// so the ready check decides the state. The job stays open so that server survives.
-		if !e.stopping && err == nil && code == 0 && e.definition.HealthURL != "" && e.status.State != "failed" {
+		// That server may also keep the launcher's output open, which Wait reports as ErrWaitDelay.
+		cleanExit := code == 0 && (err == nil || errors.Is(err, exec.ErrWaitDelay))
+		if !e.stopping && cleanExit && e.definition.HealthURL != "" && e.status.State != "failed" {
 			e.mu.Unlock()
 			close(e.done)
 			return

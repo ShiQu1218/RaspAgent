@@ -302,8 +302,8 @@ func TestModelsCommandAndMetadataErrors(t *testing.T) {
 	}
 	h.fail = true
 	h.run = nil
-	if _, err := m.List(ctx); err == nil {
-		t.Fatal("ignored command failure")
+	if got, err := m.List(ctx); err != nil || len(got) != 0 {
+		t.Fatalf("ignored command failure: %v %v", got, err)
 	}
 	d.ModelsCommand = ""
 	if err := r.Save(ctx, d, false); err != nil {
@@ -311,12 +311,29 @@ func TestModelsCommandAndMetadataErrors(t *testing.T) {
 	}
 	for _, body := range []string{`{}`, `not JSON`, `{"models":[]} {}`, `{"models":[{"type":"llm","key":""}]}`, strings.Repeat(" ", (1<<20)+1)} {
 		h.handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) })
-		if _, err := m.List(ctx); err == nil {
-			t.Fatalf("accepted invalid metadata: %.20s", body)
+		if got, err := m.List(ctx); err != nil || len(got) != 0 {
+			t.Fatalf("accepted invalid metadata: %.20s %v %v", body, got, err)
 		}
 	}
 	h.handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) })
-	if _, err := m.List(ctx); err == nil {
-		t.Fatal("ignored upstream failure")
+	if got, err := m.List(ctx); err != nil || len(got) != 0 {
+		t.Fatalf("ignored upstream failure: %v %v", got, err)
+	}
+}
+
+// A stopped or broken engine must not hide the models of the others.
+func TestListSkipsAnEngineThatCannotAnswer(t *testing.T) {
+	m, h, r := setup(t)
+	ctx := context.Background()
+	if err := r.Save(ctx, engines.Definition{ID: "good", Name: "Good", Host: "pc", Type: "openai-api", Start: "serve", APIBase: "http://127.0.0.1:1/v1", HealthURL: "http://127.0.0.1:1/v1/models", ModelsCommand: "list-good"}, true); err != nil {
+		t.Fatal(err)
+	}
+	h.run = func(string) (enginehost.CommandResult, error) {
+		return enginehost.CommandResult{Stdout: "good-model\n"}, nil
+	}
+	h.handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) })
+	got, err := m.List(ctx)
+	if err != nil || len(got) != 1 || got[0].ID != "good-model" || got[0].EngineID != "good" {
+		t.Fatalf("%v %v", got, err)
 	}
 }

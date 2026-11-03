@@ -38,6 +38,25 @@ func TestLauncherExitKeepsEngineReady(t *testing.T) {
 	}
 }
 
+// A launcher that exits cleanly while a child holds its output open is not a failure.
+func TestLauncherWhoseServerKeepsOutputOpenStaysReady(t *testing.T) {
+	server := healthServer(t)
+	h := NewHelper(nil)
+	defer h.Close()
+	d := engines.Definition{ID: "lms", Start: processCommand("daemon-launcher", ""), HealthURL: server.URL}
+	if err := h.Start(context.Background(), d); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-h.find("lms").done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("launcher did not exit")
+	}
+	if s := waitState(t, h, "lms", "ready"); s.Error != "" {
+		t.Fatalf("%+v", s)
+	}
+}
+
 func TestLauncherFailureIsReported(t *testing.T) {
 	h := NewHelper(nil)
 	defer h.Close()

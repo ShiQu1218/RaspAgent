@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -177,39 +178,11 @@ func (m *Manager) List(ctx context.Context) ([]Model, error) {
 		if d.Type != "openai-api" {
 			continue
 		}
-		h, err := m.host(ctx, d.Host)
+		found, err := m.engineModels(ctx, d)
 		if err != nil {
-			return nil, err
-		}
-		var found []Model
-		if d.ModelsCommand != "" {
-			out, err := h.RunCommand(ctx, d.ModelsCommand, 10*time.Second)
-			if err != nil {
-				return nil, err
-			}
-			if out.ExitCode != 0 || out.TimedOut || out.Truncated {
-				return nil, fmt.Errorf("model listing failed: %s%s", out.Stdout, out.Stderr)
-			}
-			for _, line := range strings.Split(out.Stdout, "\n") {
-				if id := strings.TrimSpace(line); id != "" {
-					found = append(found, Model{ID: id})
-				}
-			}
-		} else {
-			var supported bool
-			found, supported, err = nativeModels(ctx, h.Proxy(d.ID))
-			if err != nil {
-				return nil, err
-			}
-			if !supported {
-				ids, err := chat.Models(ctx, h, d.ID)
-				if err != nil {
-					return nil, err
-				}
-				for _, id := range ids {
-					found = append(found, Model{ID: id})
-				}
-			}
+			// A stopped engine is normal, and must not hide the models of the others.
+			log.Printf("List models of engine %s: %v", d.ID, err)
+			continue
 		}
 		for _, model := range found {
 			model.EngineID = d.ID
@@ -218,6 +191,41 @@ func (m *Manager) List(ctx context.Context) ([]Model, error) {
 		}
 	}
 	return result, nil
+}
+
+func (m *Manager) engineModels(ctx context.Context, d engines.Definition) ([]Model, error) {
+	h, err := m.host(ctx, d.Host)
+	if err != nil {
+		return nil, err
+	}
+	if d.ModelsCommand != "" {
+		out, err := h.RunCommand(ctx, d.ModelsCommand, 10*time.Second)
+		if err != nil {
+			return nil, err
+		}
+		if out.ExitCode != 0 || out.TimedOut || out.Truncated {
+			return nil, fmt.Errorf("model listing failed: %s%s", out.Stdout, out.Stderr)
+		}
+		found := []Model{}
+		for _, line := range strings.Split(out.Stdout, "\n") {
+			if id := strings.TrimSpace(line); id != "" {
+				found = append(found, Model{ID: id})
+			}
+		}
+		return found, nil
+	}
+	found, supported, err := nativeModels(ctx, h.Proxy(d.ID))
+	if err != nil || supported {
+		return found, err
+	}
+	ids, err := chat.Models(ctx, h, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		found = append(found, Model{ID: id})
+	}
+	return found, nil
 }
 
 func nativeModels(ctx context.Context, handler http.Handler) ([]Model, bool, error) {
