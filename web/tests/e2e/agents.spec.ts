@@ -350,7 +350,7 @@ test.describe("setup area", () => {
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await page.getByTestId("open-drawer").click();
     const nav = page.getByRole("navigation", { name: "RaspAgent" });
-    await expect(nav.getByRole("link")).toHaveText(["New task", "Files", "Computer", "Settings"]);
+    await expect(nav.getByRole("link")).toHaveText(["New task", "Send files", "Computer", "Settings"]);
     await nav.getByRole("link", { name: "Settings" }).click();
     await page.getByRole("link", { name: "AI assistants" }).click();
     await expect(page.getByRole("button", { name: "Add AI assistant" })).toBeVisible();

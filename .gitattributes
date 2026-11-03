@@ -2,3 +2,4 @@
 *.go text eol=lf
 *.sql text eol=lf
 *.yaml text eol=lf
+packaging/windows/update-agent.bat text eol=crlf

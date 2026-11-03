@@ -103,7 +103,7 @@ In **New task**, choose an AI assistant or local model in the composer. Sending 
 
 ## Website navigation
 
-The drawer contains **New task**, **Files**, **Computer**, **Needs approval** (when pending), **In progress**, **Recent**, and **Settings**. Each task has its own `#/work/:id` link. Ending a task keeps a read-only conversation. Idle model tasks appear under Recent.
+The drawer contains **New task**, **Send files**, **Computer**, **Needs approval** (when pending), **In progress**, **Recent**, and **Settings**. Each task has its own `#/work/:id` link. Ending a task keeps a read-only conversation. Idle model tasks appear under Recent.
 
 Settings (`#/settings`) groups AI assistants, local models, folders and uploads, language, computer and pairing, updates, and task history. External AI access, activity log, and backup and restore are marked Advanced. Use Backup and restore to export or import configuration; secret values must be entered again. Language is changed in Settings, and update apply and rollback remain confirmed actions.
 

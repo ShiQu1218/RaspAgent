@@ -55,10 +55,21 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     mock.events.ended1 = mock.events[id].filter((e) => e.kind !== "permission");
     await page.goto("/#/work/ended1"); await expect(page.getByText(t.session.ended, { exact: true })).toBeVisible(); await capture("conversation-ended");
     await page.goto("/#/computer"); await expect(page.getByTestId("pc-state")).toBeVisible(); await capture("computer");
-    await page.goto("/#/files/Shared"); await expect(page.getByText("report.md", { exact: true })).toBeVisible(); await capture("files");
-    await page.getByRole("button", { name: t.files.add, exact: true }).click(); await expect(page.getByRole("dialog")).toBeVisible(); await capture("upload-sheet");
-    await page.getByRole("button", { name: t.files.sendClipboard, exact: true }).click();
-    await expect(page.getByLabel(t.files.textToSend)).toBeVisible(); await capture("clipboard-sheet"); await page.keyboard.press("Escape");
+    await page.goto("/#/files"); await expect(page.getByTestId("file-destination")).toContainText("D:\\Shared"); await capture("send-empty");
+    await page.getByRole("button", { name: t.files.text, exact: true }).click();
+    await page.getByLabel(t.files.textToSend).fill("會議資料已整理完成，請確認。"); await capture("text-sheet"); await page.keyboard.press("Escape");
+    await page.getByLabel(t.files.file, { exact: true }).setInputFiles([{ name: "report.md", mimeType: "text/plain", buffer: Buffer.from("report") }, { name: "failed.txt", mimeType: "text/plain", buffer: Buffer.from("notes") }]);
+    await page.getByLabel(t.files.photo, { exact: true }).setInputFiles({ name: "photo.jpg", mimeType: "image/jpeg", buffer: Buffer.from("photo") });
+    let release: () => void = () => undefined; let started = false;
+    await page.route("**/api/v1/files/content?*", async (route) => {
+      if (!started) await new Promise<void>((resolve) => { release = resolve; started = true; });
+      await route.fulfill({ status: route.request().url().includes("failed.txt") ? 500 : 201 });
+    });
+    await page.getByTestId("send-button").click(); await expect.poll(() => started).toBe(true);
+    await expect(page.getByTestId("send-item").first().getByRole("progressbar")).toBeVisible(); await capture("send-mixed-running");
+    release(); await expect(page.getByTestId("upload-status")).toContainText("失敗 1 個"); await capture("send-finished-failure");
+    await page.getByTestId("tab-receive").click(); await expect(page.getByRole("button", { name: "Shared", exact: true })).toBeVisible(); await capture("receive-root");
+    await page.getByRole("button", { name: "Shared", exact: true }).click(); await expect(page.getByText("report.md", { exact: true })).toBeVisible(); await capture("receive-folder");
     await page.goto("/#/settings"); await expect(page.getByRole("link", { name: new RegExp(t.settings.sections.history) })).toContainText("90"); await capture("settings-index");
     for (const section of ["assistants", "models", "folders", "folders/uploads", "language", "computer", "updates", "history", "external-ai", "activity", "backup"]) {
       await page.goto(`/#/settings/${section}`); await expect(page.locator(".page")).toBeVisible();

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import type { components } from "../../api/schema";
 import { fill, useI18n } from "../../i18n";
-import { CameraInput } from "../files/Camera";
+import { Icon } from "../../ui/Icon";
+import { Button } from "../../ui/primitives";
 import { photoName } from "../files/transfer";
 
 export type Attachment = components["schemas"]["Attachment"] & { file?: File };
@@ -115,4 +116,10 @@ export function AttachmentPicker({ sessionId, expanded, onChange }: Props) {
       </div>}
     </div>
   );
+}
+
+function CameraInput({ className, onPhoto }: { className: string; onPhoto: (file: File) => void }) {
+  const { t } = useI18n();
+  const input = useRef<HTMLInputElement>(null);
+  return <><Button className={className} onClick={() => input.current?.click()}><Icon name="camera" />{t.files.takePhoto}</Button><input ref={input} aria-label={t.files.takePhoto} type="file" hidden accept="image/*" capture="environment" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) onPhoto(file); }} /></>;
 }

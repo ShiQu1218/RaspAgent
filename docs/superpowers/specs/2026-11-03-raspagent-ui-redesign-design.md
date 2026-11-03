@@ -32,7 +32,9 @@ Hash routes. Every sub-view is routable, so the browser Back button always works
 |---|---|
 | `#/` | New task (landing screen) |
 | `#/work/:id` | Task conversation, live or read-only |
-| `#/files` | Files |
+| `#/files` | Send files (Send tab) |
+| `#/files/receive` | Receive folders |
+| `#/files/receive/<folder>/<path...>` | Receive folder contents; each segment URL-encoded |
 | `#/computer` | Computer |
 | `#/approvals` | Needs approval |
 | `#/settings` | Settings index |
@@ -44,7 +46,7 @@ Old hashes redirect: `home`→`computer`, `chat`→`#/`, `setup`,`agents`→`set
 
 ### Drawer
 
-Contains, top to bottom: wordmark and computer status dot; **New task** (raised, primary); Files; Computer; **Needs approval** with count, only when external approvals are pending; **In progress** group; **Recent** group; Settings pinned at the bottom.
+Contains, top to bottom: wordmark and computer status dot; **New task** (raised, primary); Send files; Computer; **Needs approval** with count, only when external approvals are pending; **In progress** group; **Recent** group; Settings pinned at the bottom.
 
 A task waiting for permission shows a pink "Needs approval" count pill in its row. Groups are paged by "Show more". The bottom navigation, the language toggle in the top bar and all banners are removed, except a resume link for an unfinished first run, which lives in the drawer.
 
@@ -79,7 +81,13 @@ State headline first ("Computer is on"), since-duration in a muted line, four th
 
 ### Files
 
-Breadcrumb plus list. One `+` button opens a sheet: Upload files, Take photo, Upload folder, then Send clipboard (傳送剪貼簿), which opens the clipboard sheet. The `+` button is usable whenever the computer is online; without a valid upload destination the upload actions are disabled but clipboard remains usable. Clipboard read/write still requires someone signed in on the computer. Uploads go to the folder being viewed; at the root they go to the configured default. The one-shot destination picker is removed. Transfers appear in a bottom tray with progress and cancel. Row overflow: download, delete. Folder overflow: download zip. Confirmation on delete stays.
+The drawer and screen title are Send files / 傳送檔案. Tabs switch between Send / 傳送 (`#/files`) and Receive / 接收 (`#/files/receive`). Send has File, Photo, Folder and Text tiles; iPhone omits Folder and explains the zip alternative. File and Photo allow multiple selections without capture; Photo accepts images and videos. Selection only adds in-memory queue items. Rows show size (folder count and total size), removal while queued, progress, and retry on failure.
+
+The Computer destination row shows the real Windows path. Change opens the same folder browser and permission note as upload settings. A selection outside configured folders adds a folder entry before saving the default upload location, preserving other settings. Without a valid destination or while offline, sending is disabled; tiles remain usable and an offline warning links to Computer.
+
+The sticky Send button starts the ordered queue, becomes Cancel during transfer, then Clear with a result summary and Retry failed when needed. Each file asks before replacing; zip files ask extract or keep when their turn arrives, and extraction conflicts ask before replacing. Declining skips the item and continues. Photos use the configured camera location when valid, otherwise the default destination; the dated-subfolder preference and timestamp naming with collision retries remain. Folder uploads preserve relative paths. TransferProvider lives inside LiveStatusProvider, so navigation never aborts a transfer. Only Cancel aborts; beforeunload warns while running. Reload clears selected File objects.
+
+Text opens a sheet with an auto-sized textarea, Paste with a plain-language failure message, and Send to computer clipboard. Text sends immediately and reports success in the sheet. Receive starts with Computer clipboard, which reads into a sheet with Copy. Clipboard access requires someone signed in on the computer. Receive retains folder lists, URL-encoded breadcrumbs, file downloads on tap, download/delete menus, folder zip downloads, and delete confirmations. Browsing has no upload button or upload sheet.
 
 ### Settings
 

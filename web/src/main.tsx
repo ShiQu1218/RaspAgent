@@ -17,6 +17,7 @@ import { Approvals } from "./screens/Approvals";
 import { NewTask } from "./screens/work/NewTask";
 import { Conversation } from "./screens/work/Conversation";
 import { Engines } from "./screens/settings/Engines";
+import { TransferProvider } from "./screens/files/TransferContext";
 import { FilesScreen } from "./screens/files/FilesScreen";
 import { Computer } from "./screens/computer/Computer";
 import { wizardFinished, wizardStep } from "./screens/Setup/progress";
@@ -81,7 +82,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <I18nProvider>
       <LiveStatusProvider>
-        <App />
+        <TransferProvider><App /></TransferProvider>
       </LiveStatusProvider>
     </I18nProvider>
   </StrictMode>,
