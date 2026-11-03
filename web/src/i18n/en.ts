@@ -1,0 +1,58 @@
+export const en = {
+  product: "Raspberry Agent",
+  otherLanguage: "繁體中文",
+  phone: "Phone",
+  pi: "Raspberry Pi",
+  pc: "PC",
+  state: {
+    unknown: "Unknown",
+    unpaired: "Not paired",
+    offline: "Off",
+    waking: "Turning on",
+    "wake-timeout": "Did not turn on",
+    "online-no-session": "Waiting for sign-in",
+    "online-ready": "On",
+    "shutting-down": "Shutting down",
+    incompatible: "Update needed",
+  },
+  next: {
+    unknown: "This phone cannot reach the Raspberry Pi. Check that Tailscale is on.",
+    unpaired: "Install the Raspberry Agent on your PC, then pair it with this code.",
+    offline: "Your PC is off. Turning it on takes about a minute.",
+    waking: "Wake signal sent. Waiting for your PC to answer.",
+    "wake-timeout": "Your PC did not answer within 3 minutes.",
+    "online-no-session": "Your PC is on, but nobody is signed in. Engines start after sign-in.",
+    "online-ready": "Your PC is on and ready.",
+    "shutting-down": "Your PC is closing. Windows may wait for open apps.",
+    incompatibleHub: "Update the Raspberry Pi so its version matches your PC.",
+    incompatiblePc: "Update the PC agent so its version matches the Raspberry Pi.",
+  },
+  action: {
+    wake: "Turn on",
+    retry: "Try again",
+    pair: "Get pairing code",
+    shutdown: "Shut down",
+    reboot: "Restart",
+    cancel: "Cancel",
+  },
+  confirm: {
+    shutdownTitle: "Shut down your PC?",
+    rebootTitle: "Restart your PC?",
+    body: "Unsaved work in open apps may be lost.",
+  },
+  checks: {
+    title: "Things to check",
+    bios: "Wake-on-LAN is on in the BIOS, and ErP is off.",
+    cable: "The PC is plugged in and has a network cable.",
+    lan: "The PC and the Raspberry Pi are on the same network.",
+  },
+  pairing: { code: "Pairing code", expires: "Valid until {time}" },
+  facts: { since: "In this state since", agent: "PC agent", hub: "Raspberry Pi" },
+  elapsed: "{elapsed} of {limit}",
+  error: {
+    unreachable: "Cannot reach the Raspberry Pi.",
+    failed: "That did not go through. Try again. ({code})",
+  },
+};
+
+export type Messages = typeof en;

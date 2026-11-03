@@ -32,7 +32,11 @@ type Deps struct {
 }
 
 func New(deps Deps) http.Handler {
-	assets, err := fs.Sub(web, "dist")
+	assets, err := fs.Sub(web, "dist/app")
+	if _, statErr := fs.Stat(assets, "index.html"); statErr != nil {
+		// A checkout without a web build serves the tracked placeholder.
+		assets, err = fs.Sub(web, "dist")
+	}
 	if err != nil {
 		panic(err)
 	}

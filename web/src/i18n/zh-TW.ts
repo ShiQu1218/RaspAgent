@@ -1,0 +1,58 @@
+import type { Messages } from "./en";
+
+export const zhTW: Messages = {
+  product: "Raspberry Agent",
+  otherLanguage: "English",
+  phone: "手機",
+  pi: "樹莓派",
+  pc: "電腦",
+  state: {
+    unknown: "狀態不明",
+    unpaired: "尚未配對",
+    offline: "已關機",
+    waking: "開機中",
+    "wake-timeout": "沒有開機",
+    "online-no-session": "等待登入",
+    "online-ready": "已開機",
+    "shutting-down": "關機中",
+    incompatible: "需要更新",
+  },
+  next: {
+    unknown: "手機連不到樹莓派，請確認 Tailscale 已開啟。",
+    unpaired: "請在電腦安裝 Raspberry Agent，再用這組配對碼配對。",
+    offline: "電腦目前關機，開機大約需要一分鐘。",
+    waking: "喚醒訊號已送出，正在等電腦回應。",
+    "wake-timeout": "電腦在 3 分鐘內沒有回應。",
+    "online-no-session": "電腦已開機，但還沒有人登入。登入後才能啟動引擎。",
+    "online-ready": "電腦已開機，可以使用。",
+    "shutting-down": "電腦正在關閉，Windows 可能會等待開啟中的程式。",
+    incompatibleHub: "請更新樹莓派，讓版本和電腦一致。",
+    incompatiblePc: "請更新電腦端程式，讓版本和樹莓派一致。",
+  },
+  action: {
+    wake: "開機",
+    retry: "再試一次",
+    pair: "取得配對碼",
+    shutdown: "關機",
+    reboot: "重新啟動",
+    cancel: "取消",
+  },
+  confirm: {
+    shutdownTitle: "要關閉電腦嗎？",
+    rebootTitle: "要重新啟動電腦嗎？",
+    body: "開啟中的程式若有未儲存的內容，可能會遺失。",
+  },
+  checks: {
+    title: "請檢查",
+    bios: "BIOS 已開啟 Wake-on-LAN，並關閉 ErP。",
+    cable: "電腦有接電源和網路線。",
+    lan: "電腦和樹莓派在同一個網路。",
+  },
+  pairing: { code: "配對碼", expires: "有效至 {time}" },
+  facts: { since: "這個狀態開始於", agent: "電腦端程式", hub: "樹莓派" },
+  elapsed: "{elapsed}，上限 {limit}",
+  error: {
+    unreachable: "連不到樹莓派。",
+    failed: "操作沒有成功，請再試一次。（{code}）",
+  },
+};

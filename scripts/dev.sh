@@ -19,8 +19,12 @@ case "${1:-}" in
     npm --prefix web run typecheck
     npm --prefix web test
     ;;
+  e2e)
+    npm --prefix web run test:e2e
+    ;;
   build-hub)
     mkdir -p dist
+    npm --prefix web run build
     CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o dist/raspagent-hub ./cmd/hub
     ;;
   build-agent)
@@ -28,7 +32,7 @@ case "${1:-}" in
     CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o dist/raspagent-agent.exe ./cmd/agent
     ;;
   *)
-    echo "Usage: bash scripts/dev.sh {gen|test|build-hub|build-agent}" >&2
+    echo "Usage: bash scripts/dev.sh {gen|test|e2e|build-hub|build-agent}" >&2
     exit 1
     ;;
 esac

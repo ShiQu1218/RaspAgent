@@ -2,6 +2,7 @@ dist/
 !internal/hub/server/dist/
 internal/hub/server/dist/*
 !internal/hub/server/dist/index.html
+internal/hub/server/dist/app/
 .cache/
 node_modules/
 web/dist/
@@ -11,3 +12,4 @@ coverage.out
 playwright-report/
 test-results/
 .superpowers/
+.taste-skill/
