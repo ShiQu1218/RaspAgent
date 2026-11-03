@@ -37,6 +37,7 @@ type Helper struct {
 	command CommandFactory
 	closed  bool
 }
+
 var healthWatchInterval = 5 * time.Second
 
 type engine struct {
