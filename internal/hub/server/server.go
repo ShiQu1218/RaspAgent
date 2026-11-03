@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ShiQu1218/raspberry-agent/internal/api"
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/enginehost"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/identity"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/ops"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/pairing"
@@ -29,6 +30,7 @@ type Deps struct {
 	IdentityMode identity.Mode
 	Power        powerController
 	Version      string
+	EngineHosts  map[string]enginehost.Host
 }
 
 func New(deps Deps) http.Handler {
@@ -45,6 +47,10 @@ func New(deps Deps) http.Handler {
 	mux := http.NewServeMux()
 	registerPairing(mux, pairing.New(deps.Store, time.Now), runner)
 	registerPower(mux, deps)
+	if deps.Store != nil {
+		registerEngines(mux, deps, runner)
+		registerMetrics(mux, deps, runner)
+	}
 	mux.HandleFunc("GET /api/v1/setup", func(w http.ResponseWriter, r *http.Request) {
 		owner, err := deps.Store.Owner(r.Context())
 		if err != nil {

@@ -11,6 +11,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/enginehost"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/identity"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/ops"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/power"
@@ -56,7 +57,13 @@ func run() error {
 	log.Printf("Starting Hub %s", version)
 	manager := power.New(context.Background(), s, ops.NewRunner(s, ops.HumanDecider{}), c.LANInterface)
 	defer manager.Close()
-	return server.ListenUnix(c.SocketPath, server.New(server.Deps{Store: s, HubURL: c.HubURL, IdentityMode: c.IdentityMode, Power: manager, Version: version}))
+	piHost := enginehost.NewPiHost()
+	defer func() {
+		if err := piHost.Close(); err != nil {
+			log.Printf("Close Pi engines: %v", err)
+		}
+	}()
+	return server.ListenUnix(c.SocketPath, server.New(server.Deps{Store: s, HubURL: c.HubURL, IdentityMode: c.IdentityMode, Power: manager, Version: version, EngineHosts: map[string]enginehost.Host{"pi": piHost}}))
 }
 
 func readConfig(r io.Reader) (config, error) {

@@ -8,6 +8,33 @@ import (
 	"testing"
 )
 
+func TestMetricsResponseValidation(t *testing.T) {
+	for _, tc := range []struct {
+		body  string
+		valid bool
+	}{
+		{`{"CPU":25,"Memory":{"Used":5,"Total":10}}`, true},
+		{`{}`, false},
+		{`{"CPU":150,"Memory":{"Used":5,"Total":10}}`, false},
+		{`{"CPU":25,"Memory":{"Used":11,"Total":10}}`, false},
+		{`{"CPU":25,"Memory":{"Used":5,"Total":10}} {}`, false},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/metrics" || r.Header.Get("Authorization") != "Bearer test-token" {
+					t.Error("invalid metrics request")
+				}
+				fmt.Fprint(w, tc.body)
+			}))
+			defer s.Close()
+			_, err := New(s.URL, "test-token").Metrics(context.Background())
+			if (err == nil) != tc.valid {
+				t.Fatalf("valid=%t error=%v", tc.valid, err)
+			}
+		})
+	}
+}
+
 func TestClientRequests(t *testing.T) {
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer test-token" {

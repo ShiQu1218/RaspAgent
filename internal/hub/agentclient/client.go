@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ShiQu1218/raspberry-agent/internal/agentproto"
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/metrics"
 )
 
 type Client struct {
@@ -63,3 +64,26 @@ func (c *Client) power(ctx context.Context, path string) error {
 }
 func (c *Client) Shutdown(ctx context.Context) error { return c.power(ctx, "/shutdown") }
 func (c *Client) Reboot(ctx context.Context) error   { return c.power(ctx, "/reboot") }
+
+func (c *Client) Metrics(ctx context.Context) (metrics.Snapshot, error) {
+	var snapshot metrics.Snapshot
+	res, err := c.request(ctx, "GET", "/metrics")
+	if err != nil {
+		return snapshot, err
+	}
+	defer res.Body.Close()
+	d := json.NewDecoder(io.LimitReader(res.Body, 1<<20))
+	if err := d.Decode(&snapshot); err != nil {
+		return snapshot, err
+	}
+	if err := d.Decode(new(any)); err != io.EOF {
+		return snapshot, fmt.Errorf("invalid Agent metrics response")
+	}
+	if snapshot.CPU == nil || snapshot.Memory == nil {
+		return snapshot, fmt.Errorf("incomplete Agent metrics response")
+	}
+	if *snapshot.CPU < 0 || *snapshot.CPU > 100 || snapshot.Memory.Used > snapshot.Memory.Total {
+		return snapshot, fmt.Errorf("invalid Agent CPU or memory metrics")
+	}
+	return snapshot, nil
+}

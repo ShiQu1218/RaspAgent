@@ -25,6 +25,9 @@ var ownerMigration string
 //go:embed migrations/0003_pairing.sql
 var pairingMigration string
 
+//go:embed migrations/0004_engines.sql
+var enginesMigration string
+
 type Store struct {
 	DB     *sql.DB
 	path   string
@@ -107,6 +110,7 @@ func (s *Store) initialize() error {
 	case 1:
 	case 2:
 	case 3:
+	case 4:
 	default:
 		return fmt.Errorf("unsupported schema version: %d", version)
 	}
@@ -124,6 +128,14 @@ func (s *Store) initialize() error {
 		}
 		if _, err := tx.Exec("PRAGMA user_version = 3"); err != nil {
 			return fmt.Errorf("record pairing schema version: %w", err)
+		}
+	}
+	if version < 4 {
+		if _, err := tx.Exec(enginesMigration); err != nil {
+			return fmt.Errorf("apply engines migration: %w", err)
+		}
+		if _, err := tx.Exec("PRAGMA user_version = 4"); err != nil {
+			return fmt.Errorf("record engines schema version: %w", err)
 		}
 	}
 	if err := tx.Commit(); err != nil {

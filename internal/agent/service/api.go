@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
@@ -9,14 +10,30 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/ShiQu1218/raspberry-agent/internal/agent/session"
+	"github.com/ShiQu1218/raspberry-agent/internal/agent/winmetrics"
 	"github.com/ShiQu1218/raspberry-agent/internal/agentproto"
 )
 
 func NewAPI(tokenPath string, health func() (agentproto.Health, error), power func(bool) error) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/engine-host/", session.NewPipeClient().Relay())
+	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 1500*time.Millisecond)
+		defer cancel()
+		snapshot, err := winmetrics.Collect(ctx)
+		if err != nil {
+			log.Printf("Collect Agent metrics: %v", err)
+			apiError(w, 503, "metrics_unavailable", "Agent metrics are unavailable")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(snapshot); err != nil {
+			log.Printf("Write Agent metrics: %v", err)
+		}
+	})
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		h, err := health()
 		if err != nil {
