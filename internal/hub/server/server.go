@@ -27,6 +27,8 @@ type Deps struct {
 	Store        *store.Store
 	HubURL       string
 	IdentityMode identity.Mode
+	Power        powerController
+	Version      string
 }
 
 func New(deps Deps) http.Handler {
@@ -38,6 +40,7 @@ func New(deps Deps) http.Handler {
 	runner := ops.NewRunner(deps.Store, ops.HumanDecider{})
 	mux := http.NewServeMux()
 	registerPairing(mux, pairing.New(deps.Store, time.Now), runner)
+	registerPower(mux, deps)
 	mux.HandleFunc("GET /api/v1/setup", func(w http.ResponseWriter, r *http.Request) {
 		owner, err := deps.Store.Owner(r.Context())
 		if err != nil {

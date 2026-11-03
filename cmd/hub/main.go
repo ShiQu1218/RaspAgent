@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +12,8 @@ import (
 	"strings"
 
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/identity"
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/ops"
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/power"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/server"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/store"
 	"gopkg.in/yaml.v3"
@@ -51,7 +54,9 @@ func run() error {
 		}
 	}()
 	log.Printf("Starting Hub %s", version)
-	return server.ListenUnix(c.SocketPath, server.New(server.Deps{Store: s, HubURL: c.HubURL, IdentityMode: c.IdentityMode}))
+	manager := power.New(context.Background(), s, ops.NewRunner(s, ops.HumanDecider{}), c.LANInterface)
+	defer manager.Close()
+	return server.ListenUnix(c.SocketPath, server.New(server.Deps{Store: s, HubURL: c.HubURL, IdentityMode: c.IdentityMode, Power: manager, Version: version}))
 }
 
 func readConfig(r io.Reader) (config, error) {
