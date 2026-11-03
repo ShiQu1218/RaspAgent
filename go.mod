@@ -1,4 +1,4 @@
-module github.com/ShiQu1218/raspberry-agent
+module github.com/ShiQu1218/RaspAgent
 
 go 1.27.3
 

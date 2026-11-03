@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/store"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
 )
 
 func TestPairedAgentReloadsAndValidatesStoredDetails(t *testing.T) {

@@ -8,9 +8,9 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/identity"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/ops"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/store"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
 )
 
 func decodeAI(w http.ResponseWriter, r *http.Request, v any) error {

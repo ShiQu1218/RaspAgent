@@ -1,4 +1,4 @@
-# Raspberry Agent Core: Remote Control Design
+# RaspAgent Core: Remote Control Design
 
 - **Status:** Awaiting user review
 - **Date:** 2026-11-03

@@ -71,7 +71,7 @@ File transfers stream through the Hub rather than being saved on the Pi. Agent s
 
 ## Report a vulnerability
 
-There is no separate vulnerability disclosure policy in this repository. Open a private security advisory on [GitHub](https://github.com/ShiQu1218/raspberry-agent/security/advisories/new). Do not include live credentials or private device details in a public issue.
+There is no separate vulnerability disclosure policy in this repository. Open a private security advisory on [GitHub](https://github.com/ShiQu1218/RaspAgent/security/advisories/new). Do not include live credentials or private device details in a public issue.
 
 ## Task history
 

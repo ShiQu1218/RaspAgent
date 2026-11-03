@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/mcpserver"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/mcpserver"
 )
 
 func TestBrowseRoutesAreHumanOwnerOnly(t *testing.T) {

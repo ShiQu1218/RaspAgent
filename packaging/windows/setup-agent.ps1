@@ -1,5 +1,5 @@
 #Requires -RunAsAdministrator
-# Install-time helper for RaspberryAgentSetup.exe. Run elevated.
+# Install-time helper for RaspAgentSetup.exe. Run elevated.
 #   -Action Stop        stop the service and any running helper (they lock the binary)
 #   -Action Register    create the service, logon task and firewall rule; optional -Unattended
 #   -Action Start       start the service
@@ -29,9 +29,9 @@ function Stop-Agent {
 function Register-Agent {
     if (-not (Test-Path $Exe)) { throw "Missing $Exe" }
     if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {
-        & sc.exe config $ServiceName binPath= "`"$Exe`" service" start= auto | Out-Null
+        & sc.exe config $ServiceName binPath= "`"$Exe`" service" start= auto DisplayName= 'RaspAgent' | Out-Null
     } else {
-        & sc.exe create $ServiceName binPath= "`"$Exe`" service" start= auto DisplayName= 'Raspberry Agent' | Out-Null
+        & sc.exe create $ServiceName binPath= "`"$Exe`" service" start= auto DisplayName= 'RaspAgent' | Out-Null
     }
     if ($LASTEXITCODE -ne 0) { throw 'Could not create the RaspberryAgent service' }
 

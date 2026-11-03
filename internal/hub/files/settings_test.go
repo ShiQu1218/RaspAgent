@@ -2,8 +2,8 @@ package files
 
 import (
 	"context"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/ops"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/store"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"

@@ -4,7 +4,7 @@ import (
 	"context"
 	"log"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/update"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/update"
 )
 
 func runUpdate(ctx context.Context, action string, updater *update.Updater) error {

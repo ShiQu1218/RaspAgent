@@ -10,9 +10,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/api"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/identity"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/ops"
+	"github.com/ShiQu1218/RaspAgent/internal/api"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
 )
 
 func uploadSettings(w http.ResponseWriter, r *http.Request, db *sql.DB, runner *ops.Runner) {

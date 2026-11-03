@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/agent/process"
+	"github.com/ShiQu1218/RaspAgent/internal/agent/process"
 )
 
 const EventBufferBytes = 8 << 20
@@ -154,7 +154,7 @@ func Start(ctx context.Context, cmd *exec.Cmd, cwd string) (*Session, error) {
 	initCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
 	fail := func(err error) (*Session, error) { closeErr := s.Close(); return nil, errors.Join(err, closeErr) }
-	result, err := s.call(initCtx, "initialize", map[string]any{"protocolVersion": 1, "clientCapabilities": map[string]any{}, "clientInfo": map[string]string{"name": "raspberry-agent", "version": "1"}})
+	result, err := s.call(initCtx, "initialize", map[string]any{"protocolVersion": 1, "clientCapabilities": map[string]any{}, "clientInfo": map[string]string{"name": "RaspAgent", "version": "1"}})
 	if err != nil {
 		return fail(err)
 	}

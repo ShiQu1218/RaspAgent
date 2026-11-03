@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/agent/session"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/engines"
+	"github.com/ShiQu1218/RaspAgent/internal/agent/session"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/engines"
 )
 
 type Status = session.Status

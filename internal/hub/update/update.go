@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-const DefaultRepository = "ShiQu1218/raspberry-agent"
+const DefaultRepository = "ShiQu1218/RaspAgent"
 const HubRequestDir = "/var/lib/raspagent/update"
 const HubBinary = "/usr/local/bin/raspagent-hub"
 const maxBinary = 256 << 20

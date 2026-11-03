@@ -13,17 +13,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/api"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/agents"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/enginehost"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/engines"
-	fileproxy "github.com/ShiQu1218/raspberry-agent/internal/hub/files"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/identity"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/mcpserver"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/ops"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/pairing"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/store"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/update"
+	"github.com/ShiQu1218/RaspAgent/internal/api"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/agents"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/enginehost"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/engines"
+	fileproxy "github.com/ShiQu1218/RaspAgent/internal/hub/files"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/mcpserver"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/pairing"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/update"
 )
 
 //go:embed dist

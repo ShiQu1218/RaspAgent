@@ -14,13 +14,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/agentproto"
-	"github.com/ShiQu1218/raspberry-agent/internal/api"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/enginehost"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/engines"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/identity"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/ops"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/power"
+	"github.com/ShiQu1218/RaspAgent/internal/agentproto"
+	"github.com/ShiQu1218/RaspAgent/internal/api"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/enginehost"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/engines"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/power"
 )
 
 var errEngineOperation = errors.New("engine operation failed")

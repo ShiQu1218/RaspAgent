@@ -9,14 +9,14 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/api"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/agents"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/enginehost"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/engines"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/identity"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/models"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/ops"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/sessions"
+	"github.com/ShiQu1218/RaspAgent/internal/api"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/agents"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/enginehost"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/engines"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/models"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/sessions"
 )
 
 func decodeCustomization(w http.ResponseWriter, r *http.Request, value any) bool {

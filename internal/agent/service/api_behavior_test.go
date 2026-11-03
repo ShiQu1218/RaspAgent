@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/agentproto"
+	"github.com/ShiQu1218/RaspAgent/internal/agentproto"
 )
 
 func TestAuthenticatedPowerUsesInjectedAction(t *testing.T) {

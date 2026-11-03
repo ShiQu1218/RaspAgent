@@ -4,17 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/store"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/enginehost"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/engines"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/identity"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/ops"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/enginehost"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/engines"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 

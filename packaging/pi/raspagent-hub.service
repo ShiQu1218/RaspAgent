@@ -1,5 +1,5 @@
 [Unit]
-Description=Raspberry Agent Hub
+Description=RaspAgent Hub
 After=network-online.target tailscaled.service
 Wants=network-online.target
 

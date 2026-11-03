@@ -11,7 +11,7 @@ type Schemas = components["schemas"];
 type AiClient = Schemas["AiClient"];
 
 const setupCommand = (token: string) =>
-  `claude mcp add --transport http raspberry-agent ${location.origin}/mcp --header "Authorization: Bearer ${token}"`;
+  `claude mcp add --transport http raspagent ${location.origin}/mcp --header "Authorization: Bearer ${token}"`;
 
 export function NewToken({ created, onDone }: { created: Schemas["AiClientCreated"]; onDone: () => void }) {
   const { t } = useI18n();

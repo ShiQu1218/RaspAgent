@@ -20,8 +20,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/agent/session"
-	"github.com/ShiQu1218/raspberry-agent/internal/agentproto"
+	"github.com/ShiQu1218/RaspAgent/internal/agent/session"
+	"github.com/ShiQu1218/RaspAgent/internal/agentproto"
 )
 
 func tailnetIP(ctx context.Context) (string, error) {

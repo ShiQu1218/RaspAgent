@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/work"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/work"
 )
 
 func TestHistoryStartupAndDailyRetention(t *testing.T) {

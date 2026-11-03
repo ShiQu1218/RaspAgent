@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/agent/session"
-	"github.com/ShiQu1218/raspberry-agent/internal/agent/winfiles"
-	"github.com/ShiQu1218/raspberry-agent/internal/agent/winmetrics"
-	"github.com/ShiQu1218/raspberry-agent/internal/agentproto"
+	"github.com/ShiQu1218/RaspAgent/internal/agent/session"
+	"github.com/ShiQu1218/RaspAgent/internal/agent/winfiles"
+	"github.com/ShiQu1218/RaspAgent/internal/agent/winmetrics"
+	"github.com/ShiQu1218/RaspAgent/internal/agentproto"
 )
 
 func NewAPI(tokenPath string, health func() (agentproto.Health, error), power func(bool) error) http.Handler {

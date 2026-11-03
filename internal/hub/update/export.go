@@ -6,7 +6,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/agents"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/agents"
 )
 
 // ExportSettings carries agents and engines in the form settings import reads, so a setup

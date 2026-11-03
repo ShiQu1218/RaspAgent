@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/update"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/update"
 )
 
 func TestAgentRollbackIsExplicit(t *testing.T) {

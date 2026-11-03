@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: Raspberry Agent Hub API
+  title: RaspAgent Hub API
   version: 0.1.0
   description: >
     Public REST contract between the Web UI and the Hub. Human identity comes from Tailscale,

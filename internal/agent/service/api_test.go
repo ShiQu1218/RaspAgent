@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/agentproto"
+	"github.com/ShiQu1218/RaspAgent/internal/agentproto"
 )
 
 func testAPI(t *testing.T) (http.Handler, string) {

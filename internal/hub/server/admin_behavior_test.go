@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/agent/acp"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/enginehost"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/ops"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/power"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/sessions"
+	"github.com/ShiQu1218/RaspAgent/internal/agent/acp"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/enginehost"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/power"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/sessions"
 )
 
 func TestAIClientAdministrationLifecycle(t *testing.T) {

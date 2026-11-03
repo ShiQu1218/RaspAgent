@@ -9,10 +9,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/identity"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/ops"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/sessions"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/work"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/sessions"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/work"
 )
 
 type historyAPI struct {

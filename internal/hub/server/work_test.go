@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/mcpserver"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/work"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/mcpserver"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/work"
 )
 
 func TestWorkRoutesMergePageAndDelete(t *testing.T) {

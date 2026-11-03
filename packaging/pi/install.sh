@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs the Raspberry Agent Hub on a Raspberry Pi. Safe to run again.
+# Installs the RaspAgent Hub on a Raspberry Pi. Safe to run again.
 #   install.sh           full install (needs network); joins nothing, expects tailscale to be logged in
 #   install.sh --finish  write hub_url from tailscale, publish with tailscale serve, start the Hub
 # RASPAGENT_IMAGE_BUILD=1 installs files only (used by the pi-gen stage).
@@ -7,7 +7,7 @@
 # verified against its SHA256SUMS.
 set -euo pipefail
 
-REPO=${RASPAGENT_RELEASE_REPOSITORY:-ShiQu1218/raspberry-agent}
+REPO=${RASPAGENT_RELEASE_REPOSITORY:-ShiQu1218/RaspAgent}
 BASE="https://github.com/$REPO/releases/latest/download"
 SRC=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 CONFIG=/etc/raspagent/hub.yaml

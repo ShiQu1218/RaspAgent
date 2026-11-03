@@ -13,14 +13,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/agent/acp"
-	"github.com/ShiQu1218/raspberry-agent/internal/agent/session"
-	"github.com/ShiQu1218/raspberry-agent/internal/api"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/agents"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/enginehost"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/engines"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/models"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/store"
+	"github.com/ShiQu1218/RaspAgent/internal/agent/acp"
+	"github.com/ShiQu1218/RaspAgent/internal/agent/session"
+	"github.com/ShiQu1218/RaspAgent/internal/api"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/agents"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/enginehost"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/engines"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/models"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
 )
 
 type testHost struct {

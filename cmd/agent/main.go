@@ -7,9 +7,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/agent/service"
-	"github.com/ShiQu1218/raspberry-agent/internal/agent/session"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/update"
+	"github.com/ShiQu1218/RaspAgent/internal/agent/service"
+	"github.com/ShiQu1218/RaspAgent/internal/agent/session"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/update"
 )
 
 var version = "dev"

@@ -6,8 +6,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"github.com/ShiQu1218/raspberry-agent/internal/agent/service"
-	"github.com/ShiQu1218/raspberry-agent/internal/agentproto"
+	"github.com/ShiQu1218/RaspAgent/internal/agent/service"
+	"github.com/ShiQu1218/RaspAgent/internal/agentproto"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/store"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
 )
 
 func fixture(t *testing.T) (*Pairing, *time.Time, string) {

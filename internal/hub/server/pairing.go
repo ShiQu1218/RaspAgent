@@ -9,10 +9,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/agentproto"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/identity"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/ops"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/pairing"
+	"github.com/ShiQu1218/RaspAgent/internal/agentproto"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/pairing"
 )
 
 func registerPairing(mux *http.ServeMux, p *pairing.Pairing, runner *ops.Runner) {

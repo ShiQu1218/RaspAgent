@@ -5,7 +5,7 @@ package session
 import (
 	"os/exec"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/agent/process"
+	"github.com/ShiQu1218/RaspAgent/internal/agent/process"
 )
 
 func shellCommand(command, dir string) *exec.Cmd {

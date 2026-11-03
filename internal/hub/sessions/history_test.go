@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/agent/acp"
-	"github.com/ShiQu1218/raspberry-agent/internal/api"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/store"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/work"
+	"github.com/ShiQu1218/RaspAgent/internal/agent/acp"
+	"github.com/ShiQu1218/RaspAgent/internal/api"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/work"
 )
 
 func TestHistoryFailureDoesNotBreakLiveSession(t *testing.T) {

@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/agentproto"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/store"
+	"github.com/ShiQu1218/RaspAgent/internal/agentproto"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
 )
 
 var ErrCode = errors.New("invalid or expired pairing code")

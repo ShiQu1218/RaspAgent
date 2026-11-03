@@ -10,7 +10,7 @@ CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags "-X main.version=v1.2.
 
 Publish these three assets on a non-draft, non-prerelease GitHub Release. The
 supported platforms are Linux arm64 (Hub) and Windows amd64 (Agent). The default
-repository is `ShiQu1218/raspberry-agent`. Override it with
+repository is `ShiQu1218/RaspAgent`. Override it with
 `RASPAGENT_RELEASE_REPOSITORY=owner/repository` in the process environment.
 An unreadable or unpublished release, missing assets or unreadable checksums
 reports no available update. Checks only read releases; they never apply them.

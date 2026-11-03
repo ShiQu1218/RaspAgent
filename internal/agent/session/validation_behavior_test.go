@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/agent/winfiles"
-	"github.com/ShiQu1218/raspberry-agent/internal/api"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/engines"
+	"github.com/ShiQu1218/RaspAgent/internal/agent/winfiles"
+	"github.com/ShiQu1218/RaspAgent/internal/api"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/engines"
 )
 
 func TestClipboardValidationWithoutSystemAccess(t *testing.T) {

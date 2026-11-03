@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/agent/acp"
-	"github.com/ShiQu1218/raspberry-agent/internal/agent/winfiles"
-	"github.com/ShiQu1218/raspberry-agent/internal/api"
+	"github.com/ShiQu1218/RaspAgent/internal/agent/acp"
+	"github.com/ShiQu1218/RaspAgent/internal/agent/winfiles"
+	"github.com/ShiQu1218/RaspAgent/internal/api"
 )
 
 type AgentCommand struct {

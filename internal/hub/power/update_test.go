@@ -2,7 +2,7 @@ package power
 
 import (
 	"context"
-	"github.com/ShiQu1218/raspberry-agent/internal/agentproto"
+	"github.com/ShiQu1218/RaspAgent/internal/agentproto"
 	"testing"
 )
 
