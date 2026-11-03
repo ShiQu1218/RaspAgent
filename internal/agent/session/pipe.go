@@ -169,6 +169,7 @@ func writeHostError(w http.ResponseWriter, status int, code string, err error) {
 }
 func Handler(h Host) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/clipboard", clipboardHandler)
 	mux.HandleFunc("POST /engine-host/chat", func(w http.ResponseWriter, r *http.Request) {
 		if host, ok := h.(interface{ Chat() http.Handler }); ok {
 			host.Chat().ServeHTTP(w, r)

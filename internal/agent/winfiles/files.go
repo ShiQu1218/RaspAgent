@@ -3,6 +3,7 @@ package winfiles
 import (
 	"crypto/rand"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -232,6 +233,7 @@ type Upload struct {
 	parent     *os.Root
 	temp, name string
 	overwrite  bool
+	link       func(string, string) error
 }
 
 func (f *FS) Create(path string, overwrite bool) (*Upload, error) {
@@ -264,7 +266,7 @@ func (f *FS) Create(path string, overwrite bool) (*Upload, error) {
 		parent.Close()
 		return nil, err
 	}
-	return &Upload{file: file, parent: parent, temp: temp, name: filepath.Base(name), overwrite: overwrite}, nil
+	return &Upload{file: file, parent: parent, temp: temp, name: filepath.Base(name), overwrite: overwrite, link: parent.Link}, nil
 }
 
 func (u *Upload) Write(p []byte) (int, error) { return u.file.Write(p) }
@@ -285,8 +287,11 @@ func (u *Upload) Commit() (api.FileEntry, error) {
 		err = u.parent.Rename(u.temp, u.name)
 	} else {
 		// Hard linking publishes the complete file atomically without replacing a racing upload.
-		// shortcut: requires hard-link support; use a platform no-replace rename when supporting FAT/exFAT.
-		err = u.parent.Link(u.temp, u.name)
+		// Exclusive creation preserves no-overwrite on filesystems without hard links.
+		err = u.link(u.temp, u.name)
+		if err != nil && !errors.Is(err, os.ErrExist) {
+			err = u.copyExclusive()
+		}
 		if errors.Is(err, os.ErrExist) {
 			return api.FileEntry{}, ErrExists
 		}
@@ -333,4 +338,23 @@ func (f *FS) Delete(path string) error {
 		return ErrInvalidName
 	}
 	return r.Remove(name)
+}
+
+// shortcut: fallback exposes the file while copying; use a rooted no-replace rename when available.
+func (u *Upload) copyExclusive() error {
+	in, err := u.parent.Open(u.temp)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := u.parent.OpenFile(u.name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	_, copyErr := io.Copy(out, in)
+	err = errors.Join(copyErr, out.Sync(), out.Close())
+	if err != nil {
+		return errors.Join(err, u.parent.Remove(u.name))
+	}
+	return nil
 }

@@ -72,9 +72,10 @@ func New(deps Deps) http.Handler {
 	if deps.Store != nil {
 		registerAI(mux, deps.Store, policy, approvals, runner)
 		fileHandler := fileproxy.New(func(ctx context.Context) (string, string, error) { return pairedCredentials(ctx, deps) }, runner, deps.Store.DB)
-		for _, path := range []string{"/api/v1/files", "/api/v1/files/content", "/api/v1/shares"} {
+		for _, path := range []string{"/api/v1/files", "/api/v1/files/content", "/api/v1/files/folder", "/api/v1/files/archive", "/api/v1/shares", "/api/v1/settings/uploads"} {
 			mux.Handle(path, fileHandler)
 		}
+		registerClipboard(mux, func(ctx context.Context) (string, string, error) { return pairedCredentials(ctx, deps) }, runner)
 		registerEngines(mux, deps, runner)
 		registerChat(mux, &engineAPI{deps: deps, repo: engines.Repository{DB: deps.Store.DB}, runner: runner})
 		registerMetrics(mux, deps, runner)

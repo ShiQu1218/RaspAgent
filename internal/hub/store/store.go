@@ -34,6 +34,9 @@ var fileSharesMigration string
 //go:embed migrations/0006_ai.sql
 var aiMigration string
 
+//go:embed migrations/0009_upload_settings.sql
+var uploadSettingsMigration string
+
 type Store struct {
 	DB     *sql.DB
 	path   string
@@ -161,6 +164,10 @@ func (s *Store) initialize() error {
 		if _, err := tx.Exec("PRAGMA user_version = 6"); err != nil {
 			return err
 		}
+	}
+	// Reserved migrations 0007 and 0008 land in parallel; do not advance past them.
+	if _, err := tx.Exec(uploadSettingsMigration); err != nil {
+		return fmt.Errorf("apply upload settings migration: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit migration: %w", err)
