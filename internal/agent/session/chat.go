@@ -15,6 +15,12 @@ import (
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/engines"
 )
 
+// Agent runs stream far more than a command's output and take far longer, but nothing is retained.
+var (
+	ChatOutputLimit = 256 << 20
+	chatTimeout     = 30 * time.Minute
+)
+
 type ChatRequest struct {
 	Engine         engines.Definition
 	Prompt         string
@@ -80,7 +86,7 @@ func (h *Helper) Chat() http.Handler {
 		cmd := h.command(command, input.Engine.WorkingDir)
 		cmd.Stdin = strings.NewReader(input.Prompt)
 		cmd.WaitDelay = time.Second
-		capture := &outputCapture{}
+		capture := &outputCapture{limit: ChatOutputLimit}
 		cmd.Stderr = &captureWriter{capture: capture, stderr: true}
 		stdout, err := cmd.StdoutPipe()
 		if err != nil {
@@ -93,7 +99,7 @@ func (h *Helper) Chat() http.Handler {
 			writeHostError(w, 502, "cli_failed", err)
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
+		ctx, cancel := context.WithTimeout(r.Context(), chatTimeout)
 		defer cancel()
 		defer func() {
 			if err := kill(); err != nil {
@@ -136,7 +142,7 @@ func (h *Helper) Chat() http.Handler {
 			streamErr = ctx.Err()
 		}
 		if capture.truncated {
-			streamErr = errors.New("CLI output exceeds 1 MiB")
+			streamErr = errors.New("CLI output exceeds the chat limit")
 		}
 		if waitErr != nil {
 			streamErr = errors.Join(streamErr, fmt.Errorf("CLI failed: %w: %s", waitErr, strings.TrimSpace(capture.stderr.String())))
@@ -161,11 +167,10 @@ func (r *chatReader) Read(p []byte) (int, error) {
 	n, err := r.reader.Read(p)
 	r.capture.mu.Lock()
 	defer r.capture.mu.Unlock()
-	remaining := (1 << 20) - r.capture.streamed - r.capture.stderr.Len()
-	if n > remaining {
+	if remaining := r.capture.remaining(); n > remaining {
 		n = remaining
 		r.capture.truncated = true
-		err = errors.New("CLI output exceeds 1 MiB")
+		err = errors.New("CLI output exceeds the chat limit")
 	}
 	r.capture.streamed += n
 	return n, err

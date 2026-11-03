@@ -236,6 +236,16 @@ func TestCLIProcess(t *testing.T) {
 		fmt.Fprint(os.Stderr, "permission approval required")
 		os.Exit(1)
 	}
+	if mode == "long" {
+		event := map[string]any{"type": "stream_event", "event": map[string]any{"type": "content_block_delta", "delta": map[string]string{"type": "text_delta", "text": strings.Repeat("x", 100<<10)}}}
+		for range 30 {
+			if err := json.NewEncoder(os.Stdout).Encode(event); err != nil {
+				os.Exit(2)
+			}
+		}
+		fmt.Println(`{"type":"result","is_error":false,"session_id":"12345678-1234-1234-1234-123456789abc"}`)
+		os.Exit(0)
+	}
 	if mode == "output-limit" {
 		event := map[string]any{"type": "stream_event", "event": map[string]any{"type": "content_block_delta", "delta": map[string]string{"type": "text_delta", "text": strings.Repeat("x", 600<<10)}}}
 		if err := json.NewEncoder(os.Stdout).Encode(event); err != nil {
@@ -246,6 +256,8 @@ func TestCLIProcess(t *testing.T) {
 		fmt.Fprint(os.Stderr, strings.Repeat("e", 600<<10))
 		os.Exit(0)
 	}
+	// Claude Code emits string-valued "event" fields on system lines, unlike its stream events.
+	fmt.Println(`{"type":"system","subtype":"ui_invalidate","event":"ui.render","session_id":"12345678-1234-1234-1234-123456789abc"}`)
 	fmt.Println(`{"type":"system","subtype":"init","session_id":"12345678-1234-1234-1234-123456789abc"}`)
 	event := map[string]any{"type": "stream_event", "event": map[string]any{"type": "content_block_delta", "delta": map[string]string{"type": "text_delta", "text": string(input)}}}
 	if err := json.NewEncoder(os.Stdout).Encode(event); err != nil {
@@ -359,10 +371,22 @@ func TestHubDoesNotStoreChatContent(t *testing.T) {
 	}
 }
 
+// A real agent run easily passes 1 MiB, the limit that applies to commands.
+func TestCLILongRunIsNotCut(t *testing.T) {
+	h, _ := setup(t, cliHost(t, "long", nil), "cli")
+	w := serve(h, chatBody("hello", ""))
+	if strings.Contains(w.Body.String(), "event: error") || !strings.Contains(w.Body.String(), "event: done") {
+		t.Fatalf("long run was cut: status=%d, suffix=%s", w.Code, w.Body.String()[max(0, w.Body.Len()-300):])
+	}
+}
+
 func TestCLIOutputLimitIncludesLateStderr(t *testing.T) {
+	previous := session.ChatOutputLimit
+	session.ChatOutputLimit = 1 << 20
+	defer func() { session.ChatOutputLimit = previous }()
 	h, _ := setup(t, cliHost(t, "output-limit", nil), "cli")
 	w := serve(h, chatBody("hello", ""))
-	if !strings.Contains(w.Body.String(), "event: error") || !strings.Contains(w.Body.String(), "1 MiB") || strings.Contains(w.Body.String(), "event: done") {
+	if !strings.Contains(w.Body.String(), "event: error") || !strings.Contains(w.Body.String(), "chat limit") || strings.Contains(w.Body.String(), "event: done") {
 		t.Fatalf("output limit not enforced: status=%d, suffix=%s", w.Code, w.Body.String()[max(0, w.Body.Len()-300):])
 	}
 }

@@ -57,13 +57,8 @@ func CLI(ctx context.Context, h enginehost.Host, d engines.Definition, input api
 			Result    string   `json:"result"`
 			Errors    []string `json:"errors"`
 			Error     string   `json:"error"`
-			Event     struct {
-				Type  string `json:"type"`
-				Delta struct {
-					Type string `json:"type"`
-					Text string `json:"text"`
-				} `json:"delta"`
-			} `json:"event"`
+			// A string on system lines and an object on stream events.
+			Event json.RawMessage `json:"event"`
 		}
 		if err := json.Unmarshal(scanner.Bytes(), &event); err != nil {
 			return errors.New("invalid CLI stream; configure the engine start command for stream-json output")
@@ -81,8 +76,18 @@ func CLI(ctx context.Context, h enginehost.Host, d engines.Definition, input api
 		}
 		switch event.Type {
 		case "stream_event":
-			if event.Event.Type == "content_block_delta" && event.Event.Delta.Type == "text_delta" {
-				if err := emit("delta", event.Event.Delta.Text); err != nil {
+			var inner struct {
+				Type  string `json:"type"`
+				Delta struct {
+					Type string `json:"type"`
+					Text string `json:"text"`
+				} `json:"delta"`
+			}
+			if err := json.Unmarshal(event.Event, &inner); err != nil {
+				return errors.New("invalid CLI stream; configure the engine start command for stream-json output")
+			}
+			if inner.Type == "content_block_delta" && inner.Delta.Type == "text_delta" {
+				if err := emit("delta", inner.Delta.Text); err != nil {
 					return err
 				}
 			}

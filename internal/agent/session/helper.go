@@ -381,7 +381,17 @@ type outputCapture struct {
 	stdout, stderr bytes.Buffer
 	streamed       int
 	truncated      bool
+	limit          int
 }
+
+func (c *outputCapture) remaining() int {
+	limit := c.limit
+	if limit == 0 {
+		limit = 1 << 20
+	}
+	return limit - c.stdout.Len() - c.stderr.Len() - c.streamed
+}
+
 type captureWriter struct {
 	capture *outputCapture
 	stderr  bool
@@ -392,7 +402,7 @@ func (w *captureWriter) Write(p []byte) (int, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	n := len(p)
-	remaining := (1 << 20) - c.stdout.Len() - c.stderr.Len() - c.streamed
+	remaining := c.remaining()
 	if len(p) > remaining {
 		p = p[:remaining]
 		c.truncated = true
