@@ -91,19 +91,16 @@ func (runner *Runner) Run(ctx context.Context, r Request, fn func(context.Contex
 	default:
 		return nil, ErrDenied
 	}
-	if err := runner.decider.Decide(ctx, r); err != nil {
-		return nil, err
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
 	if r.Class == Read {
+		if err := runner.decider.Decide(ctx, r); err != nil {
+			return nil, err
+		}
 		return fn(ctx)
 	}
 	if runner.audit == nil {
 		return nil, ErrAuditUnavailable
 	}
-	params, err := redactedParams(r.Params)
+	params, err := operationParams(r)
 	if err != nil {
 		return nil, fmt.Errorf("%w: encode parameters: %w", ErrAuditUnavailable, err)
 	}
@@ -114,11 +111,24 @@ func (runner *Runner) Run(ctx context.Context, r Request, fn func(context.Contex
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrAuditUnavailable, err)
 	}
-	value, runErr := fn(ctx)
+	var value any
+	runErr := runner.decider.Decide(ctx, r)
+	if runErr == nil {
+		runErr = ctx.Err()
+	}
+	if runErr == nil {
+		value, runErr = fn(ctx)
+	}
 	// Return values and error text can contain secrets or file contents; record only the outcome.
 	result := "success"
 	if runErr != nil {
 		result = "error"
+		if errors.Is(runErr, ErrDenied) {
+			result = "denied"
+		}
+		if errors.Is(runErr, ErrApprovalTimeout) {
+			result = "timeout"
+		}
 	}
 	// A disconnected caller must not prevent recording an operation that already ran.
 	auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
@@ -148,10 +158,16 @@ func redact(value any) {
 	switch value := value.(type) {
 	case map[string]any:
 		for key, item := range value {
-			switch strings.ToLower(key) {
-			case "token", "password", "authorization":
+			secret := false
+			for _, name := range []string{"token", "password", "authorization", "api_key", "apikey", "secret"} {
+				if strings.Contains(strings.ToLower(key), name) {
+					secret = true
+					break
+				}
+			}
+			if secret {
 				value[key] = "[redacted]"
-			default:
+			} else {
 				redact(item)
 			}
 		}
@@ -160,4 +176,15 @@ func redact(value any) {
 			redact(item)
 		}
 	}
+}
+
+func operationParams(r Request) (map[string]any, error) {
+	params := make(map[string]any, len(r.Params))
+	for key, value := range r.Params {
+		if strings.HasPrefix(r.Op, "files_") && key == "content" {
+			continue
+		}
+		params[key] = value
+	}
+	return redactedParams(params)
 }

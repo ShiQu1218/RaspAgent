@@ -18,6 +18,7 @@ import (
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/engines"
 	fileproxy "github.com/ShiQu1218/raspberry-agent/internal/hub/files"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/identity"
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/mcpserver"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/ops"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/pairing"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/store"
@@ -28,6 +29,8 @@ var web embed.FS
 
 type Deps struct {
 	Store        *store.Store
+	Policy       *ops.PolicyDecider
+	Approvals    *ops.Approvals
 	HubURL       string
 	IdentityMode identity.Mode
 	Power        powerController
@@ -45,11 +48,29 @@ func New(deps Deps) http.Handler {
 		panic(err)
 	}
 	files := http.FileServer(http.FS(assets))
-	runner := ops.NewRunner(deps.Store, ops.HumanDecider{})
+	approvals := deps.Approvals
+	if approvals == nil {
+		approvals = ops.NewApprovals(deps.Store)
+	}
+	policy := deps.Policy
+	if policy == nil {
+		policy = ops.NewPolicyDecider(deps.Store, approvals)
+	}
+	runner := ops.NewRunner(deps.Store, policy)
+	var startupErr error
+	if deps.Store != nil {
+		startupErr = approvals.DenyAllPending()
+	}
+	var mcpHandler http.Handler
+	if deps.Store != nil {
+		executor := &mcpExecutor{deps: deps, repo: engines.Repository{DB: deps.Store.DB}}
+		mcpHandler = mcpserver.New(mcpserver.Deps{Policy: policy, Runner: runner, Prepare: executor.prepare, Execute: executor.execute, RunPower: executor.runPower})
+	}
 	mux := http.NewServeMux()
 	registerPairing(mux, pairing.New(deps.Store, time.Now), runner)
 	registerPower(mux, deps)
 	if deps.Store != nil {
+		registerAI(mux, deps.Store, policy, approvals, runner)
 		fileHandler := fileproxy.New(func(ctx context.Context) (string, string, error) { return pairedCredentials(ctx, deps) }, runner, deps.Store.DB)
 		for _, path := range []string{"/api/v1/files", "/api/v1/files/content", "/api/v1/shares"} {
 			mux.Handle(path, fileHandler)
@@ -121,6 +142,27 @@ func New(deps Deps) http.Handler {
 		files.ServeHTTP(w, r)
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/mcp" && len(r.Header.Values("Authorization")) != 0 {
+			identity.Error(w, 401, "human_required", "Bearer tokens cannot access REST or the website")
+			return
+		}
+		if startupErr != nil {
+			serverError(w, startupErr)
+			return
+		}
+		if r.URL.Path == "/mcp" && mcpHandler != nil {
+			if deps.IdentityMode != identity.ModeServeSocket || r.Host != "localhost" {
+				identity.Error(w, 403, "invalid_host", "Unexpected request host")
+				return
+			}
+			origins := r.Header.Values("Origin")
+			if len(origins) > 1 || len(origins) == 1 && origins[0] != strings.TrimSuffix(deps.HubURL, "/") {
+				identity.Error(w, 403, "invalid_origin", "Unexpected Origin")
+				return
+			}
+			mcpHandler.ServeHTTP(w, r)
+			return
+		}
 		if deps.Store == nil {
 			serverError(w, errors.New("store is required"))
 			return

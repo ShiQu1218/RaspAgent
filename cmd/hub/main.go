@@ -55,7 +55,9 @@ func run() error {
 		}
 	}()
 	log.Printf("Starting Hub %s", version)
-	manager := power.New(context.Background(), s, ops.NewRunner(s, ops.HumanDecider{}), c.LANInterface)
+	approvals := ops.NewApprovals(s)
+	policy := ops.NewPolicyDecider(s, approvals)
+	manager := power.New(context.Background(), s, ops.NewRunner(s, policy), c.LANInterface)
 	defer manager.Close()
 	piHost := enginehost.NewPiHost()
 	defer func() {
@@ -63,7 +65,7 @@ func run() error {
 			log.Printf("Close Pi engines: %v", err)
 		}
 	}()
-	return server.ListenUnix(c.SocketPath, server.New(server.Deps{Store: s, HubURL: c.HubURL, IdentityMode: c.IdentityMode, Power: manager, Version: version, EngineHosts: map[string]enginehost.Host{"pi": piHost}}))
+	return server.ListenUnix(c.SocketPath, server.New(server.Deps{Store: s, Policy: policy, Approvals: approvals, HubURL: c.HubURL, IdentityMode: c.IdentityMode, Power: manager, Version: version, EngineHosts: map[string]enginehost.Host{"pi": piHost}}))
 }
 
 func readConfig(r io.Reader) (config, error) {
