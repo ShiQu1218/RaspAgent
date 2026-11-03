@@ -1,0 +1,12 @@
+[Unit]
+Description=Join the tailnet and finish Raspberry Agent setup
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/boot/firmware/raspagent-authkey
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/raspagent/firstboot.sh
+
+[Install]
+WantedBy=multi-user.target
