@@ -1,0 +1,787 @@
+openapi: 3.0.3
+info:
+  title: Raspberry Agent Hub API
+  version: 0.1.0
+  description: >
+    Public REST contract between the Web UI and the Hub. Human identity comes from Tailscale,
+    not from this API, so operations declare no security scheme. Every operation declares its
+    permission class in x-op-class. Operations with x-auth use the stated credential instead of
+    human identity.
+servers:
+  - url: /api/v1
+paths:
+  /status:
+    get:
+      operationId: getStatus
+      x-op-class: read
+      responses:
+        "200":
+          description: Current system status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Status" }
+        default: { $ref: "#/components/responses/Error" }
+  /status/events:
+    get:
+      operationId: streamStatus
+      x-op-class: read
+      description: Server-sent events. Each `status` event carries a Status object.
+      responses:
+        "200":
+          description: Event stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+        default: { $ref: "#/components/responses/Error" }
+  /power/wake:
+    post:
+      operationId: wakePc
+      x-op-class: control
+      description: Idempotent. While the PC is already waking, no second packet is sent.
+      responses:
+        "202":
+          description: Wake accepted or already in progress
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PcStatus" }
+        default: { $ref: "#/components/responses/Error" }
+  /power/shutdown:
+    post:
+      operationId: shutdownPc
+      x-op-class: high-risk
+      description: Idempotent. While the PC is already shutting down, nothing is sent again.
+      requestBody: { $ref: "#/components/requestBodies/Confirmed" }
+      responses:
+        "202":
+          description: Shutdown accepted or already in progress
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PcStatus" }
+        default: { $ref: "#/components/responses/Error" }
+  /power/reboot:
+    post:
+      operationId: rebootPc
+      x-op-class: high-risk
+      requestBody: { $ref: "#/components/requestBodies/Confirmed" }
+      responses:
+        "202":
+          description: Reboot accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PcStatus" }
+        default: { $ref: "#/components/responses/Error" }
+  /metrics:
+    get:
+      operationId: streamMetrics
+      x-op-class: read
+      description: Server-sent events about every 2 seconds. Each `metrics` event carries a MetricsSnapshot.
+      responses:
+        "200":
+          description: Event stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+        default: { $ref: "#/components/responses/Error" }
+  /engines:
+    get:
+      operationId: listEngines
+      x-op-class: read
+      responses:
+        "200":
+          description: Configured engines with status
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Engine" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createEngine
+      x-op-class: engine-config
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EngineInput" }
+      responses:
+        "201":
+          description: Engine created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Engine" }
+        default: { $ref: "#/components/responses/Error" }
+  /engines/templates:
+    get:
+      operationId: listEngineTemplates
+      x-op-class: read
+      description: Form pre-fill values. Nothing here is saved until the user submits it.
+      responses:
+        "200":
+          description: Templates
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/EngineDefinition" }
+        default: { $ref: "#/components/responses/Error" }
+  /engines/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/EngineId" }
+    put:
+      operationId: updateEngine
+      x-op-class: engine-config
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EngineInput" }
+      responses:
+        "200":
+          description: Engine updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Engine" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteEngine
+      x-op-class: engine-config
+      responses:
+        "204": { description: Engine deleted }
+        default: { $ref: "#/components/responses/Error" }
+  /engines/{id}/start:
+    parameters:
+      - { $ref: "#/components/parameters/EngineId" }
+    post:
+      operationId: startEngine
+      x-op-class: control
+      responses:
+        "202":
+          description: Start accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EngineStatus" }
+        default: { $ref: "#/components/responses/Error" }
+  /engines/{id}/stop:
+    parameters:
+      - { $ref: "#/components/parameters/EngineId" }
+    post:
+      operationId: stopEngine
+      x-op-class: control
+      responses:
+        "202":
+          description: Stop accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EngineStatus" }
+        default: { $ref: "#/components/responses/Error" }
+  /engines/{id}/logs:
+    parameters:
+      - { $ref: "#/components/parameters/EngineId" }
+    get:
+      operationId: getEngineLogs
+      x-op-class: read
+      responses:
+        "200":
+          description: Recent output, at most 1,000 lines
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { type: string }
+        default: { $ref: "#/components/responses/Error" }
+  /engines/{id}/models:
+    parameters:
+      - { $ref: "#/components/parameters/EngineId" }
+    get:
+      operationId: listEngineModels
+      x-op-class: read
+      responses:
+        "200":
+          description: Model IDs from an openai-api engine
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { type: string }
+        default: { $ref: "#/components/responses/Error" }
+  /chat:
+    post:
+      operationId: chat
+      x-op-class: control
+      description: Server-sent events named delta, conversation, error and done. The Hub stores no chat content.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChatRequest" }
+      responses:
+        "200":
+          description: Event stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+        default: { $ref: "#/components/responses/Error" }
+  /files:
+    get:
+      operationId: listFiles
+      x-op-class: read
+      parameters:
+        - { $ref: "#/components/parameters/Share" }
+        - { $ref: "#/components/parameters/FilePathOptional" }
+      responses:
+        "200":
+          description: Directory listing
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/FileEntry" }
+        default: { $ref: "#/components/responses/Error" }
+  /files/content:
+    get:
+      operationId: downloadFile
+      x-op-class: read
+      parameters:
+        - { $ref: "#/components/parameters/Share" }
+        - { $ref: "#/components/parameters/FilePath" }
+      responses:
+        "200":
+          description: File content
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: uploadFile
+      x-op-class: control
+      description: >
+        Returns 409 when the path exists. With overwrite=true and confirmed=true the request
+        replaces the file and is handled as high-risk.
+      parameters:
+        - { $ref: "#/components/parameters/Share" }
+        - { $ref: "#/components/parameters/FilePath" }
+        - { name: overwrite, in: query, schema: { type: boolean, default: false } }
+        - { name: confirmed, in: query, schema: { type: boolean, default: false } }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "201":
+          description: File stored
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FileEntry" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteFile
+      x-op-class: high-risk
+      parameters:
+        - { $ref: "#/components/parameters/Share" }
+        - { $ref: "#/components/parameters/FilePath" }
+        - { name: confirmed, in: query, required: true, schema: { type: boolean } }
+      responses:
+        "204": { description: File deleted }
+        default: { $ref: "#/components/responses/Error" }
+  /shares:
+    get:
+      operationId: listShares
+      x-op-class: read
+      responses:
+        "200":
+          description: Shared folders
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Share" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: replaceShares
+      x-op-class: permission-admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: "#/components/schemas/Share" }
+      responses:
+        "200":
+          description: Shares saved
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Share" }
+        default: { $ref: "#/components/responses/Error" }
+  /ai-clients:
+    get:
+      operationId: listAiClients
+      x-op-class: permission-admin
+      responses:
+        "200":
+          description: AI clients without tokens
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AiClient" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createAiClient
+      x-op-class: permission-admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        "201":
+          description: Client created. The token is returned only in this response.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AiClientCreated" }
+        default: { $ref: "#/components/responses/Error" }
+  /ai-clients/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/AiClientId" }
+    delete:
+      operationId: revokeAiClient
+      x-op-class: permission-admin
+      responses:
+        "204": { description: Client revoked }
+        default: { $ref: "#/components/responses/Error" }
+  /ai-clients/{id}/policy:
+    parameters:
+      - { $ref: "#/components/parameters/AiClientId" }
+    get:
+      operationId: getAiPolicy
+      x-op-class: permission-admin
+      responses:
+        "200":
+          description: Client policy
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AiPolicy" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: setAiPolicy
+      x-op-class: permission-admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AiPolicy" }
+      responses:
+        "200":
+          description: Policy saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AiPolicy" }
+        default: { $ref: "#/components/responses/Error" }
+  /approvals:
+    get:
+      operationId: listApprovals
+      x-op-class: read
+      responses:
+        "200":
+          description: Pending approvals
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Approval" }
+        default: { $ref: "#/components/responses/Error" }
+  /approvals/{id}/decision:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: decideApproval
+      x-op-class: permission-admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [allow]
+              properties:
+                allow: { type: boolean }
+      responses:
+        "204": { description: Decision recorded }
+        default: { $ref: "#/components/responses/Error" }
+  /audit:
+    get:
+      operationId: listAudit
+      x-op-class: read
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Newest entries first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditPage" }
+        default: { $ref: "#/components/responses/Error" }
+  /pairing/code:
+    post:
+      operationId: issuePairingCode
+      x-op-class: permission-admin
+      responses:
+        "201":
+          description: One-time code, valid for 10 minutes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, expiresAt]
+                properties:
+                  code: { type: string }
+                  expiresAt: { type: string, format: date-time }
+        default: { $ref: "#/components/responses/Error" }
+  /pairing/complete:
+    post:
+      operationId: completePairing
+      x-op-class: permission-admin
+      x-auth: pairing-code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, mac, agentUrl, agentVersion, protocol]
+              properties:
+                code: { type: string }
+                mac: { type: string }
+                agentUrl: { type: string }
+                agentVersion: { type: string }
+                protocol: { type: integer }
+      responses:
+        "200":
+          description: Paired. The token is returned only in this response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token]
+                properties:
+                  token: { type: string }
+        default: { $ref: "#/components/responses/Error" }
+  /update:
+    get:
+      operationId: checkUpdate
+      x-op-class: read
+      responses:
+        "200":
+          description: Installed and available versions
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UpdateInfo" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: applyUpdate
+      x-op-class: permission-admin
+      requestBody: { $ref: "#/components/requestBodies/Confirmed" }
+      responses:
+        "202": { description: Update started }
+        default: { $ref: "#/components/responses/Error" }
+  /update/rollback:
+    post:
+      operationId: rollbackUpdate
+      x-op-class: permission-admin
+      requestBody: { $ref: "#/components/requestBodies/Confirmed" }
+      responses:
+        "202": { description: Rollback started }
+        default: { $ref: "#/components/responses/Error" }
+  /settings/export:
+    get:
+      operationId: exportSettings
+      x-op-class: permission-admin
+      description: Settings export. Never contains tokens or token hashes.
+      responses:
+        "200":
+          description: Settings document
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        default: { $ref: "#/components/responses/Error" }
+  /setup:
+    get:
+      operationId: getSetup
+      x-op-class: read
+      responses:
+        "200":
+          description: Setup wizard progress
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SetupState" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: setSetup
+      x-op-class: permission-admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetupState" }
+      responses:
+        "200":
+          description: Setup progress saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SetupState" }
+        default: { $ref: "#/components/responses/Error" }
+components:
+  parameters:
+    EngineId: { name: id, in: path, required: true, schema: { type: string } }
+    AiClientId: { name: id, in: path, required: true, schema: { type: string } }
+    Share: { name: share, in: query, required: true, schema: { type: string } }
+    FilePath: { name: path, in: query, required: true, schema: { type: string } }
+    FilePathOptional: { name: path, in: query, schema: { type: string } }
+  requestBodies:
+    Confirmed:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [confirmed]
+            properties:
+              confirmed: { type: boolean }
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: >
+                Stable machine-readable code, such as confirm_required, denied, conflict,
+                pc_offline, no_user_session, invalid_name, outside_share, audit_unavailable
+                or incompatible_version.
+            message: { type: string }
+    Status:
+      type: object
+      required: [pc, hubVersion, pendingApprovals, setupComplete]
+      properties:
+        pc: { $ref: "#/components/schemas/PcStatus" }
+        hubVersion: { type: string }
+        pendingApprovals: { type: integer, minimum: 0 }
+        setupComplete: { type: boolean }
+    PcState:
+      type: string
+      enum: [unpaired, offline, waking, wake-timeout, online-no-session, online-ready, shutting-down, incompatible]
+    PcStatus:
+      type: object
+      required: [state, since]
+      properties:
+        state: { $ref: "#/components/schemas/PcState" }
+        since: { type: string, format: date-time }
+        agentVersion: { type: string }
+        updateTarget:
+          type: string
+          enum: [hub, agent]
+          description: Which side needs updating when state is incompatible.
+    MetricsSnapshot:
+      type: object
+      required: [collectedAt, stale, pc, pi]
+      properties:
+        collectedAt: { type: string, format: date-time }
+        stale: { type: boolean }
+        pc: { $ref: "#/components/schemas/HostMetrics" }
+        pi: { $ref: "#/components/schemas/HostMetrics" }
+    HostMetrics:
+      type: object
+      description: A null field means the value is not supported on this machine.
+      properties:
+        cpuPercent: { type: number, nullable: true }
+        cpuTempC: { type: number, nullable: true }
+        memoryUsedBytes: { type: integer, format: int64, nullable: true }
+        memoryTotalBytes: { type: integer, format: int64, nullable: true }
+        netRxBytesPerSec: { type: number, nullable: true }
+        netTxBytesPerSec: { type: number, nullable: true }
+        throttled: { type: boolean, nullable: true }
+        disks:
+          type: array
+          items:
+            type: object
+            required: [mount, usedBytes, totalBytes]
+            properties:
+              mount: { type: string }
+              usedBytes: { type: integer, format: int64 }
+              totalBytes: { type: integer, format: int64 }
+        gpu:
+          type: object
+          nullable: true
+          properties:
+            name: { type: string }
+            usagePercent: { type: number, nullable: true }
+            vramUsedBytes: { type: integer, format: int64, nullable: true }
+            vramTotalBytes: { type: integer, format: int64, nullable: true }
+            tempC: { type: number, nullable: true }
+            powerWatts: { type: number, nullable: true }
+    EngineDefinition:
+      type: object
+      required: [name, host, type, start]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+        host: { type: string, enum: [pc, pi] }
+        type: { type: string, enum: [openai-api, cli] }
+        start: { type: string, minLength: 1 }
+        stop: { type: string }
+        healthUrl: { type: string }
+        apiBase: { type: string }
+        workingDir: { type: string }
+    EngineInput:
+      allOf:
+        - { $ref: "#/components/schemas/EngineDefinition" }
+        - type: object
+          required: [confirmed]
+          properties:
+            confirmed:
+              type: boolean
+              description: Required as true when start or stop changes.
+    EngineStatus:
+      type: object
+      required: [state]
+      properties:
+        state: { type: string, enum: [stopped, starting, ready, failed] }
+        error: { type: string }
+        exitCode: { type: integer, nullable: true }
+    Engine:
+      allOf:
+        - { $ref: "#/components/schemas/EngineDefinition" }
+        - type: object
+          required: [id, status]
+          properties:
+            id: { type: string }
+            status: { $ref: "#/components/schemas/EngineStatus" }
+    ChatRequest:
+      type: object
+      required: [engineId, messages]
+      properties:
+        engineId: { type: string }
+        model: { type: string }
+        conversationId:
+          type: string
+          description: Returned by a conversation event; continues a cli engine conversation.
+        messages:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [role, content]
+            properties:
+              role: { type: string, enum: [system, user, assistant] }
+              content: { type: string }
+    Share:
+      type: object
+      required: [name, path]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+        path: { type: string, minLength: 1, description: Absolute folder path on the PC. }
+    FileEntry:
+      type: object
+      required: [name, isDir, sizeBytes, modifiedAt]
+      properties:
+        name: { type: string }
+        isDir: { type: boolean }
+        sizeBytes: { type: integer, format: int64 }
+        modifiedAt: { type: string, format: date-time }
+    PolicyDecision:
+      type: string
+      enum: [allow, approve, deny]
+    AiPolicy:
+      type: object
+      description: permission-admin is absent because it is always denied for AI clients.
+      required: [read, control, high-risk, engine-config]
+      properties:
+        read: { $ref: "#/components/schemas/PolicyDecision" }
+        control: { $ref: "#/components/schemas/PolicyDecision" }
+        high-risk: { $ref: "#/components/schemas/PolicyDecision" }
+        engine-config: { $ref: "#/components/schemas/PolicyDecision" }
+    AiClient:
+      type: object
+      required: [id, name, createdAt, policy]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        createdAt: { type: string, format: date-time }
+        lastUsedAt: { type: string, format: date-time, nullable: true }
+        policy: { $ref: "#/components/schemas/AiPolicy" }
+    AiClientCreated:
+      allOf:
+        - { $ref: "#/components/schemas/AiClient" }
+        - type: object
+          required: [token]
+          properties:
+            token: { type: string }
+    Approval:
+      type: object
+      required: [id, clientName, operation, target, params, createdAt, expiresAt]
+      properties:
+        id: { type: string }
+        clientName: { type: string }
+        operation: { type: string }
+        target: { type: string, enum: [pc, pi, hub] }
+        params:
+          type: object
+          additionalProperties: true
+          description: Complete parameters, including full command text.
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+    AuditEntry:
+      type: object
+      required: [id, at, actorKind, actorId, operation, class, target, result]
+      properties:
+        id: { type: string }
+        at: { type: string, format: date-time }
+        actorKind: { type: string, enum: [human, ai] }
+        actorId: { type: string }
+        operation: { type: string }
+        class: { type: string }
+        target: { type: string }
+        params: { type: object, additionalProperties: true }
+        result: { type: string }
+    AuditPage:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items: { $ref: "#/components/schemas/AuditEntry" }
+        nextCursor: { type: string, nullable: true }
+    UpdateInfo:
+      type: object
+      required: [hubVersion, rollbackAvailable]
+      properties:
+        hubVersion: { type: string }
+        agentVersion: { type: string, nullable: true }
+        latestVersion: { type: string, nullable: true }
+        rollbackAvailable: { type: boolean }
+    SetupState:
+      type: object
+      required: [step, completed]
+      properties:
+        step: { type: string, enum: [owner, agent, pair, wake, shares, engine, mcp, done] }
+        completed: { type: boolean }

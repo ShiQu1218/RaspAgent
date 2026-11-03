@@ -1,0 +1,10 @@
+dist/
+.cache/
+node_modules/
+web/dist/
+coverage/
+coverage.out
+*.coverprofile
+playwright-report/
+test-results/
+.superpowers/
