@@ -11,10 +11,12 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/ShiQu1218/raspberry-agent/internal/api"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/identity"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/ops"
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/pairing"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/store"
 )
 
@@ -35,6 +37,7 @@ func New(deps Deps) http.Handler {
 	files := http.FileServer(http.FS(assets))
 	runner := ops.NewRunner(deps.Store, ops.HumanDecider{})
 	mux := http.NewServeMux()
+	registerPairing(mux, pairing.New(deps.Store, time.Now), runner)
 	mux.HandleFunc("GET /api/v1/setup", func(w http.ResponseWriter, r *http.Request) {
 		owner, err := deps.Store.Owner(r.Context())
 		if err != nil {

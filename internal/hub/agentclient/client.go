@@ -1,0 +1,65 @@
+package agentclient
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/ShiQu1218/raspberry-agent/internal/agentproto"
+)
+
+type Client struct {
+	baseURL, token string
+	http           *http.Client
+}
+
+func New(baseURL, token string) *Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	return &Client{strings.TrimRight(baseURL, "/"), token, &http.Client{Transport: transport, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+}
+func (c *Client) request(ctx context.Context, method, path string) (*http.Response, error) {
+	r, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	r.Header.Set("Authorization", "Bearer "+c.token)
+	res, err := c.http.Do(r)
+	if err != nil {
+		return nil, err
+	}
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		res.Body.Close()
+		return nil, fmt.Errorf("Agent returned HTTP %d", res.StatusCode)
+	}
+	return res, nil
+}
+func (c *Client) Health(ctx context.Context) (agentproto.Health, error) {
+	var h agentproto.Health
+	res, err := c.request(ctx, "GET", "/health")
+	if err != nil {
+		return h, err
+	}
+	defer res.Body.Close()
+	d := json.NewDecoder(io.LimitReader(res.Body, 65536))
+	if err := d.Decode(&h); err != nil {
+		return h, err
+	}
+	if err := d.Decode(new(any)); err != io.EOF {
+		return h, fmt.Errorf("invalid Agent health response")
+	}
+	return h, nil
+}
+func (c *Client) power(ctx context.Context, path string) error {
+	res, err := c.request(ctx, "POST", path)
+	if err != nil {
+		return err
+	}
+	return res.Body.Close()
+}
+func (c *Client) Shutdown(ctx context.Context) error { return c.power(ctx, "/shutdown") }
+func (c *Client) Reboot(ctx context.Context) error   { return c.power(ctx, "/reboot") }

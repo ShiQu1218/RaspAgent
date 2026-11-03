@@ -22,8 +22,12 @@ var initialMigration string
 //go:embed migrations/0002_owner.sql
 var ownerMigration string
 
+//go:embed migrations/0003_pairing.sql
+var pairingMigration string
+
 type Store struct {
 	DB     *sql.DB
+	path   string
 	cancel context.CancelFunc
 	done   chan struct{}
 }
@@ -59,7 +63,7 @@ func Open(path string) (*Store, error) {
 		return nil, fmt.Errorf("open database: %w", err)
 	}
 	db.SetMaxOpenConns(1)
-	s := &Store{DB: db}
+	s := &Store{DB: db, path: absolute}
 	if err := s.initialize(); err != nil {
 		db.Close()
 		return nil, err
@@ -102,6 +106,7 @@ func (s *Store) initialize() error {
 		}
 	case 1:
 	case 2:
+	case 3:
 	default:
 		return fmt.Errorf("unsupported schema version: %d", version)
 	}
@@ -113,10 +118,22 @@ func (s *Store) initialize() error {
 			return fmt.Errorf("record owner schema version: %w", err)
 		}
 	}
+	if version < 3 {
+		if _, err := tx.Exec(pairingMigration); err != nil {
+			return fmt.Errorf("apply pairing migration: %w", err)
+		}
+		if _, err := tx.Exec("PRAGMA user_version = 3"); err != nil {
+			return fmt.Errorf("record pairing schema version: %w", err)
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit migration: %w", err)
 	}
 	return s.pruneAudit(context.Background(), time.Now())
+}
+
+func (s *Store) AgentTokenPath() string {
+	return filepath.Join(filepath.Dir(s.path), "agent-token.json")
 }
 
 func (s *Store) Close() error {

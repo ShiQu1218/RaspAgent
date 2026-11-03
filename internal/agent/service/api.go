@@ -1,0 +1,76 @@
+package service
+
+import (
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"log"
+	"net/http"
+	"os"
+	"strings"
+
+	"github.com/ShiQu1218/raspberry-agent/internal/agentproto"
+)
+
+func NewAPI(tokenPath string, health func() (agentproto.Health, error), power func(bool) error) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
+		h, err := health()
+		if err != nil {
+			apiError(w, 500, "health_failed", "Agent health is unavailable")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(h); err != nil {
+			log.Printf("Write health: %v", err)
+		}
+	})
+	for _, route := range []struct {
+		path   string
+		reboot bool
+	}{{"/shutdown", false}, {"/reboot", true}} {
+		mux.HandleFunc("POST "+route.path, func(w http.ResponseWriter, r *http.Request) {
+			if err := power(route.reboot); err != nil {
+				log.Printf("Power action failed: %v", err)
+				apiError(w, 500, "power_failed", "Power action failed")
+				return
+			}
+			w.WriteHeader(http.StatusAccepted)
+		})
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		headers := r.Header.Values("Authorization")
+		token := ""
+		if len(headers) == 1 && strings.HasPrefix(headers[0], "Bearer ") {
+			token = strings.TrimPrefix(headers[0], "Bearer ")
+		}
+		if token == "" {
+			apiError(w, 401, "token_required", "A valid bearer token is required")
+			return
+		}
+		data, err := os.ReadFile(tokenPath)
+		if err != nil {
+			apiError(w, 503, "unpaired", "Agent token is unavailable")
+			return
+		}
+		expected, err := hex.DecodeString(string(data))
+		if err != nil || len(expected) != sha256.Size {
+			apiError(w, 503, "unpaired", "Agent token is unavailable")
+			return
+		}
+		sum := sha256.Sum256([]byte(token))
+		if subtle.ConstantTimeCompare(sum[:], expected) != 1 {
+			apiError(w, 401, "token_required", "A valid bearer token is required")
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+}
+func apiError(w http.ResponseWriter, status int, code, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": code, "message": message}}); err != nil {
+		log.Printf("Write Agent error: %v", err)
+	}
+}
