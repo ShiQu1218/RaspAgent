@@ -101,4 +101,4 @@ Pi 上的代理與指令以無特權的 `raspagent-exec` 帳號執行，與 Hub 
 - 各 AI 用戶端專屬的 MCP 權杖、權限、網站核准及保留 30 天的稽核紀錄。MCP 端點為 `https://<your-pi>.tailnet.ts.net/mcp`。在設定中建立 AI 用戶端，即可取得權杖與可複製的 Claude Code 連線指令。
 - 英文與繁體中文介面。僅支援一台電腦與一位擁有者；不提供畫面檢視、遠端登入或強制斷電。
 
-[疑難排解](docs/troubleshooting.md) · [安全與漏洞回報](docs/security.md) · [MIT 授權](LICENSE)
+[疑難排解](docs/troubleshooting.md) · [安全與漏洞回報](docs/security.md) · [GPL-3.0 授權](LICENSE)

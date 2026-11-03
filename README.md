@@ -101,4 +101,4 @@ In Chat, select an agent and then its own model or a local model; choose no agen
 - Per-client MCP tokens, permissions, website approvals and a 30-day audit log. MCP endpoint: `https://<your-pi>.tailnet.ts.net/mcp`. Create an AI client in Setup to get its token and a copyable Claude Code connection command.
 - English and Traditional Chinese UI. One PC and one human owner; no screen viewing, remote login or forced power-off.
 
-[Troubleshooting](docs/troubleshooting.md) · [Security and vulnerability reports](docs/security.md) · [MIT license](LICENSE)
+[Troubleshooting](docs/troubleshooting.md) · [Security and vulnerability reports](docs/security.md) · [GPL-3.0 license](LICENSE)
