@@ -1,0 +1,116 @@
+name: Release
+
+# Builds on a version tag and leaves a DRAFT release. Nothing is published by CI;
+# the owner reviews the draft and publishes it by hand.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  binaries:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --prefix web
+      - name: Build Hub and Agent with the tag as version
+        run: |
+          mkdir -p dist
+          npm --prefix web run build
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags "-X main.version=${GITHUB_REF_NAME}" -o dist/raspagent-hub ./cmd/hub
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags "-X main.version=${GITHUB_REF_NAME}" -o dist/raspagent-agent.exe ./cmd/agent
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries
+          path: dist/
+
+  installer:
+    needs: binaries
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: binaries
+          path: dist
+      - name: Build RaspberryAgentSetup.exe
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" packaging\windows\setup.iss
+          if ($LASTEXITCODE -ne 0) { throw 'ISCC failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: dist/RaspberryAgentSetup.exe
+
+  image:
+    needs: binaries
+    # Native arm64 runner: the bookworm-arm64 pi-gen branch builds without emulation.
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: binaries
+          path: dist
+      - name: Build the Pi image with pi-gen
+        run: |
+          git clone --depth 1 --branch bookworm-arm64 https://github.com/RPi-Distro/pi-gen.git
+          cp -r packaging/pi/pi-gen/stage-raspagent pi-gen/
+          files=pi-gen/stage-raspagent/00-install/files
+          mkdir -p "$files"
+          cp dist/raspagent-hub "$files/"
+          (cd packaging/pi && cp raspagent-hub.service raspagent-update.service raspagent-update.path \
+            raspagent-firstboot.service sudoers-raspagent install.sh firstboot.sh "../../$files/")
+          cat > pi-gen/config <<'EOF'
+          IMG_NAME=raspagent-hub
+          RELEASE=bookworm
+          DEPLOY_COMPRESSION=xz
+          STAGE_LIST="stage0 stage1 stage2 stage-raspagent"
+          ENABLE_SSH=0
+          LOCALE_DEFAULT=en_GB.UTF-8
+          FIRST_USER_NAME=pi
+          DISABLE_FIRST_BOOT_USER_RENAME=0
+          EOF
+          touch pi-gen/stage2/SKIP_IMAGES pi-gen/stage2/SKIP_NOOBS
+          (cd pi-gen && ./build-docker.sh)
+          mv pi-gen/deploy/*raspagent-hub*.img.xz raspagent-hub.img.xz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image
+          path: raspagent-hub.img.xz
+
+  draft-release:
+    needs: [binaries, installer, image]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Collect assets and checksums
+        run: |
+          cd assets
+          cp ../packaging/pi/{raspagent-hub.service,raspagent-update.service,raspagent-update.path,raspagent-firstboot.service,sudoers-raspagent,install.sh,firstboot.sh,install-hermes.sh} .
+          # SHA256SUMS lists every asset; the in-app updater reads the raspagent-hub and raspagent-agent.exe lines.
+          sha256sum * > ../SHA256SUMS
+          mv ../SHA256SUMS .
+          ls -l
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" assets/* --draft --title "$GITHUB_REF_NAME" --notes "Draft release. Review the assets, then publish manually."
