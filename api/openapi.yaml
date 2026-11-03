@@ -1020,7 +1020,7 @@ components:
         workingDir: { type: string }
         modelsCommand: { type: string, description: "Prints model IDs, one per line." }
         loadCommand: { type: string, description: "Loads a model. May use {model} and {context}." }
-        contextLength: { type: integer, minimum: 1, default: 64000 }
+        contextLength: { type: integer, minimum: 1, description: "Context to load with. The Hub uses 64000 when omitted." }
     EngineInput:
       allOf:
         - { $ref: "#/components/schemas/EngineDefinition" }

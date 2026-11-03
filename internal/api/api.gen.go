@@ -340,7 +340,9 @@ type ConfigOption struct {
 
 // Engine defines model for Engine.
 type Engine struct {
-	ApiBase       *string    `json:"apiBase,omitempty"`
+	ApiBase *string `json:"apiBase,omitempty"`
+
+	// ContextLength Context to load with. The Hub uses 64000 when omitted.
 	ContextLength *int       `json:"contextLength,omitempty"`
 	HealthUrl     *string    `json:"healthUrl,omitempty"`
 	Host          EngineHost `json:"host"`
@@ -367,7 +369,9 @@ type EngineType string
 
 // EngineDefinition defines model for EngineDefinition.
 type EngineDefinition struct {
-	ApiBase       *string              `json:"apiBase,omitempty"`
+	ApiBase *string `json:"apiBase,omitempty"`
+
+	// ContextLength Context to load with. The Hub uses 64000 when omitted.
 	ContextLength *int                 `json:"contextLength,omitempty"`
 	HealthUrl     *string              `json:"healthUrl,omitempty"`
 	Host          EngineDefinitionHost `json:"host"`
@@ -395,7 +399,9 @@ type EngineInput struct {
 	ApiBase *string `json:"apiBase,omitempty"`
 
 	// Confirmed Required as true when start or stop changes.
-	Confirmed     bool            `json:"confirmed"`
+	Confirmed bool `json:"confirmed"`
+
+	// ContextLength Context to load with. The Hub uses 64000 when omitted.
 	ContextLength *int            `json:"contextLength,omitempty"`
 	HealthUrl     *string         `json:"healthUrl,omitempty"`
 	Host          EngineInputHost `json:"host"`

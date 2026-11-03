@@ -906,8 +906,8 @@ export interface components {
             modelsCommand?: string;
             /** @description Loads a model. May use {model} and {context}. */
             loadCommand?: string;
-            /** @default 64000 */
-            contextLength: number;
+            /** @description Context to load with. The Hub uses 64000 when omitted. */
+            contextLength?: number;
         };
         EngineInput: components["schemas"]["EngineDefinition"] & {
             /** @description Required as true when start or stop changes. */
