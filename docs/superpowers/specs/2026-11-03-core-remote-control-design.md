@@ -282,3 +282,69 @@ Run on real hardware: wake, shut down, large file transfer, disconnect recovery,
 - The GC553 captured real frames, but stream startup was unreliable. After a successful stream ended, later starts usually timed out with USB `-110` errors. A software USB reset dropped the card off the bus until it was replugged.
 - The root cause is not separated between the card, USB cable and Pi 5 compatibility. The next test is the same card and cable on the Windows PC.
 - With the capture card on a second GPU port, Windows sees an extended display. BIOS output on that port is untested.
+
+## 15. Agents and local models (added 2026-11-03)
+
+This section replaces the `cli` engine type as the way to run an agent. Spikes S5 to S7 must pass before implementation, and a failure returns the design to this section.
+
+### Goal
+
+From the chat screen, a user chooses an agent, then a model. Choosing a local model starts its engine and loads the model. The agent's permission prompts, questions and commands appear on the phone. No agent is hardcoded.
+
+### Agents
+
+Agents are created in the website, and templates only pre-fill the form. Every agent speaks the Agent Client Protocol (ACP) over stdio. Direct chat with an `openai-api` engine remains available as "no agent".
+
+| Field | Required | Description |
+|---|---|---|
+| `name` | Yes | Display name |
+| `host` | Yes | `pc` or `pi` |
+| `start` | Yes | Command that starts an ACP agent over stdio |
+| `workingDir` | No | Default working folder for sessions |
+| `localModelEnv` | No | Environment set when a local model is selected. Values may use `{apiBase}` and `{model}` |
+
+Saving or changing `start` or `localModelEnv` uses the `engine-config` class and needs confirmation.
+
+### Models
+
+An `openai-api` engine gains two optional fields. `modelsCommand` prints model IDs, and `loadCommand` loads one, with `{model}` as a placeholder. The Hub also lists models from `{apiBase}/models`. The model menu offers each agent's own models, reported through ACP, plus every local model.
+
+Only one local model runs at a time. Selecting another stops the current engine first, and asks for confirmation while a session is running. If a model fails to load, the chat shows the error and recent engine output.
+
+### Sessions
+
+- An agent process runs in the helper for as long as its session is open, so locking the phone does not interrupt it.
+- The Hub keeps a bounded buffer of session events, so a returning phone catches up. Agent output is not written to disk.
+- Sessions end when the user closes them, or after 30 minutes with no client attached and no pending prompt.
+- A pending permission prompt or question waits for an answer and never auto-approves. It stays visible in the website, because this version has no push notifications.
+- One user prompt runs at a time per session. Stop sends ACP `session/cancel`.
+
+### Phone interface
+
+| ACP feature | On the phone |
+|---|---|
+| `session/request_permission` | A card with the tool, full parameters and the agent's options |
+| A question sent as a permission request | The question with its options as buttons |
+| `available_commands_update` | A list that opens when the message starts with `/` |
+| `tool_call` updates | A compact line showing what the agent is doing |
+| A feature the agent does not offer | The control is hidden rather than failing |
+
+### Permissions
+
+Answering a prompt is a human action and is audited with the agent, tool and choice. "Allow for this session" applies only to that session. AI clients using MCP cannot answer agent prompts. `localModelEnv` values reach only that agent process, and secrets are never shown after saving.
+
+### Network
+
+A Pi agent reaches a PC local model through the Hub and Agent proxy, using a token limited to that session. Local model servers stay bound to loopback and are never opened to the LAN.
+
+### Required spikes
+
+| ID | Question | Pass condition | If it fails |
+|---|---|---|---|
+| S5 | Does `claude-agent-acp` work with a local model? | A prompt streams, a tool call raises a permission request, and `/` commands are listed | Add a Claude-specific adapter on `stream-json` behind the same session interface |
+| S6 | Does `hermes acp` on the Pi work with a PC local model? | A prompt completes through an authenticated tunnel to the model | Use a cloud model for Pi agents in this version |
+| S7 | How is a model chosen per session? | The model can be set per session, through ACP or by restarting the agent with new settings | Choose the model before the session starts, and restart to change it |
+
+### Non-goals
+
+Terminal-only agent commands such as `/login`, a web terminal, push notifications, and more than one local model at once.
