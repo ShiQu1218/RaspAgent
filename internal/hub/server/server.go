@@ -82,8 +82,9 @@ func New(deps Deps) http.Handler {
 		}
 		registerClipboard(mux, func(ctx context.Context) (string, string, error) { return pairedCredentials(ctx, deps) }, runner)
 		registerEngines(mux, deps, runner)
-		registerAgents(mux, deps, runner)
-		registerChat(mux, &engineAPI{deps: deps, repo: engines.Repository{DB: deps.Store.DB}, runner: runner})
+		sessions := registerAgents(mux, deps, runner)
+		history := registerWork(mux, deps, sessions, runner)
+		registerChat(mux, &engineAPI{deps: deps, repo: engines.Repository{DB: deps.Store.DB}, runner: runner}, history)
 		registerMetrics(mux, deps, runner)
 	}
 	mux.HandleFunc("GET /api/v1/setup", func(w http.ResponseWriter, r *http.Request) {
@@ -150,7 +151,11 @@ func New(deps Deps) http.Handler {
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/mcp" && len(r.Header.Values("Authorization")) != 0 {
-			identity.Error(w, 401, "human_required", "Bearer tokens cannot access REST or the website")
+			status := 401
+			if historyPath(r.URL.Path) {
+				status = 403
+			}
+			identity.Error(w, status, "human_required", "Bearer tokens cannot access REST or the website")
 			return
 		}
 		if startupErr != nil {
@@ -178,6 +183,13 @@ func New(deps Deps) http.Handler {
 		if err != nil {
 			serverError(w, err)
 			return
+		}
+		if historyPath(r.URL.Path) {
+			logins := r.Header.Values("Tailscale-User-Login")
+			if owner == "" || len(logins) != 1 || logins[0] != owner {
+				identity.Error(w, 403, "owner_required", "Only the recorded human owner can access task history")
+				return
+			}
 		}
 		identity.Middleware(owner, deps.HubURL, deps.IdentityMode)(mux).ServeHTTP(w, r)
 	})

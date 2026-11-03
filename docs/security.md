@@ -70,3 +70,11 @@ File transfers stream through the Hub rather than being saved on the Pi. Agent s
 ## Report a vulnerability
 
 There is no separate vulnerability disclosure policy in this repository. Open a private security advisory on [GitHub](https://github.com/ShiQu1218/raspberry-agent/security/advisories/new). Do not include live credentials or private device details in a public issue.
+
+## Task history
+
+Task transcripts are stored in plain text in the Hub SQLite database, including its WAL and any database backups. Prompts, attachment names, assistant text, final tool states, permissions and turn outcomes may contain secrets. Attachment bytes, thoughts, usage, command lists and configuration events are not stored in history. This does not redact secrets from stored text or tool details.
+
+Only the human owner can read or delete history or change retention. External AI bearer tokens receive 403 on `/api/v1/work` and `/api/v1/settings/history`; no MCP tool exposes transcripts. History responses disable caching. The default retention is 90 days, with 30, 90, 365 days or forever (`retentionDays: 0`) available. Startup and daily pruning remove expired ended tasks; active tasks are kept. Startup marks interrupted tasks ended. Deleting one task first closes it; deleting all history keeps live tasks.
+
+History recording failures are logged and do not stop live work. A failed write may leave an incomplete transcript. Deletion and retention remove logical database rows; they do not securely erase SQLite free pages, WAL files or existing backups. Protect the Pi, its storage and backups accordingly.

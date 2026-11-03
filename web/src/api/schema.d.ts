@@ -227,6 +227,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/work": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listWork"];
+        put?: never;
+        post?: never;
+        delete: operations["deleteEndedWork"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { id: string };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteWork"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { id: string };
+            cookie?: never;
+        };
+        get: operations["listWorkEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getHistorySettings"];
+        put: operations["setHistorySettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat": {
         parameters: {
             query?: never;
@@ -236,7 +300,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Server-sent events named delta, conversation, error and done. The Hub stores no chat content. */
+        /** @description Server-sent events named work, delta, conversation, error and done. The first work event returns {id:string}. User prompts and final assistant text are stored in human-only history. */
         post: operations["chat"];
         delete?: never;
         options?: never;
@@ -672,7 +736,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Server-sent events named text, thought, tool, permission, permission_resolved, commands, config, usage, done, failed and exited. The SSE id is the sequence number. */
+        /** @description Server-sent events named prompt, text, thought, tool, permission, permission_resolved, commands, config, usage, done, failed and exited. The SSE id is the sequence number. Prompt data is {text:string,attachments:string[]} with attachment names only. */
         get: operations["streamSessionEvents"];
         put?: never;
         post?: never;
@@ -923,7 +987,48 @@ export interface components {
             id: string;
             status: components["schemas"]["EngineStatus"];
         };
+        HistorySettings: {
+            /** @description 0 keeps history forever. */
+            retentionDays: 0 | 30 | 90 | 365;
+        };
+        WorkRecord: {
+            id: string;
+            kind: "assistant" | "model";
+            /** @description Assistant ID, or engine ID for model tasks. */
+            agentId: string;
+            agentName: string;
+            modelId: string;
+            title: string;
+            state: "starting" | "ready" | "working" | "waiting" | "failed" | "closed" | "ended";
+            createdAt: string;
+            updatedAt: string;
+            endedAt: string | null;
+        };
+        WorkEvent: {
+            /** @description History sequence; independent of the live session sequence. */
+            seq: number;
+            kind: "prompt" | "text" | "tool" | "permission" | "permission_resolved" | "done" | "failed" | "exited";
+            data: unknown;
+            at: string;
+        };
+        WorkPage: {
+            items: components["schemas"]["WorkRecord"][];
+            nextBefore: string | null;
+        };
+        WorkEventsPage: {
+            items: components["schemas"]["WorkEvent"][];
+            nextAfter: number | null;
+        };
+        PromptEventData: {
+            text: string;
+            attachments: string[];
+        };
+        ChatWorkEvent: {
+            id: string;
+        };
         ChatRequest: {
+            /** @description Existing open model task ID. Omit to create a new task. */
+            workId?: string;
             engineId: string;
             model?: string;
             /** @description A reasoning option the model reported. */
@@ -1145,6 +1250,115 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listWork: {
+        parameters: {
+            query?: { limit?: number; before?: string };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Task page */
+            200: {
+                headers: { [name: string]: unknown };
+                content: { "application/json": components["schemas"]["WorkPage"] };
+            };
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteEndedWork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ended tasks deleted */
+            204: {
+                headers: { [name: string]: unknown };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteWork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: { id: string };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Task deleted */
+            204: {
+                headers: { [name: string]: unknown };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listWorkEvents: {
+        parameters: {
+            query?: { after?: number; limit?: number };
+            header?: never;
+            path: { id: string };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description History event page */
+            200: {
+                headers: { [name: string]: unknown };
+                content: { "application/json": components["schemas"]["WorkEventsPage"] };
+            };
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getHistorySettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description History retention */
+            200: {
+                headers: { [name: string]: unknown };
+                content: { "application/json": components["schemas"]["HistorySettings"] };
+            };
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    setHistorySettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: { content: { "application/json": components["schemas"]["HistorySettings"] } };
+        responses: {
+            /** @description Saved retention */
+            200: {
+                headers: { [name: string]: unknown };
+                content: { "application/json": components["schemas"]["HistorySettings"] };
+            };
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+
     getStatus: {
         parameters: {
             query?: never;

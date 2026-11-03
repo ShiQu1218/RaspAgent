@@ -120,13 +120,13 @@ func TestOpenAIStreamRelaysDeltas(t *testing.T) {
 	var first strings.Builder
 	for scanner.Scan() {
 		first.WriteString(scanner.Text())
-		if scanner.Text() == "" {
+		if scanner.Text() == "" && strings.Contains(first.String(), "event: delta") {
 			break
 		}
 	}
 	close(release)
 	rest, err := io.ReadAll(res.Body)
-	if err != nil || res.StatusCode != 200 || !strings.Contains(first.String(), "event: delta") || !strings.Contains(first.String(), "first") || !strings.Contains(string(rest), "second") || !strings.Contains(string(rest), "event: done") {
+	if err != nil || res.StatusCode != 200 || !strings.HasPrefix(first.String(), "event: work") || !strings.Contains(first.String(), "event: delta") || !strings.Contains(first.String(), "first") || !strings.Contains(string(rest), "second") || !strings.Contains(string(rest), "event: done") {
 		t.Fatalf("stream = %d %q %q, %v", res.StatusCode, first.String(), rest, err)
 	}
 }
@@ -200,7 +200,7 @@ func TestUpstreamErrorBecomesErrorEvent(t *testing.T) {
 	}
 }
 
-func TestHubDoesNotStoreChatContent(t *testing.T) {
+func TestHubStoresChatContentOnlyInHistory(t *testing.T) {
 	for _, kind := range []string{"openai-api"} {
 		t.Run(kind, func(t *testing.T) {
 			secret := "private-prompt-7c95"
@@ -232,6 +232,9 @@ func TestHubDoesNotStoreChatContent(t *testing.T) {
 			}
 			rows.Close()
 			for _, table := range tables {
+				if table == "work_records" || table == "work_events" {
+					continue
+				}
 				r, err := s.DB.Query(`SELECT * FROM "` + strings.ReplaceAll(table, `"`, `""`) + `"`)
 				if err != nil {
 					t.Fatal(err)

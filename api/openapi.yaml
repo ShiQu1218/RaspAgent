@@ -204,11 +204,97 @@ paths:
                 type: array
                 items: { type: string }
         default: { $ref: "#/components/responses/Error" }
+  /work:
+    get:
+      operationId: listWork
+      x-op-class: read
+      description: Human owner only. Returns newest tasks first by creation time and ID, merged with live state.
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 50 } }
+        - { name: before, in: query, schema: { type: string }, description: Opaque nextBefore cursor. }
+      responses:
+        "200":
+          description: Task page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkPage" }
+        "403": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteEndedWork
+      x-op-class: control
+      description: Human owner only. Deletes ended tasks and their events; keeps live tasks.
+      responses:
+        "204": { description: Ended tasks deleted }
+        "403": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /work/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: deleteWork
+      x-op-class: control
+      description: Human owner only. Closes a live task, then deletes the record and its events.
+      responses:
+        "204": { description: Task deleted }
+        "403": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /work/{id}/events:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listWorkEvents
+      x-op-class: read
+      description: Human owner only. Stored events in ascending sequence order, exclusive of after.
+      parameters:
+        - { name: after, in: query, schema: { type: integer, format: int64, minimum: 0, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 50 } }
+      responses:
+        "200":
+          description: History event page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkEventsPage" }
+        "403": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /settings/history:
+    get:
+      operationId: getHistorySettings
+      x-op-class: read
+      description: Human owner only.
+      responses:
+        "200":
+          description: History retention
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HistorySettings" }
+        "403": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: setHistorySettings
+      x-op-class: permission-admin
+      description: Human owner only. Retention is applied at startup and daily.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HistorySettings" }
+      responses:
+        "200":
+          description: Saved retention
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HistorySettings" }
+        "403": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
   /chat:
     post:
       operationId: chat
       x-op-class: control
-      description: Server-sent events named delta, conversation, error and done. The Hub stores no chat content.
+      description: >
+        Server-sent events named work, delta, conversation, error and done. The first event is
+        work with JSON data {"id":"task-id"}. User prompts and final assistant text are
+        stored in human-only history. workId continues an open model task with the same engine and model.
       requestBody:
         required: true
         content:
@@ -741,8 +827,10 @@ paths:
       operationId: streamSessionEvents
       x-op-class: read
       description: >
-        Server-sent events named text, thought, tool, permission, permission_resolved, commands,
+        Server-sent events named prompt, text, thought, tool, permission, permission_resolved, commands,
         config, usage, done, failed and exited. The SSE id is the sequence number.
+        Each data object contains seq, kind and data. For prompt, data is
+        {"text":"prompt text","attachments":["filename.ext"]}; attachment paths and bytes are excluded.
       parameters:
         - { name: after, in: query, schema: { type: integer, format: int64, minimum: 0 } }
       responses:
@@ -1045,10 +1133,68 @@ components:
           properties:
             id: { type: string }
             status: { $ref: "#/components/schemas/EngineStatus" }
+    HistorySettings:
+      type: object
+      required: [retentionDays]
+      additionalProperties: false
+      properties:
+        retentionDays: { type: integer, enum: [0, 30, 90, 365], default: 90, description: "0 keeps history forever." }
+    WorkRecord:
+      type: object
+      required: [id, kind, agentId, agentName, modelId, title, state, createdAt, updatedAt, endedAt]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [assistant, model], x-enum-varnames: [WorkAssistant, WorkModel] }
+        agentId: { type: string, description: "Assistant ID, or engine ID for model tasks." }
+        agentName: { type: string }
+        modelId: { type: string }
+        title: { type: string, description: First line of the first prompt. }
+        state: { type: string, enum: [starting, ready, working, waiting, failed, closed, ended], description: Live state when available; ended tasks are read-only. }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        endedAt: { type: string, format: date-time, nullable: true }
+    WorkEvent:
+      type: object
+      required: [seq, kind, data, at]
+      properties:
+        seq: { type: integer, format: int64, description: History sequence; independent of the live session sequence. }
+        kind: { type: string, enum: [prompt, text, tool, permission, permission_resolved, done, failed, exited] }
+        data: { description: "Event payload. Text uses {content:{type:text,text:...}}; other stored events retain their session payload." }
+        at: { type: string, format: date-time }
+    WorkPage:
+      type: object
+      required: [items, nextBefore]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/WorkRecord" }
+        nextBefore: { type: string, nullable: true, description: Opaque cursor for the next page; null when exhausted. }
+    WorkEventsPage:
+      type: object
+      required: [items, nextAfter]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/WorkEvent" }
+        nextAfter: { type: integer, format: int64, nullable: true, description: Last returned sequence when more events exist; null when exhausted. }
+    PromptEventData:
+      type: object
+      required: [text, attachments]
+      properties:
+        text: { type: string }
+        attachments:
+          type: array
+          items: { type: string }
+    ChatWorkEvent:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
     ChatRequest:
       type: object
       required: [engineId, messages]
       properties:
+        workId: { type: string, description: Existing open model task ID. Omit to create a new task. }
         engineId: { type: string }
         model: { type: string }
         reasoning: { type: string, description: "A reasoning option the model reported." }

@@ -97,6 +97,14 @@ const (
 	EngineStatusStateStopped  EngineStatusState = "stopped"
 )
 
+// Defines values for HistorySettingsRetentionDays.
+const (
+	N0   HistorySettingsRetentionDays = 0
+	N30  HistorySettingsRetentionDays = 30
+	N365 HistorySettingsRetentionDays = 365
+	N90  HistorySettingsRetentionDays = 90
+)
+
 // Defines values for PcState.
 const (
 	Incompatible    PcState = "incompatible"
@@ -132,6 +140,35 @@ const (
 	SetupStateStepPair   SetupStateStep = "pair"
 	SetupStateStepShares SetupStateStep = "shares"
 	SetupStateStepWake   SetupStateStep = "wake"
+)
+
+// Defines values for WorkEventKind.
+const (
+	WorkEventKindDone               WorkEventKind = "done"
+	WorkEventKindExited             WorkEventKind = "exited"
+	WorkEventKindFailed             WorkEventKind = "failed"
+	WorkEventKindPermission         WorkEventKind = "permission"
+	WorkEventKindPermissionResolved WorkEventKind = "permission_resolved"
+	WorkEventKindPrompt             WorkEventKind = "prompt"
+	WorkEventKindText               WorkEventKind = "text"
+	WorkEventKindTool               WorkEventKind = "tool"
+)
+
+// Defines values for WorkRecordKind.
+const (
+	WorkAssistant WorkRecordKind = "assistant"
+	WorkModel     WorkRecordKind = "model"
+)
+
+// Defines values for WorkRecordState.
+const (
+	WorkRecordStateClosed   WorkRecordState = "closed"
+	WorkRecordStateEnded    WorkRecordState = "ended"
+	WorkRecordStateFailed   WorkRecordState = "failed"
+	WorkRecordStateReady    WorkRecordState = "ready"
+	WorkRecordStateStarting WorkRecordState = "starting"
+	WorkRecordStateWaiting  WorkRecordState = "waiting"
+	WorkRecordStateWorking  WorkRecordState = "working"
 )
 
 // Agent defines model for Agent.
@@ -310,6 +347,9 @@ type ChatRequest struct {
 
 	// Reasoning A reasoning option the model reported.
 	Reasoning *string `json:"reasoning,omitempty"`
+
+	// WorkId Existing open model task ID. Omit to create a new task.
+	WorkId *string `json:"workId,omitempty"`
 }
 
 // ChatRequestMessagesRole defines model for ChatRequest.Messages.Role.
@@ -455,6 +495,15 @@ type FileLocation struct {
 	Share   string `json:"share"`
 }
 
+// HistorySettings defines model for HistorySettings.
+type HistorySettings struct {
+	// RetentionDays 0 keeps history forever.
+	RetentionDays HistorySettingsRetentionDays `json:"retentionDays"`
+}
+
+// HistorySettingsRetentionDays 0 keeps history forever.
+type HistorySettingsRetentionDays int
+
 // ImportResult defines model for ImportResult.
 type ImportResult struct {
 	Agents          int      `json:"agents"`
@@ -544,6 +593,62 @@ type UploadSettings struct {
 	CameraLocation       *FileLocation `json:"cameraLocation,omitempty"`
 	DefaultLocation      *FileLocation `json:"defaultLocation,omitempty"`
 }
+
+// WorkEvent defines model for WorkEvent.
+type WorkEvent struct {
+	At time.Time `json:"at"`
+
+	// Data Event payload. Text uses {content:{type:text,text:...}}; other stored events retain their session payload.
+	Data interface{}   `json:"data"`
+	Kind WorkEventKind `json:"kind"`
+
+	// Seq History sequence; independent of the live session sequence.
+	Seq int64 `json:"seq"`
+}
+
+// WorkEventKind defines model for WorkEvent.Kind.
+type WorkEventKind string
+
+// WorkEventsPage defines model for WorkEventsPage.
+type WorkEventsPage struct {
+	Items []WorkEvent `json:"items"`
+
+	// NextAfter Last returned sequence when more events exist; null when exhausted.
+	NextAfter *int64 `json:"nextAfter"`
+}
+
+// WorkPage defines model for WorkPage.
+type WorkPage struct {
+	Items []WorkRecord `json:"items"`
+
+	// NextBefore Opaque cursor for the next page; null when exhausted.
+	NextBefore *string `json:"nextBefore"`
+}
+
+// WorkRecord defines model for WorkRecord.
+type WorkRecord struct {
+	// AgentId Assistant ID, or engine ID for model tasks.
+	AgentId   string         `json:"agentId"`
+	AgentName string         `json:"agentName"`
+	CreatedAt time.Time      `json:"createdAt"`
+	EndedAt   *time.Time     `json:"endedAt"`
+	Id        string         `json:"id"`
+	Kind      WorkRecordKind `json:"kind"`
+	ModelId   string         `json:"modelId"`
+
+	// State Live state when available; ended tasks are read-only.
+	State WorkRecordState `json:"state"`
+
+	// Title First line of the first prompt.
+	Title     string    `json:"title"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// WorkRecordKind defines model for WorkRecord.Kind.
+type WorkRecordKind string
+
+// WorkRecordState Live state when available; ended tasks are read-only.
+type WorkRecordState string
 
 // AgentId defines model for AgentId.
 type AgentId = string
@@ -693,6 +798,20 @@ type RollbackUpdateJSONBody struct {
 	Confirmed bool `json:"confirmed"`
 }
 
+// ListWorkParams defines parameters for ListWork.
+type ListWorkParams struct {
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Before Opaque nextBefore cursor.
+	Before *string `form:"before,omitempty" json:"before,omitempty"`
+}
+
+// ListWorkEventsParams defines parameters for ListWorkEvents.
+type ListWorkEventsParams struct {
+	After *int64 `form:"after,omitempty" json:"after,omitempty"`
+	Limit *int   `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // CreateAgentJSONRequestBody defines body for CreateAgent for application/json ContentType.
 type CreateAgentJSONRequestBody = AgentInput
 
@@ -743,6 +862,9 @@ type AnswerSessionPermissionJSONRequestBody AnswerSessionPermissionJSONBody
 
 // SendSessionPromptJSONRequestBody defines body for SendSessionPrompt for application/json ContentType.
 type SendSessionPromptJSONRequestBody = SessionPrompt
+
+// SetHistorySettingsJSONRequestBody defines body for SetHistorySettings for application/json ContentType.
+type SetHistorySettingsJSONRequestBody = HistorySettings
 
 // ImportSettingsJSONRequestBody defines body for ImportSettings for application/json ContentType.
 type ImportSettingsJSONRequestBody ImportSettingsJSONBody

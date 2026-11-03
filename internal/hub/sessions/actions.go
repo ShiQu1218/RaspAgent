@@ -40,6 +40,19 @@ func (s *Session) Prompt(input api.SessionPrompt) error {
 			}
 		}
 	}
+	names := []string{}
+	if input.Attachments != nil {
+		for _, a := range *input.Attachments {
+			names = append(names, a.Name)
+		}
+	}
+	raw, _ := json.Marshal(struct {
+		Text        string   `json:"text"`
+		Attachments []string `json:"attachments"`
+	}{input.Text, names})
+	if err := s.appendEventLocked(acp.Event{Kind: "prompt", Data: raw}); err != nil {
+		return err
+	}
 	s.prompting = true
 	s.info.State = api.AgentSessionStateWorking
 	s.lastClient = time.Now()
@@ -50,14 +63,8 @@ func (s *Session) Prompt(input api.SessionPrompt) error {
 		closed := s.closed
 		s.mu.Unlock()
 		if err != nil && !closed {
-			s.mu.Lock()
-			seq := int64(1)
-			if len(s.events) > 0 {
-				seq = s.events[len(s.events)-1].Seq + 1
-			}
-			s.mu.Unlock()
 			raw, _ := json.Marshal(map[string]string{"error": err.Error()})
-			_ = s.appendEvent(acp.Event{Seq: seq, Kind: "failed", Data: raw})
+			_ = s.appendEvent(acp.Event{Kind: "failed", Data: raw})
 		}
 	}()
 	return nil

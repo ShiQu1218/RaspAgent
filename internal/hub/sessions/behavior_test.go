@@ -413,7 +413,7 @@ func TestPromptUpstreamFailureBecomesEvent(t *testing.T) {
 	if err := s.Prompt(api.SessionPrompt{Text: "go"}); err != nil {
 		t.Fatal(err)
 	}
-	events := waitEvents(t, s, 0, 1)
+	events := waitEvents(t, s, 1, 1)
 	if events[0].Kind != "failed" || !strings.Contains(string(events[0].Data), "prompt failed") || s.Snapshot().State != api.AgentSessionStateFailed {
 		t.Fatalf("prompt failure = %+v", events)
 	}

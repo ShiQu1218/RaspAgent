@@ -19,6 +19,7 @@ import (
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/models"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/ops"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/sessions"
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/work"
 )
 
 func sessionError(w http.ResponseWriter, err error) {
@@ -54,6 +55,7 @@ func registerSessions(mux *http.ServeMux, deps Deps, runner *ops.Runner, a *engi
 		return h, err
 	}
 	manager := sessions.New(agents.Repository{DB: deps.Store.DB}, a.repo, models, resolve)
+	manager.SetHistory(work.Repository{DB: deps.Store.DB})
 	run := func(w http.ResponseWriter, r *http.Request, op string, class ops.Class, params map[string]any, fn func(context.Context) (any, error)) (any, bool) {
 		login, ok := identity.HumanFrom(r.Context())
 		if !ok || r.Header.Get("Authorization") != "" {

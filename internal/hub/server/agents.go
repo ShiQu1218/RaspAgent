@@ -16,6 +16,7 @@ import (
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/identity"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/models"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/ops"
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/sessions"
 )
 
 func decodeCustomization(w http.ResponseWriter, r *http.Request, value any) bool {
@@ -33,7 +34,7 @@ func decodeCustomization(w http.ResponseWriter, r *http.Request, value any) bool
 	return true
 }
 
-func registerAgents(mux *http.ServeMux, deps Deps, runner *ops.Runner) {
+func registerAgents(mux *http.ServeMux, deps Deps, runner *ops.Runner) *sessions.Manager {
 	repo := agents.Repository{DB: deps.Store.DB}
 	a := &engineAPI{deps: deps, repo: engines.Repository{DB: deps.Store.DB}, runner: runner}
 	var mu sync.Mutex
@@ -181,6 +182,7 @@ func registerAgents(mux *http.ServeMux, deps Deps, runner *ops.Runner) {
 		value, err := a.run(r, "settings_import", ops.PermissionAdmin, "hub", map[string]any{"agents": len(input.Agents), "engines": len(input.Engines)}, false, func(ctx context.Context) (any, error) { return repo.Import(ctx, input) })
 		respond(w, value, err, 200)
 	})
+	return sessions
 }
 
 func agentDefinition(input api.AgentInput) agents.Definition {
