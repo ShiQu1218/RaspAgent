@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ShiQu1218/raspberry-agent/internal/agent/service"
+	"github.com/ShiQu1218/raspberry-agent/internal/agent/session"
 )
 
 var version = "dev"
@@ -19,6 +20,9 @@ func main() {
 }
 
 func run(args []string) error {
+	if len(args) == 1 && args[0] == "helper" {
+		return session.RunHelper(context.Background())
+	}
 	if len(args) == 1 && args[0] == "service" {
 		return service.RunService(version)
 	}
@@ -27,5 +31,5 @@ func run(args []string) error {
 		defer cancel()
 		return service.Pair(ctx, args[1], args[2], version)
 	}
-	return errors.New("usage: agent service | agent pair <hub-url> <code>")
+	return errors.New("usage: agent service | agent helper | agent pair <hub-url> <code>")
 }

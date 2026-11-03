@@ -10,11 +10,13 @@ import (
 	"os"
 	"strings"
 
+	"github.com/ShiQu1218/raspberry-agent/internal/agent/session"
 	"github.com/ShiQu1218/raspberry-agent/internal/agentproto"
 )
 
 func NewAPI(tokenPath string, health func() (agentproto.Health, error), power func(bool) error) http.Handler {
 	mux := http.NewServeMux()
+	mux.Handle("/engine-host/", session.NewPipeClient().Relay())
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		h, err := health()
 		if err != nil {

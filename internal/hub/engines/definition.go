@@ -1,0 +1,13 @@
+package engines
+
+type Definition struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Host       string `json:"host"`
+	Type       string `json:"type"`
+	Start      string `json:"start"`
+	Stop       string `json:"stop"`
+	HealthURL  string `json:"health_url"`
+	APIBase    string `json:"api_base"`
+	WorkingDir string `json:"working_dir"`
+}

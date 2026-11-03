@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ShiQu1218/raspberry-agent/internal/agent/session"
 	"github.com/ShiQu1218/raspberry-agent/internal/agentproto"
 )
 
@@ -38,6 +39,13 @@ func tailnetIP(ctx context.Context) (string, error) {
 }
 
 func serve(ctx context.Context, version, tokenPath string) error {
+	helperCtx, stopHelper := context.WithCancel(ctx)
+	defer stopHelper()
+	go func() {
+		if err := session.Supervise(helperCtx); err != nil {
+			log.Printf("Supervise helper: %v", err)
+		}
+	}()
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil
@@ -57,7 +65,7 @@ func serve(ctx context.Context, version, tokenPath string) error {
 					active, err := hasUserSession()
 					return agentproto.Health{AgentVersion: version, Protocol: agentproto.ProtocolVersion, MAC: mac, HasUserSession: active}, err
 				}, systemPower)
-				s := &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 8192}
+				s := &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 130 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 8192}
 				done := make(chan struct{})
 				stopped := make(chan struct{})
 				go func() {

@@ -36,6 +36,23 @@ func TestAgentRejectsMissingToken(t *testing.T) {
 	}
 }
 
+func TestAgentEngineHostRequiresToken(t *testing.T) {
+	h, _ := testAPI(t)
+	for _, path := range []string{"/engine-host/start", "/engine-host/command", "/engine-host/proxy/test/models"} {
+		for _, token := range []string{"", "wrong-token"} {
+			r := httptest.NewRequest("POST", path, nil)
+			if token != "" {
+				r.Header.Set("Authorization", "Bearer "+token)
+			}
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != 401 {
+				t.Fatalf("%s: HTTP %d", path, w.Code)
+			}
+		}
+	}
+}
+
 func TestUnpairedAgentRejectsMissingToken(t *testing.T) {
 	h := NewAPI(filepath.Join(t.TempDir(), "missing"), nil, nil)
 	w := httptest.NewRecorder()
