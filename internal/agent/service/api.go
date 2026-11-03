@@ -9,16 +9,22 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/ShiQu1218/raspberry-agent/internal/agent/session"
+	"github.com/ShiQu1218/raspberry-agent/internal/agent/winfiles"
 	"github.com/ShiQu1218/raspberry-agent/internal/agent/winmetrics"
 	"github.com/ShiQu1218/raspberry-agent/internal/agentproto"
 )
 
 func NewAPI(tokenPath string, health func() (agentproto.Health, error), power func(bool) error) http.Handler {
 	mux := http.NewServeMux()
+	files := winfiles.NewHandler(filepath.Join(filepath.Dir(tokenPath), "shares.json"))
+	for _, path := range []string{"/files", "/files/content", "/shares"} {
+		mux.Handle(path, files)
+	}
 	mux.Handle("/engine-host/", session.NewPipeClient().Relay())
 	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 1500*time.Millisecond)

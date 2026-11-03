@@ -41,6 +41,29 @@ func testStore(t *testing.T) *store.Store {
 	return s
 }
 
+func TestFileRoutesRegistered(t *testing.T) {
+	s := testStore(t)
+	h := handler(s)
+	for _, tc := range []struct {
+		method, path string
+		status       int
+	}{
+		{"GET", "/api/v1/files?share=docs", 503},
+		{"GET", "/api/v1/files/content?share=docs&path=file", 503},
+		{"GET", "/api/v1/shares", 200},
+		{"DELETE", "/api/v1/files/content?share=docs&path=file", 409},
+	} {
+		w := setupRequest(h, "owner@example.com", tc.method, tc.path, "")
+		if w.Code != tc.status {
+			t.Fatalf("%s: %d %s", tc.path, w.Code, w.Body)
+		}
+		w = setupRequest(h, "", tc.method, tc.path, "")
+		if w.Code != 401 {
+			t.Fatalf("missing identity %s: %d", tc.path, w.Code)
+		}
+	}
+}
+
 func handler(s *store.Store) http.Handler {
 	return New(Deps{Store: s, HubURL: "https://hub.example", IdentityMode: identity.ModeServeSocket})
 }

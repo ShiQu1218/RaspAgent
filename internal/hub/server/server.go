@@ -16,6 +16,7 @@ import (
 	"github.com/ShiQu1218/raspberry-agent/internal/api"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/enginehost"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/engines"
+	fileproxy "github.com/ShiQu1218/raspberry-agent/internal/hub/files"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/identity"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/ops"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/pairing"
@@ -49,6 +50,10 @@ func New(deps Deps) http.Handler {
 	registerPairing(mux, pairing.New(deps.Store, time.Now), runner)
 	registerPower(mux, deps)
 	if deps.Store != nil {
+		fileHandler := fileproxy.New(func(ctx context.Context) (string, string, error) { return pairedCredentials(ctx, deps) }, runner, deps.Store.DB)
+		for _, path := range []string{"/api/v1/files", "/api/v1/files/content", "/api/v1/shares"} {
+			mux.Handle(path, fileHandler)
+		}
 		registerEngines(mux, deps, runner)
 		registerChat(mux, &engineAPI{deps: deps, repo: engines.Repository{DB: deps.Store.DB}, runner: runner})
 		registerMetrics(mux, deps, runner)

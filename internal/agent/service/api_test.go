@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/ShiQu1218/raspberry-agent/internal/agentproto"
@@ -23,6 +24,48 @@ func testAPI(t *testing.T) (http.Handler, string) {
 	return NewAPI(file, func() (agentproto.Health, error) {
 		return agentproto.Health{AgentVersion: "test", Protocol: agentproto.ProtocolVersion}, nil
 	}, func(bool) error { t.Fatal("power action without authorization"); return nil }), file
+}
+
+func TestAgentFileRoutesRequireToken(t *testing.T) {
+	h, _ := testAPI(t)
+	for _, path := range []string{"/files?share=docs", "/files/content?share=docs&path=file", "/shares"} {
+		for _, token := range []string{"", "wrong-token"} {
+			r := httptest.NewRequest("GET", path, nil)
+			if token != "" {
+				r.Header.Set("Authorization", "Bearer "+token)
+			}
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != 401 {
+				t.Fatalf("%s: %d", path, w.Code)
+			}
+		}
+	}
+	root := t.TempDir()
+	data, err := json.Marshal([]map[string]string{{"name": "docs", "path": root}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		method, path, body string
+		status             int
+	}{
+		{"PUT", "/shares", string(data), 200},
+		{"PUT", "/files/content?share=docs&path=file", "test data", 201},
+		{"GET", "/files/content?share=docs&path=file", "", 200},
+		{"GET", "/files?share=docs", "", 200},
+	} {
+		r := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+		r.Header.Set("Authorization", "Bearer test-token")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != tc.status {
+			t.Fatalf("%s: %d %s", tc.path, w.Code, w.Body)
+		}
+		if tc.method == "GET" && strings.Contains(tc.path, "/content?") && w.Body.String() != "test data" {
+			t.Fatal("download changed content")
+		}
+	}
 }
 func TestAgentRejectsMissingToken(t *testing.T) {
 	h, _ := testAPI(t)

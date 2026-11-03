@@ -28,6 +28,9 @@ var pairingMigration string
 //go:embed migrations/0004_engines.sql
 var enginesMigration string
 
+//go:embed migrations/0005_file_shares.sql
+var fileSharesMigration string
+
 type Store struct {
 	DB     *sql.DB
 	path   string
@@ -111,6 +114,7 @@ func (s *Store) initialize() error {
 	case 2:
 	case 3:
 	case 4:
+	case 5:
 	default:
 		return fmt.Errorf("unsupported schema version: %d", version)
 	}
@@ -136,6 +140,14 @@ func (s *Store) initialize() error {
 		}
 		if _, err := tx.Exec("PRAGMA user_version = 4"); err != nil {
 			return fmt.Errorf("record engines schema version: %w", err)
+		}
+	}
+	if version < 5 {
+		if _, err := tx.Exec(fileSharesMigration); err != nil {
+			return fmt.Errorf("apply file shares migration: %w", err)
+		}
+		if _, err := tx.Exec("PRAGMA user_version = 5"); err != nil {
+			return fmt.Errorf("record file shares schema version: %w", err)
 		}
 	}
 	if err := tx.Commit(); err != nil {
