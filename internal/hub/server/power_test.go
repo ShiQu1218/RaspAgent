@@ -152,3 +152,32 @@ func TestStatusStreamSendsSnapshotAndUnsubscribes(t *testing.T) {
 		t.Fatal("stream subscription leaked")
 	}
 }
+
+// The phone shows a waiting approval on every screen, and it learns about it only from status.
+func TestStatusCountsPendingApprovals(t *testing.T) {
+	s := testStore(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	m := power.New(ctx, s, ops.NewRunner(s, ops.HumanDecider{}), "unused")
+	defer m.Close()
+	approvals := ops.NewApprovals(s)
+	h := New(Deps{Store: s, HubURL: "https://hub.example", IdentityMode: identity.ModeServeSocket, Power: m, Approvals: approvals, Version: "test"})
+	go func() {
+		_ = approvals.Wait(ctx, ops.Request{Actor: ops.Actor{Kind: "ai", ID: "c"}, Op: "command_run", Class: ops.HighRisk, Target: "pc"}, "client")
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		w := setupRequest(h, "owner@example.test", "GET", "/api/v1/status", "")
+		var status api.Status
+		if err := json.Unmarshal(w.Body.Bytes(), &status); err != nil {
+			t.Fatal(err)
+		}
+		if status.PendingApprovals == 1 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("pending approvals never reported: %s", w.Body.String())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}

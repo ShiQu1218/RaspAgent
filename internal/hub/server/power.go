@@ -24,14 +24,25 @@ type powerController interface {
 	Unsubscribe(<-chan power.State)
 }
 
-func registerPower(mux *http.ServeMux, deps Deps) {
+func registerPower(mux *http.ServeMux, deps Deps, approvals *ops.Approvals) {
 	unpaired := api.PcStatus{State: api.Unpaired, Since: time.Now().UTC()}
 	status := func() api.Status {
 		pc := unpaired
 		if deps.Power != nil {
 			pc = deps.Power.Status()
 		}
-		return api.Status{Pc: pc, HubVersion: deps.Version}
+		result := api.Status{Pc: pc, HubVersion: deps.Version}
+		if deps.Store == nil {
+			return result
+		}
+		// A status that cannot read these still reports the PC; the phone polls again soon.
+		if pending, err := approvals.Pending(); err == nil {
+			result.PendingApprovals = len(pending)
+		}
+		if owner, err := deps.Store.Owner(context.Background()); err == nil {
+			result.SetupComplete = owner != "" && pc.State != api.Unpaired
+		}
+		return result
 	}
 	mux.HandleFunc("GET /api/v1/status", func(w http.ResponseWriter, r *http.Request) {
 		pairingJSON(w, http.StatusOK, status())

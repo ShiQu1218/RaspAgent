@@ -72,7 +72,7 @@ func New(deps Deps) http.Handler {
 	}
 	mux := http.NewServeMux()
 	registerPairing(mux, pairing.New(deps.Store, time.Now), runner)
-	registerPower(mux, deps)
+	registerPower(mux, deps, approvals)
 	if deps.Store != nil {
 		registerAI(mux, deps.Store, policy, approvals, runner)
 		registerUpdates(mux, deps, runner)

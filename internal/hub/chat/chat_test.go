@@ -61,7 +61,7 @@ func request(method, path, body string) *http.Request {
 }
 
 func chatBody(prompt, conversation string) string {
-	b, _ := json.Marshal(map[string]any{"engineId": "test", "model": "test-model", "conversationId": conversation, "messages": []map[string]string{{"role": "user", "content": prompt}}})
+	b, _ := json.Marshal(map[string]any{"engineId": "test", "model": "test-model", "messages": []map[string]string{{"role": "user", "content": prompt}}})
 	return string(b)
 }
 
