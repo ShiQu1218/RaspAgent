@@ -1,0 +1,165 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+//go:embed migrations/0001_init.sql
+var initialMigration string
+
+type Store struct {
+	DB     *sql.DB
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+type AuditEntry struct {
+	ID        int64
+	At        time.Time
+	ActorKind string
+	ActorID   string
+	Op        string
+	Class     string
+	Target    string
+	Params    map[string]any
+	Result    string
+}
+
+func Open(path string) (*Store, error) {
+	if strings.TrimSpace(path) == "" {
+		return nil, errors.New("database path is required")
+	}
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return nil, fmt.Errorf("resolve database path: %w", err)
+	}
+	uriPath := filepath.ToSlash(absolute)
+	if !strings.HasPrefix(uriPath, "/") {
+		uriPath = "/" + uriPath
+	}
+	u := url.URL{Scheme: "file", Path: uriPath}
+	u.RawQuery = url.Values{"_pragma": {"busy_timeout(5000)"}}.Encode()
+	db, err := sql.Open("sqlite", u.String())
+	if err != nil {
+		return nil, fmt.Errorf("open database: %w", err)
+	}
+	db.SetMaxOpenConns(1)
+	s := &Store{DB: db}
+	if err := s.initialize(); err != nil {
+		db.Close()
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	s.cancel, s.done = cancel, make(chan struct{})
+	go func() {
+		defer close(s.done)
+		ticker := time.NewTicker(24 * time.Hour)
+		defer ticker.Stop()
+		s.pruneLoop(ctx, ticker.C)
+	}()
+	return s, nil
+}
+
+func (s *Store) initialize() error {
+	var mode string
+	if err := s.DB.QueryRow("PRAGMA journal_mode = WAL").Scan(&mode); err != nil {
+		return fmt.Errorf("enable WAL: %w", err)
+	}
+	if mode != "wal" {
+		return fmt.Errorf("WAL unavailable: journal mode is %q", mode)
+	}
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return fmt.Errorf("begin migration: %w", err)
+	}
+	defer tx.Rollback()
+	var version int
+	if err := tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
+	switch version {
+	case 0:
+		if _, err := tx.Exec(initialMigration); err != nil {
+			return fmt.Errorf("apply initial migration: %w", err)
+		}
+		if _, err := tx.Exec("PRAGMA user_version = 1"); err != nil {
+			return fmt.Errorf("record schema version: %w", err)
+		}
+	case 1:
+	default:
+		return fmt.Errorf("unsupported schema version: %d", version)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit migration: %w", err)
+	}
+	return s.pruneAudit(context.Background(), time.Now())
+}
+
+func (s *Store) Close() error {
+	s.cancel()
+	<-s.done
+	return s.DB.Close()
+}
+
+func (s *Store) WriteAudit(ctx context.Context, entry AuditEntry) (int64, error) {
+	params, err := json.Marshal(entry.Params)
+	if err != nil {
+		return 0, fmt.Errorf("encode audit parameters: %w", err)
+	}
+	result, err := s.DB.ExecContext(ctx, `INSERT INTO audit_log
+		(at, actor_kind, actor_id, operation, class, target, params, result)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		entry.At.UnixMilli(), entry.ActorKind, entry.ActorID, entry.Op, entry.Class, entry.Target, string(params), entry.Result)
+	if err != nil {
+		return 0, fmt.Errorf("insert audit record: %w", err)
+	}
+	return result.LastInsertId()
+}
+
+func (s *Store) UpdateAuditResult(ctx context.Context, id int64, result string) error {
+	updated, err := s.DB.ExecContext(ctx, "UPDATE audit_log SET result = ? WHERE id = ?", result, id)
+	if err != nil {
+		return fmt.Errorf("update audit result: %w", err)
+	}
+	count, err := updated.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count updated audit records: %w", err)
+	}
+	if count != 1 {
+		return fmt.Errorf("audit record %d not found", id)
+	}
+	return nil
+}
+
+func (s *Store) pruneAudit(ctx context.Context, now time.Time) error {
+	_, err := s.DB.ExecContext(ctx, "DELETE FROM audit_log WHERE at < ?", now.Add(-30*24*time.Hour).UnixMilli())
+	if err != nil {
+		return fmt.Errorf("prune audit log: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) pruneLoop(ctx context.Context, ticks <-chan time.Time) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-ticks:
+			if err := s.pruneAudit(ctx, now); err != nil {
+				log.Printf("Audit retention failed: %v", err)
+			}
+		}
+	}
+}
