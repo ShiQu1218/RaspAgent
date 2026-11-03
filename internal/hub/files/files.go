@@ -206,10 +206,17 @@ func New(credentials func(context.Context) (string, string, error), runner *ops.
 				w.Header().Set(key, v)
 			}
 		}
-		if op == "files_read" && response.StatusCode == http.StatusOK {
-			// The URL ends in /content, so browsers would save every download under that name.
-			name := q.Get("path")
-			w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name[strings.LastIndexAny(name, `/\`)+1:]}))
+		if (op == "files_read" || op == "files_archive_read") && response.StatusCode == http.StatusOK {
+			// The URL ends in /content or /archive, so browsers would save every download under that name.
+			name := strings.TrimRight(q.Get("path"), `/\`)
+			name = name[strings.LastIndexAny(name, `/\`)+1:]
+			if op == "files_archive_read" {
+				if name == "" || name == "." {
+					name = q.Get("share")
+				}
+				name += ".zip"
+			}
+			w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(response.StatusCode)

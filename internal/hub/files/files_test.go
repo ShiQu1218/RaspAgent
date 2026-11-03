@@ -240,6 +240,29 @@ func TestDownloadKeepsTheFileName(t *testing.T) {
 	}
 }
 
+func TestFolderArchiveUsesTheFolderName(t *testing.T) {
+	base, root := streamServer(t)
+	if err := os.MkdirAll(filepath.Join(root, "album", "旅行 2026"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ path, want string }{
+		{"album/旅行 2026", "旅行 2026.zip"},
+		{"album", "album.zip"},
+		{"", "docs.zip"},
+	} {
+		res, err := http.Get(base + "/api/v1/files/archive?share=docs&path=" + url.QueryEscape(tc.path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		io.Copy(io.Discard, res.Body)
+		res.Body.Close()
+		kind, params, err := mime.ParseMediaType(res.Header.Get("Content-Disposition"))
+		if res.StatusCode != 200 || err != nil || kind != "attachment" || params["filename"] != tc.want {
+			t.Fatalf("%q: status %d, header %q, parse error %v", tc.path, res.StatusCode, res.Header.Get("Content-Disposition"), err)
+		}
+	}
+}
+
 func TestDownloadOverFourGiB(t *testing.T) {
 	base, root := streamServer(t)
 	download(t, base, sparseFile(t, root))
