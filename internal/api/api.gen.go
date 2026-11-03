@@ -7,6 +7,35 @@ import (
 	"time"
 )
 
+// Defines values for AgentHost.
+const (
+	AgentHostPc AgentHost = "pc"
+	AgentHostPi AgentHost = "pi"
+)
+
+// Defines values for AgentDefinitionHost.
+const (
+	AgentDefinitionHostPc AgentDefinitionHost = "pc"
+	AgentDefinitionHostPi AgentDefinitionHost = "pi"
+)
+
+// Defines values for AgentInputHost.
+const (
+	AgentInputHostPc AgentInputHost = "pc"
+	AgentInputHostPi AgentInputHost = "pi"
+)
+
+// Defines values for AgentSessionState.
+const (
+	AgentSessionStateClosed       AgentSessionState = "closed"
+	AgentSessionStateFailed       AgentSessionState = "failed"
+	AgentSessionStateLoadingModel AgentSessionState = "loading-model"
+	AgentSessionStateReady        AgentSessionState = "ready"
+	AgentSessionStateStarting     AgentSessionState = "starting"
+	AgentSessionStateWaiting      AgentSessionState = "waiting"
+	AgentSessionStateWorking      AgentSessionState = "working"
+)
+
 // Defines values for ApprovalTarget.
 const (
 	ApprovalTargetHub ApprovalTarget = "hub"
@@ -65,10 +94,10 @@ const (
 
 // Defines values for EngineStatusState.
 const (
-	Failed   EngineStatusState = "failed"
-	Ready    EngineStatusState = "ready"
-	Starting EngineStatusState = "starting"
-	Stopped  EngineStatusState = "stopped"
+	EngineStatusStateFailed   EngineStatusState = "failed"
+	EngineStatusStateReady    EngineStatusState = "ready"
+	EngineStatusStateStarting EngineStatusState = "starting"
+	EngineStatusStateStopped  EngineStatusState = "stopped"
 )
 
 // Defines values for PcState.
@@ -107,6 +136,95 @@ const (
 	SetupStateStepShares SetupStateStep = "shares"
 	SetupStateStepWake   SetupStateStep = "wake"
 )
+
+// Agent defines model for Agent.
+type Agent struct {
+	// AttachmentFolder Relative to the working folder.
+	AttachmentFolder *string   `json:"attachmentFolder,omitempty"`
+	Host             AgentHost `json:"host"`
+	Id               string    `json:"id"`
+
+	// LocalModelEnv May use {apiBase} and {model}. Secret values read back as "[set]".
+	LocalModelEnv *map[string]string `json:"localModelEnv,omitempty"`
+	Name          string             `json:"name"`
+
+	// ReasoningParameter Request parameter for a model that reports none.
+	ReasoningParameter *string `json:"reasoningParameter,omitempty"`
+	Start              string  `json:"start"`
+	WorkingDir         *string `json:"workingDir,omitempty"`
+}
+
+// AgentHost defines model for Agent.Host.
+type AgentHost string
+
+// AgentDefinition defines model for AgentDefinition.
+type AgentDefinition struct {
+	// AttachmentFolder Relative to the working folder.
+	AttachmentFolder *string             `json:"attachmentFolder,omitempty"`
+	Host             AgentDefinitionHost `json:"host"`
+
+	// LocalModelEnv May use {apiBase} and {model}. Secret values read back as "[set]".
+	LocalModelEnv *map[string]string `json:"localModelEnv,omitempty"`
+	Name          string             `json:"name"`
+
+	// ReasoningParameter Request parameter for a model that reports none.
+	ReasoningParameter *string `json:"reasoningParameter,omitempty"`
+	Start              string  `json:"start"`
+	WorkingDir         *string `json:"workingDir,omitempty"`
+}
+
+// AgentDefinitionHost defines model for AgentDefinition.Host.
+type AgentDefinitionHost string
+
+// AgentInput defines model for AgentInput.
+type AgentInput struct {
+	// AttachmentFolder Relative to the working folder.
+	AttachmentFolder *string `json:"attachmentFolder,omitempty"`
+
+	// Confirmed Required as true when start or localModelEnv changes.
+	Confirmed bool           `json:"confirmed"`
+	Host      AgentInputHost `json:"host"`
+
+	// LocalModelEnv May use {apiBase} and {model}. Secret values read back as "[set]".
+	LocalModelEnv *map[string]string `json:"localModelEnv,omitempty"`
+	Name          string             `json:"name"`
+
+	// ReasoningParameter Request parameter for a model that reports none.
+	ReasoningParameter *string `json:"reasoningParameter,omitempty"`
+	Start              string  `json:"start"`
+	WorkingDir         *string `json:"workingDir,omitempty"`
+}
+
+// AgentInputHost defines model for AgentInput.Host.
+type AgentInputHost string
+
+// AgentSession defines model for AgentSession.
+type AgentSession struct {
+	AgentId    string            `json:"agentId"`
+	AgentName  string            `json:"agentName"`
+	CreatedAt  time.Time         `json:"createdAt"`
+	Error      *string           `json:"error,omitempty"`
+	Id         string            `json:"id"`
+	ModelId    *string           `json:"modelId,omitempty"`
+	State      AgentSessionState `json:"state"`
+	WorkingDir *string           `json:"workingDir,omitempty"`
+}
+
+// AgentSessionState defines model for AgentSession.State.
+type AgentSessionState string
+
+// AgentTestResult defines model for AgentTestResult.
+type AgentTestResult struct {
+	AgentName     *string         `json:"agentName,omitempty"`
+	AgentVersion  *string         `json:"agentVersion,omitempty"`
+	CommandCount  *int            `json:"commandCount,omitempty"`
+	ConfigOptions *[]ConfigOption `json:"configOptions,omitempty"`
+	Error         *string         `json:"error,omitempty"`
+	Ok            bool            `json:"ok"`
+
+	// Output Recent agent output when the test failed.
+	Output *string `json:"output,omitempty"`
+}
 
 // AiClient defines model for AiClient.
 type AiClient struct {
@@ -155,6 +273,13 @@ type Approval struct {
 // ApprovalTarget defines model for Approval.Target.
 type ApprovalTarget string
 
+// Attachment defines model for Attachment.
+type Attachment struct {
+	IsImage bool   `json:"isImage"`
+	Name    string `json:"name"`
+	Path    string `json:"path"`
+}
+
 // AuditEntry defines model for AuditEntry.
 type AuditEntry struct {
 	ActorId   string                  `json:"actorId"`
@@ -187,23 +312,51 @@ type ChatRequest struct {
 		Role    ChatRequestMessagesRole `json:"role"`
 	} `json:"messages"`
 	Model *string `json:"model,omitempty"`
+
+	// Reasoning A reasoning option the model reported.
+	Reasoning *string `json:"reasoning,omitempty"`
 }
 
 // ChatRequestMessagesRole defines model for ChatRequest.Messages.Role.
 type ChatRequestMessagesRole string
 
+// ClipboardText defines model for ClipboardText.
+type ClipboardText struct {
+	Text string `json:"text"`
+}
+
+// ConfigOption defines model for ConfigOption.
+type ConfigOption struct {
+	Category     *string `json:"category,omitempty"`
+	CurrentValue string  `json:"currentValue"`
+	Id           string  `json:"id"`
+	Name         string  `json:"name"`
+	Options      []struct {
+		Description *string `json:"description,omitempty"`
+		Name        string  `json:"name"`
+		Value       string  `json:"value"`
+	} `json:"options"`
+}
+
 // Engine defines model for Engine.
 type Engine struct {
-	ApiBase    *string      `json:"apiBase,omitempty"`
-	HealthUrl  *string      `json:"healthUrl,omitempty"`
-	Host       EngineHost   `json:"host"`
-	Id         string       `json:"id"`
-	Name       string       `json:"name"`
-	Start      string       `json:"start"`
-	Status     EngineStatus `json:"status"`
-	Stop       *string      `json:"stop,omitempty"`
-	Type       EngineType   `json:"type"`
-	WorkingDir *string      `json:"workingDir,omitempty"`
+	ApiBase       *string    `json:"apiBase,omitempty"`
+	ContextLength *int       `json:"contextLength,omitempty"`
+	HealthUrl     *string    `json:"healthUrl,omitempty"`
+	Host          EngineHost `json:"host"`
+	Id            string     `json:"id"`
+
+	// LoadCommand Loads a model. May use {model} and {context}.
+	LoadCommand *string `json:"loadCommand,omitempty"`
+
+	// ModelsCommand Prints model IDs, one per line.
+	ModelsCommand *string      `json:"modelsCommand,omitempty"`
+	Name          string       `json:"name"`
+	Start         string       `json:"start"`
+	Status        EngineStatus `json:"status"`
+	Stop          *string      `json:"stop,omitempty"`
+	Type          EngineType   `json:"type"`
+	WorkingDir    *string      `json:"workingDir,omitempty"`
 }
 
 // EngineHost defines model for Engine.Host.
@@ -214,14 +367,21 @@ type EngineType string
 
 // EngineDefinition defines model for EngineDefinition.
 type EngineDefinition struct {
-	ApiBase    *string              `json:"apiBase,omitempty"`
-	HealthUrl  *string              `json:"healthUrl,omitempty"`
-	Host       EngineDefinitionHost `json:"host"`
-	Name       string               `json:"name"`
-	Start      string               `json:"start"`
-	Stop       *string              `json:"stop,omitempty"`
-	Type       EngineDefinitionType `json:"type"`
-	WorkingDir *string              `json:"workingDir,omitempty"`
+	ApiBase       *string              `json:"apiBase,omitempty"`
+	ContextLength *int                 `json:"contextLength,omitempty"`
+	HealthUrl     *string              `json:"healthUrl,omitempty"`
+	Host          EngineDefinitionHost `json:"host"`
+
+	// LoadCommand Loads a model. May use {model} and {context}.
+	LoadCommand *string `json:"loadCommand,omitempty"`
+
+	// ModelsCommand Prints model IDs, one per line.
+	ModelsCommand *string              `json:"modelsCommand,omitempty"`
+	Name          string               `json:"name"`
+	Start         string               `json:"start"`
+	Stop          *string              `json:"stop,omitempty"`
+	Type          EngineDefinitionType `json:"type"`
+	WorkingDir    *string              `json:"workingDir,omitempty"`
 }
 
 // EngineDefinitionHost defines model for EngineDefinition.Host.
@@ -235,14 +395,21 @@ type EngineInput struct {
 	ApiBase *string `json:"apiBase,omitempty"`
 
 	// Confirmed Required as true when start or stop changes.
-	Confirmed  bool            `json:"confirmed"`
-	HealthUrl  *string         `json:"healthUrl,omitempty"`
-	Host       EngineInputHost `json:"host"`
-	Name       string          `json:"name"`
-	Start      string          `json:"start"`
-	Stop       *string         `json:"stop,omitempty"`
-	Type       EngineInputType `json:"type"`
-	WorkingDir *string         `json:"workingDir,omitempty"`
+	Confirmed     bool            `json:"confirmed"`
+	ContextLength *int            `json:"contextLength,omitempty"`
+	HealthUrl     *string         `json:"healthUrl,omitempty"`
+	Host          EngineInputHost `json:"host"`
+
+	// LoadCommand Loads a model. May use {model} and {context}.
+	LoadCommand *string `json:"loadCommand,omitempty"`
+
+	// ModelsCommand Prints model IDs, one per line.
+	ModelsCommand *string         `json:"modelsCommand,omitempty"`
+	Name          string          `json:"name"`
+	Start         string          `json:"start"`
+	Stop          *string         `json:"stop,omitempty"`
+	Type          EngineInputType `json:"type"`
+	WorkingDir    *string         `json:"workingDir,omitempty"`
 }
 
 // EngineInputHost defines model for EngineInput.Host.
@@ -278,6 +445,30 @@ type FileEntry struct {
 	SizeBytes  int64     `json:"sizeBytes"`
 }
 
+// FileLocation defines model for FileLocation.
+type FileLocation struct {
+	Folder string `json:"folder"`
+
+	// Invalid The share no longer exists.
+	Invalid *bool  `json:"invalid,omitempty"`
+	Share   string `json:"share"`
+}
+
+// ImportResult defines model for ImportResult.
+type ImportResult struct {
+	Agents          int      `json:"agents"`
+	Engines         int      `json:"engines"`
+	ValuesToReenter []string `json:"valuesToReenter"`
+}
+
+// LocalModel defines model for LocalModel.
+type LocalModel struct {
+	EngineId         string    `json:"engineId"`
+	EngineName       string    `json:"engineName"`
+	Id               string    `json:"id"`
+	ReasoningOptions *[]string `json:"reasoningOptions,omitempty"`
+}
+
 // PcState defines model for PcState.
 type PcState string
 
@@ -296,6 +487,22 @@ type PcStatusUpdateTarget string
 
 // PolicyDecision defines model for PolicyDecision.
 type PolicyDecision string
+
+// SessionInput defines model for SessionInput.
+type SessionInput struct {
+	AgentId    string `json:"agentId"`
+	LocalModel *struct {
+		EngineId string `json:"engineId"`
+		Id       string `json:"id"`
+	} `json:"localModel,omitempty"`
+	WorkingDir *string `json:"workingDir,omitempty"`
+}
+
+// SessionPrompt defines model for SessionPrompt.
+type SessionPrompt struct {
+	Attachments *[]Attachment `json:"attachments,omitempty"`
+	Text        string        `json:"text"`
+}
 
 // SetupState defines model for SetupState.
 type SetupState struct {
@@ -330,6 +537,16 @@ type UpdateInfo struct {
 	RollbackAvailable bool    `json:"rollbackAvailable"`
 }
 
+// UploadSettings defines model for UploadSettings.
+type UploadSettings struct {
+	CameraDatedSubfolder *bool         `json:"cameraDatedSubfolder,omitempty"`
+	CameraLocation       *FileLocation `json:"cameraLocation,omitempty"`
+	DefaultLocation      *FileLocation `json:"defaultLocation,omitempty"`
+}
+
+// AgentId defines model for AgentId.
+type AgentId = string
+
 // AiClientId defines model for AiClientId.
 type AiClientId = string
 
@@ -341,6 +558,9 @@ type FilePath = string
 
 // FilePathOptional defines model for FilePathOptional.
 type FilePathOptional = string
+
+// SessionId defines model for SessionId.
+type SessionId = string
 
 // ShareParameter defines model for Share.
 type ShareParameter = string
@@ -375,6 +595,20 @@ type ListFilesParams struct {
 	Path  *FilePathOptional `form:"path,omitempty" json:"path,omitempty"`
 }
 
+// DownloadFolderParams defines parameters for DownloadFolder.
+type DownloadFolderParams struct {
+	Share ShareParameter    `form:"share" json:"share"`
+	Path  *FilePathOptional `form:"path,omitempty" json:"path,omitempty"`
+}
+
+// UploadArchiveParams defines parameters for UploadArchive.
+type UploadArchiveParams struct {
+	Share     ShareParameter    `form:"share" json:"share"`
+	Path      *FilePathOptional `form:"path,omitempty" json:"path,omitempty"`
+	Overwrite *bool             `form:"overwrite,omitempty" json:"overwrite,omitempty"`
+	Confirmed *bool             `form:"confirmed,omitempty" json:"confirmed,omitempty"`
+}
+
 // DeleteFileParams defines parameters for DeleteFile.
 type DeleteFileParams struct {
 	Share     ShareParameter `form:"share" json:"share"`
@@ -396,6 +630,12 @@ type UploadFileParams struct {
 	Confirmed *bool          `form:"confirmed,omitempty" json:"confirmed,omitempty"`
 }
 
+// CreateFolderParams defines parameters for CreateFolder.
+type CreateFolderParams struct {
+	Share ShareParameter `form:"share" json:"share"`
+	Path  FilePath       `form:"path" json:"path"`
+}
+
 // CompletePairingJSONBody defines parameters for CompletePairing.
 type CompletePairingJSONBody struct {
 	AgentUrl     string `json:"agentUrl"`
@@ -415,6 +655,30 @@ type ShutdownPcJSONBody struct {
 	Confirmed bool `json:"confirmed"`
 }
 
+// UploadSessionAttachmentParams defines parameters for UploadSessionAttachment.
+type UploadSessionAttachmentParams struct {
+	Name string `form:"name" json:"name"`
+}
+
+// SetSessionConfigJSONBody defines parameters for SetSessionConfig.
+type SetSessionConfigJSONBody struct {
+	OptionId string `json:"optionId"`
+	Value    string `json:"value"`
+}
+
+// StreamSessionEventsParams defines parameters for StreamSessionEvents.
+type StreamSessionEventsParams struct {
+	After *int64 `form:"after,omitempty" json:"after,omitempty"`
+}
+
+// AnswerSessionPermissionJSONBody defines parameters for AnswerSessionPermission.
+type AnswerSessionPermissionJSONBody struct {
+	OptionId string `json:"optionId"`
+}
+
+// ImportSettingsJSONBody defines parameters for ImportSettings.
+type ImportSettingsJSONBody map[string]interface{}
+
 // ReplaceSharesJSONBody defines parameters for ReplaceShares.
 type ReplaceSharesJSONBody = []Share
 
@@ -428,6 +692,15 @@ type RollbackUpdateJSONBody struct {
 	Confirmed bool `json:"confirmed"`
 }
 
+// CreateAgentJSONRequestBody defines body for CreateAgent for application/json ContentType.
+type CreateAgentJSONRequestBody = AgentInput
+
+// TestAgentJSONRequestBody defines body for TestAgent for application/json ContentType.
+type TestAgentJSONRequestBody = AgentInput
+
+// UpdateAgentJSONRequestBody defines body for UpdateAgent for application/json ContentType.
+type UpdateAgentJSONRequestBody = AgentInput
+
 // CreateAiClientJSONRequestBody defines body for CreateAiClient for application/json ContentType.
 type CreateAiClientJSONRequestBody CreateAiClientJSONBody
 
@@ -439,6 +712,9 @@ type DecideApprovalJSONRequestBody DecideApprovalJSONBody
 
 // ChatJSONRequestBody defines body for Chat for application/json ContentType.
 type ChatJSONRequestBody = ChatRequest
+
+// WriteClipboardJSONRequestBody defines body for WriteClipboard for application/json ContentType.
+type WriteClipboardJSONRequestBody = ClipboardText
 
 // CreateEngineJSONRequestBody defines body for CreateEngine for application/json ContentType.
 type CreateEngineJSONRequestBody = EngineInput
@@ -454,6 +730,24 @@ type RebootPcJSONRequestBody RebootPcJSONBody
 
 // ShutdownPcJSONRequestBody defines body for ShutdownPc for application/json ContentType.
 type ShutdownPcJSONRequestBody ShutdownPcJSONBody
+
+// CreateSessionJSONRequestBody defines body for CreateSession for application/json ContentType.
+type CreateSessionJSONRequestBody = SessionInput
+
+// SetSessionConfigJSONRequestBody defines body for SetSessionConfig for application/json ContentType.
+type SetSessionConfigJSONRequestBody SetSessionConfigJSONBody
+
+// AnswerSessionPermissionJSONRequestBody defines body for AnswerSessionPermission for application/json ContentType.
+type AnswerSessionPermissionJSONRequestBody AnswerSessionPermissionJSONBody
+
+// SendSessionPromptJSONRequestBody defines body for SendSessionPrompt for application/json ContentType.
+type SendSessionPromptJSONRequestBody = SessionPrompt
+
+// ImportSettingsJSONRequestBody defines body for ImportSettings for application/json ContentType.
+type ImportSettingsJSONRequestBody ImportSettingsJSONBody
+
+// SetUploadSettingsJSONRequestBody defines body for SetUploadSettings for application/json ContentType.
+type SetUploadSettingsJSONRequestBody = UploadSettings
 
 // SetSetupJSONRequestBody defines body for SetSetup for application/json ContentType.
 type SetSetupJSONRequestBody = SetupState

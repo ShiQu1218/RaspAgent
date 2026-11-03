@@ -541,9 +541,375 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SetupState" }
         default: { $ref: "#/components/responses/Error" }
+  /agents:
+    get:
+      operationId: listAgents
+      x-op-class: read
+      responses:
+        "200":
+          description: Configured agents
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Agent" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createAgent
+      x-op-class: engine-config
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AgentInput" }
+      responses:
+        "201":
+          description: Agent created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Agent" }
+        default: { $ref: "#/components/responses/Error" }
+  /agents/templates:
+    get:
+      operationId: listAgentTemplates
+      x-op-class: read
+      description: Form pre-fill values. Nothing here is saved until the user submits it.
+      responses:
+        "200":
+          description: Templates
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AgentDefinition" }
+        default: { $ref: "#/components/responses/Error" }
+  /agents/test:
+    post:
+      operationId: testAgent
+      x-op-class: engine-config
+      description: Runs a draft agent through ACP initialize and session/new without saving it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AgentInput" }
+      responses:
+        "200":
+          description: Result, including a failed agent
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentTestResult" }
+        default: { $ref: "#/components/responses/Error" }
+  /agents/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/AgentId" }
+    put:
+      operationId: updateAgent
+      x-op-class: engine-config
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AgentInput" }
+      responses:
+        "200":
+          description: Agent updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Agent" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteAgent
+      x-op-class: engine-config
+      responses:
+        "204": { description: Agent deleted }
+        default: { $ref: "#/components/responses/Error" }
+  /agents/{id}/duplicate:
+    parameters:
+      - { $ref: "#/components/parameters/AgentId" }
+    post:
+      operationId: duplicateAgent
+      x-op-class: engine-config
+      responses:
+        "201":
+          description: Editable copy
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Agent" }
+        default: { $ref: "#/components/responses/Error" }
+  /models:
+    get:
+      operationId: listModels
+      x-op-class: read
+      description: Local models from configured engines.
+      responses:
+        "200":
+          description: Models
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/LocalModel" }
+        default: { $ref: "#/components/responses/Error" }
+  /settings/import:
+    post:
+      operationId: importSettings
+      x-op-class: permission-admin
+      description: Validates everything first, and imports nothing if one item is invalid.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: Imported
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportResult" }
+        default: { $ref: "#/components/responses/Error" }
+  /settings/uploads:
+    get:
+      operationId: getUploadSettings
+      x-op-class: read
+      responses:
+        "200":
+          description: Upload locations
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UploadSettings" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: setUploadSettings
+      x-op-class: permission-admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UploadSettings" }
+      responses:
+        "200":
+          description: Upload locations saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UploadSettings" }
+        default: { $ref: "#/components/responses/Error" }
+  /sessions:
+    get:
+      operationId: listSessions
+      x-op-class: read
+      responses:
+        "200":
+          description: Open sessions
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AgentSession" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createSession
+      x-op-class: control
+      description: Ensures a chosen local model is running, then starts the agent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SessionInput" }
+      responses:
+        "201":
+          description: Session started
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentSession" }
+        default: { $ref: "#/components/responses/Error" }
+  /sessions/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/SessionId" }
+    delete:
+      operationId: closeSession
+      x-op-class: control
+      responses:
+        "204": { description: Session closed }
+        default: { $ref: "#/components/responses/Error" }
+  /sessions/{id}/events:
+    parameters:
+      - { $ref: "#/components/parameters/SessionId" }
+    get:
+      operationId: streamSessionEvents
+      x-op-class: read
+      description: >
+        Server-sent events named text, thought, tool, permission, permission_resolved, commands,
+        config, usage, done, failed and exited. The SSE id is the sequence number.
+      parameters:
+        - { name: after, in: query, schema: { type: integer, format: int64, minimum: 0 } }
+      responses:
+        "200":
+          description: Event stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+        default: { $ref: "#/components/responses/Error" }
+  /sessions/{id}/prompt:
+    parameters:
+      - { $ref: "#/components/parameters/SessionId" }
+    post:
+      operationId: sendSessionPrompt
+      x-op-class: control
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SessionPrompt" }
+      responses:
+        "202": { description: Prompt accepted }
+        default: { $ref: "#/components/responses/Error" }
+  /sessions/{id}/cancel:
+    parameters:
+      - { $ref: "#/components/parameters/SessionId" }
+    post:
+      operationId: cancelSessionPrompt
+      x-op-class: control
+      responses:
+        "202": { description: Cancel sent }
+        default: { $ref: "#/components/responses/Error" }
+  /sessions/{id}/config:
+    parameters:
+      - { $ref: "#/components/parameters/SessionId" }
+    post:
+      operationId: setSessionConfig
+      x-op-class: control
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [optionId, value]
+              properties:
+                optionId: { type: string }
+                value: { type: string }
+      responses:
+        "204": { description: Option applied }
+        default: { $ref: "#/components/responses/Error" }
+  /sessions/{id}/permissions/{requestId}:
+    parameters:
+      - { $ref: "#/components/parameters/SessionId" }
+      - { name: requestId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: answerSessionPermission
+      x-op-class: permission-admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [optionId]
+              properties:
+                optionId: { type: string }
+      responses:
+        "204": { description: Answer sent }
+        default: { $ref: "#/components/responses/Error" }
+  /sessions/{id}/attachments:
+    parameters:
+      - { $ref: "#/components/parameters/SessionId" }
+    post:
+      operationId: uploadSessionAttachment
+      x-op-class: control
+      parameters:
+        - { name: name, in: query, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "201":
+          description: Attachment saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Attachment" }
+        default: { $ref: "#/components/responses/Error" }
+  /files/folder:
+    post:
+      operationId: createFolder
+      x-op-class: control
+      parameters:
+        - { $ref: "#/components/parameters/Share" }
+        - { $ref: "#/components/parameters/FilePath" }
+      responses:
+        "201":
+          description: Folder created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FileEntry" }
+        default: { $ref: "#/components/responses/Error" }
+  /files/archive:
+    get:
+      operationId: downloadFolder
+      x-op-class: read
+      description: Streams a folder as a zip.
+      parameters:
+        - { $ref: "#/components/parameters/Share" }
+        - { $ref: "#/components/parameters/FilePathOptional" }
+      responses:
+        "200":
+          description: Zip stream
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: uploadArchive
+      x-op-class: control
+      description: >
+        Extracts a zip into a folder. Returns 409 when a file exists. With overwrite=true and
+        confirmed=true it replaces them and is handled as high-risk.
+      parameters:
+        - { $ref: "#/components/parameters/Share" }
+        - { $ref: "#/components/parameters/FilePathOptional" }
+        - { name: overwrite, in: query, schema: { type: boolean, default: false } }
+        - { name: confirmed, in: query, schema: { type: boolean, default: false } }
+      requestBody:
+        required: true
+        content:
+          application/zip:
+            schema: { type: string, format: binary }
+      responses:
+        "201": { description: Archive extracted }
+        default: { $ref: "#/components/responses/Error" }
+  /clipboard:
+    get:
+      operationId: readClipboard
+      x-op-class: permission-admin
+      description: Human-only, and the audit log never holds the text.
+      responses:
+        "200":
+          description: PC clipboard text
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClipboardText" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: writeClipboard
+      x-op-class: permission-admin
+      description: Human-only, and the audit log never holds the text.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ClipboardText" }
+      responses:
+        "204": { description: Clipboard set }
+        default: { $ref: "#/components/responses/Error" }
 components:
   parameters:
     EngineId: { name: id, in: path, required: true, schema: { type: string } }
+    AgentId: { name: id, in: path, required: true, schema: { type: string } }
+    SessionId: { name: id, in: path, required: true, schema: { type: string } }
     AiClientId: { name: id, in: path, required: true, schema: { type: string } }
     Share: { name: share, in: query, required: true, schema: { type: string } }
     FilePath: { name: path, in: query, required: true, schema: { type: string } }
@@ -652,6 +1018,9 @@ components:
         healthUrl: { type: string }
         apiBase: { type: string }
         workingDir: { type: string }
+        modelsCommand: { type: string, description: "Prints model IDs, one per line." }
+        loadCommand: { type: string, description: "Loads a model. May use {model} and {context}." }
+        contextLength: { type: integer, minimum: 1, default: 64000 }
     EngineInput:
       allOf:
         - { $ref: "#/components/schemas/EngineDefinition" }
@@ -682,6 +1051,7 @@ components:
       properties:
         engineId: { type: string }
         model: { type: string }
+        reasoning: { type: string, description: "A reasoning option the model reported." }
         conversationId:
           type: string
           description: Returned by a conversation event; continues a cli engine conversation.
@@ -779,6 +1149,142 @@ components:
         agentVersion: { type: string, nullable: true }
         latestVersion: { type: string, nullable: true }
         rollbackAvailable: { type: boolean }
+    AgentDefinition:
+      type: object
+      required: [name, host, start]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+        host: { type: string, enum: [pc, pi] }
+        start: { type: string, minLength: 1 }
+        workingDir: { type: string }
+        attachmentFolder: { type: string, description: "Relative to the working folder." }
+        localModelEnv:
+          type: object
+          description: May use {apiBase} and {model}. Secret values read back as "[set]".
+          additionalProperties: { type: string }
+        reasoningParameter: { type: string, description: "Request parameter for a model that reports none." }
+    AgentInput:
+      allOf:
+        - { $ref: "#/components/schemas/AgentDefinition" }
+        - type: object
+          required: [confirmed]
+          properties:
+            confirmed:
+              type: boolean
+              description: Required as true when start or localModelEnv changes.
+    Agent:
+      allOf:
+        - { $ref: "#/components/schemas/AgentDefinition" }
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string }
+    AgentTestResult:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        agentName: { type: string }
+        agentVersion: { type: string }
+        commandCount: { type: integer }
+        configOptions:
+          type: array
+          items: { $ref: "#/components/schemas/ConfigOption" }
+        error: { type: string }
+        output: { type: string, description: "Recent agent output when the test failed." }
+    ConfigOption:
+      type: object
+      required: [id, name, currentValue, options]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        category: { type: string }
+        currentValue: { type: string }
+        options:
+          type: array
+          items:
+            type: object
+            required: [value, name]
+            properties:
+              value: { type: string }
+              name: { type: string }
+              description: { type: string }
+    LocalModel:
+      type: object
+      required: [engineId, engineName, id]
+      properties:
+        engineId: { type: string }
+        engineName: { type: string }
+        id: { type: string }
+        reasoningOptions:
+          type: array
+          items: { type: string }
+    ImportResult:
+      type: object
+      required: [agents, engines, valuesToReenter]
+      properties:
+        agents: { type: integer }
+        engines: { type: integer }
+        valuesToReenter:
+          type: array
+          items: { type: string }
+    SessionInput:
+      type: object
+      required: [agentId]
+      properties:
+        agentId: { type: string }
+        workingDir: { type: string }
+        localModel:
+          type: object
+          required: [engineId, id]
+          properties:
+            engineId: { type: string }
+            id: { type: string }
+    AgentSession:
+      type: object
+      required: [id, agentId, agentName, state, createdAt]
+      properties:
+        id: { type: string }
+        agentId: { type: string }
+        agentName: { type: string }
+        modelId: { type: string }
+        workingDir: { type: string }
+        state: { type: string, enum: [loading-model, starting, ready, working, waiting, failed, closed] }
+        error: { type: string }
+        createdAt: { type: string, format: date-time }
+    SessionPrompt:
+      type: object
+      required: [text]
+      properties:
+        text: { type: string, minLength: 1 }
+        attachments:
+          type: array
+          items: { $ref: "#/components/schemas/Attachment" }
+    Attachment:
+      type: object
+      required: [name, path, isImage]
+      properties:
+        name: { type: string }
+        path: { type: string }
+        isImage: { type: boolean }
+    FileLocation:
+      type: object
+      required: [share, folder]
+      properties:
+        share: { type: string }
+        folder: { type: string }
+        invalid: { type: boolean, readOnly: true, description: "The share no longer exists." }
+    UploadSettings:
+      type: object
+      properties:
+        defaultLocation: { $ref: "#/components/schemas/FileLocation" }
+        cameraLocation: { $ref: "#/components/schemas/FileLocation" }
+        cameraDatedSubfolder: { type: boolean }
+    ClipboardText:
+      type: object
+      required: [text]
+      properties:
+        text: { type: string, maxLength: 1048576 }
     SetupState:
       type: object
       required: [step, completed]

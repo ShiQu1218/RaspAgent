@@ -620,6 +620,8 @@ The fake agent for tests is a re-executed test binary that speaks JSON-RPC over 
   - `TestFreeTextModelIsAllowed`: an ID not in any list is accepted for a local engine.
   - `TestImportValidatesEverythingFirst`: one bad item imports nothing.
   - `TestExportImportRoundTrip`: export excludes secret env values, and import reports which values must be re-entered.
+  - `TestModelsReportReasoningOptions`: options from LM Studio's `/api/v1/models` appear on the model, and a server without that route gives none.
+  - `TestReasoningParameterReachesDirectChat`: a chosen value is sent, and an empty one sends nothing.
 - [ ] **Step 3: Run.** `go test ./internal/hub/agents ./internal/hub/models ./internal/hub/server`. Expected: FAIL.
 - [ ] **Step 4: Implement.** Env keys matching the secret-name rule from Task 13 are write-only: reads return `"[set]"`. Templates: Claude Code (`claude-agent-acp` pinned to a tested version), Claude Code with a local model, and Hermes (`hermes acp`), which sets its strictest approval option if one exists.
 - [ ] **Step 5: Run.** Expected: PASS.
@@ -678,8 +680,65 @@ The fake agent for tests is a re-executed test binary that speaks JSON-RPC over 
   - `env editor adds, removes and hides secret values`.
   - `export then import restores agents and lists values to re-enter`.
   - `hidden controls: an agent with no commands shows no command list`.
+  - `thinking menu shows the reported options and is hidden when none exist`.
 - [ ] **Step 2: Run.** `npm --prefix web run test:e2e -- agents`. Expected: FAIL.
 - [ ] **Step 3: Implement the screens.** Agents and engines share one settings area. The form states that the agent may act without asking, and that PC agents have the user's rights. Plain words, with command-line detail under Advanced.
 - [ ] **Step 4: Run.** Expected: PASS.
 - [ ] **Step 5: Real check.** Update the Hub and Agent. `[User]` on a phone: Claude Code with a local model answers a Write prompt, runs a `/` command and answers a question; Hermes on the Pi uses a PC model; Strata as a model. Record any feature that fails, and hide it.
 - [ ] **Step 6: Commit** `feat: add agent chat and customization screens`.
+
+### Task 23: Clipboard, folders and upload locations `[Codex]`
+
+**Files:**
+- Create: `internal/agent/winfiles/archive.go`, `internal/agent/winfiles/archive_test.go`, `internal/agent/session/clipboard_windows.go`, `internal/agent/session/clipboard_other.go`, `internal/hub/files/settings.go`, `internal/hub/files/settings_test.go`, `internal/hub/server/clipboard.go`, `internal/hub/server/clipboard_test.go`, `internal/hub/store/migrations/0009_upload_settings.sql`
+- Modify: `internal/hub/files/files.go`, `internal/agent/service/api.go`, `internal/agent/winfiles/http.go`
+
+**Interfaces:**
+- Routes come from `api/openapi.yaml`: `/files/folder`, `/files/archive`, `/clipboard`, `/settings/uploads`.
+
+- [ ] **Step 1: Write failing tests:**
+  - `TestArchiveStreamsFolderWithBoundedMemory`: a folder over 1 GiB of sparse files zips with heap growth under 64 MiB.
+  - `TestArchiveSkipsLinksEscapingShare`.
+  - `TestExtractRejectsZipSlip`: `../evil.txt` and absolute names write nothing.
+  - `TestExtractStopsAtSizeLimit`: leaves no partial files.
+  - `TestExtractDoesNotOverwriteWithoutConfirmation`: returns `409` listing the conflict.
+  - `TestCreateFolderFollowsNameRules`: reserved names and traversal are rejected.
+  - `TestClipboardRoutesAreHumanOnly`: bearer tokens get `401`, and no MCP tool matches.
+  - `TestClipboardAuditHasNoContent`: the text appears in no audit row.
+  - `TestClipboardNeedsSession`: returns `no_user_session`.
+  - `TestClipboardRoundTripsUnicode`: Chinese and emoji survive, on Windows.
+  - `TestUploadSettingsMustBeInsideShares`: an unknown share or `..` is rejected.
+  - `TestUploadSettingsRemovedShareIsReported`: a location whose share was removed reads as invalid and not as a default.
+- [ ] **Step 2: Run.** `go test ./internal/agent/winfiles ./internal/hub/files ./internal/hub/server`. Expected: FAIL.
+- [ ] **Step 3: Implement.** Clipboard uses the Win32 clipboard API from the helper, in Unicode, limited to 1 MiB of text. Extraction limit is 20 GiB and 100,000 entries.
+- [ ] **Step 4: Run.** Expected: PASS.
+- [ ] **Step 5: Commit** `feat: add clipboard, folder transfer and upload locations`.
+
+### Task 24: Transfer, camera and attachment screens `[Claude]`
+
+**Files:**
+- Create: `web/src/screens/files/{DestinationPicker.tsx,Camera.tsx,Clipboard.tsx}`, `web/src/screens/UploadSettings.tsx`, `web/tests/e2e/transfer.spec.ts`
+- Modify: `web/src/screens/Files.tsx`, `web/src/screens/chat/ChatScreen.tsx`
+
+**Interfaces:**
+- Consumes: Task 23 routes, `POST /sessions/{id}/attachments` from Task 21.
+
+- [ ] **Step 1: Write failing Playwright tests** at 390x844:
+  - `camera input opens the rear camera and uploads to the camera location`.
+  - `camera photo name uses the capture time and a collision keeps both`.
+  - `every upload shows its destination and can change it once`.
+  - `upload settings save and reject a removed share`.
+  - `dated subfolder setting creates the folder`.
+  - `folder download link requests a zip`.
+  - `folder selection falls back to zip when the browser has no folder picker`.
+  - `extract conflict asks before replacing`.
+  - `send text to PC clipboard and read it back`.
+  - `clipboard explains when nobody is signed in`.
+  - `chat attaches a file and a photo with removable previews`.
+  - `failed attachment does not send the message and can retry`.
+  - `new folder can be created`.
+- [ ] **Step 2: Run.** `npm --prefix web run test:e2e -- transfer`. Expected: FAIL.
+- [ ] **Step 3: Implement.** Use `<input type="file" accept="image/*" capture="environment">`. Show images as previews.
+- [ ] **Step 4: Run.** Expected: PASS.
+- [ ] **Step 5: Real check.** `[User]` on iPhone and Android: photo to PC, photo into chat, text both ways, folder both ways.
+- [ ] **Step 6: Commit** `feat: add camera, clipboard, folder and attachment screens`.
