@@ -1,8 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n";
 
-export type Route = "home" | "engines" | "chat" | "files";
-const ROUTES: Route[] = ["home", "engines", "chat", "files"];
+export type Route = "home" | "setup" | "engines" | "agents" | "chat" | "files";
+const NAV = ["home", "setup", "chat", "files"] as const;
+const SETUP_ROUTES: Route[] = ["setup", "engines", "agents"];
+const ROUTES: Route[] = ["home", ...SETUP_ROUTES, "chat", "files"];
 
 function currentRoute(): Route {
   const name = location.hash.replace(/^#\//, "");
@@ -55,8 +57,12 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
       </header>
       {children}
       <nav className="bottom-nav" aria-label={t.product}>
-        {ROUTES.map((name) => (
-          <a key={name} href={`#/${name}`} aria-current={route === name ? "page" : undefined}>
+        {NAV.map((name) => (
+          <a
+            key={name}
+            href={`#/${name}`}
+            aria-current={route === name || (name === "setup" && SETUP_ROUTES.includes(route)) ? "page" : undefined}
+          >
             <span>{t.nav[name]}</span>
           </a>
         ))}

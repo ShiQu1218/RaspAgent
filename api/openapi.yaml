@@ -1012,7 +1012,7 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 64 }
         host: { type: string, enum: [pc, pi] }
-        type: { type: string, enum: [openai-api, cli] }
+        type: { type: string, enum: [openai-api] }
         start: { type: string, minLength: 1 }
         stop: { type: string }
         healthUrl: { type: string }
@@ -1052,9 +1052,6 @@ components:
         engineId: { type: string }
         model: { type: string }
         reasoning: { type: string, description: "A reasoning option the model reported." }
-        conversationId:
-          type: string
-          description: Returned by a conversation event; continues a cli engine conversation.
         messages:
           type: array
           minItems: 1

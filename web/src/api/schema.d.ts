@@ -896,7 +896,7 @@ export interface components {
             /** @enum {string} */
             host: "pc" | "pi";
             /** @enum {string} */
-            type: "openai-api" | "cli";
+            type: "openai-api";
             start: string;
             stop?: string;
             healthUrl?: string;
@@ -928,8 +928,6 @@ export interface components {
             model?: string;
             /** @description A reasoning option the model reported. */
             reasoning?: string;
-            /** @description Returned by a conversation event; continues a cli engine conversation. */
-            conversationId?: string;
             messages: {
                 /** @enum {string} */
                 role: "system" | "user" | "assistant";

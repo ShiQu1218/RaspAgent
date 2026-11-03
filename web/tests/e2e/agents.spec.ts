@@ -1,0 +1,456 @@
+import { readFile } from "node:fs/promises";
+import { expect, test, type Page } from "@playwright/test";
+import { mockEngines, mockMetrics, readyEngine } from "./features";
+import { mockHub } from "./mock";
+import { claude, hermes, newAgentMock, openSession, pushEvent, routeAgents, type AgentMock } from "./agents-mock";
+
+async function setup(page: Page, mock: AgentMock, state: "online-ready" | "offline" = "online-ready") {
+  const hub = await mockHub(page, state);
+  await mockMetrics(page);
+  const engines = await mockEngines(page, [readyEngine]);
+  await routeAgents(page, mock);
+  return { hub, engines };
+}
+
+async function openAgentSession(page: Page, mock: AgentMock) {
+  await setup(page, mock);
+  await page.goto("/#/chat");
+  await page.getByRole("button", { name: /Claude Code/ }).click();
+  await page.getByRole("button", { name: "Use the agent's own model" }).click();
+  await expect(page.getByTestId("session-header")).toBeVisible();
+  return mock.sessions[0].id;
+}
+
+const writeRequest = {
+  id: "7",
+  sessionId: "acp",
+  toolCall: {
+    toolCallId: "t1",
+    title: "Write note.txt",
+    kind: "edit",
+    rawInput: { file_path: "D:\\work\\note.txt", content: `${"long line ".repeat(60)}END-OF-CONTENT` },
+  },
+  options: [
+    { optionId: "once", name: "Allow once", kind: "allow_once" },
+    { optionId: "always", name: "Allow always", kind: "allow_always" },
+    { optionId: "no", name: "Reject", kind: "reject_once" },
+  ],
+};
+
+const modelOption = {
+  id: "model",
+  name: "Model",
+  category: "model",
+  currentValue: "sonnet",
+  options: [
+    { value: "sonnet", name: "Sonnet" },
+    { value: "opus", name: "Opus" },
+  ],
+};
+
+const thinkingOption = {
+  id: "depth",
+  name: "Thinking depth",
+  category: "thought_level",
+  currentValue: "low",
+  options: [
+    { value: "low", name: "Quick" },
+    { value: "high", name: "Deep" },
+  ],
+};
+
+test.describe("chat flow", () => {
+  test("choosing a local model shows loading then opens the session", async ({ page }) => {
+    const mock = newAgentMock({ createDelayMs: 400 });
+    await setup(page, mock);
+    await page.goto("/#/chat");
+    await page.getByRole("button", { name: /Claude Code/ }).click();
+    await page.getByRole("button", { name: /qwen-3\.8/ }).click();
+    await expect(page.getByRole("status")).toContainText("Loading qwen-3.8");
+    await expect(page.getByTestId("session-header")).toContainText("qwen-3.8");
+    await expect(page.getByLabel("Message")).toBeVisible();
+    expect(mock.created[0]).toEqual({ agentId: claude.id, localModel: { engineId: "e1", id: "qwen-3.8" } });
+  });
+
+  test("model failure shows the reason and engine output", async ({ page }) => {
+    const mock = newAgentMock({
+      createFailures: [{ status: 400, code: "session_failed", message: "The model does not fit in memory" }],
+    });
+    await setup(page, mock);
+    await page.goto("/#/chat");
+    await page.getByRole("button", { name: /Claude Code/ }).click();
+    await page.getByRole("button", { name: /qwen-3\.8/ }).click();
+    await expect(page.getByRole("alert")).toContainText("The model does not fit in memory");
+    await expect(page.getByTestId("engine-logs")).toContainText("port 1234 is already in use");
+    await expect(page.getByText("larger or smaller context")).toBeVisible();
+  });
+
+  test("a typed model ID can be used", async ({ page }) => {
+    const mock = newAgentMock();
+    await setup(page, mock);
+    await page.goto("/#/chat");
+    await page.getByRole("button", { name: /Claude Code/ }).click();
+    await page.getByLabel("Model ID").fill("my/custom-model");
+    await page.getByRole("button", { name: "Use this model" }).click();
+    await expect(page.getByTestId("session-header")).toContainText("my/custom-model");
+    expect(mock.created[0].localModel).toEqual({ engineId: "e1", id: "my/custom-model" });
+  });
+
+  test("permission card shows full parameters and every option the agent offered", async ({ page }) => {
+    const mock = newAgentMock({ initialEvents: [{ kind: "permission", data: writeRequest }] });
+    await openAgentSession(page, mock);
+    const card = page.getByTestId("prompt-card");
+    await expect(card).toContainText("Write note.txt");
+    await expect(card).toContainText("END-OF-CONTENT");
+    for (const name of ["Allow once", "Allow always", "Reject"]) {
+      await expect(card.getByRole("button", { name })).toBeVisible();
+    }
+    await card.getByRole("button", { name: "Allow always" }).click();
+    await expect(card).toHaveCount(0);
+    expect(mock.answers).toEqual([{ requestId: "7", optionId: "always" }]);
+  });
+
+  test("question options appear as buttons", async ({ page }) => {
+    const question = {
+      id: "q1",
+      sessionId: "acp",
+      toolCall: { toolCallId: "t2", title: "Which file should I change?" },
+      options: [
+        { optionId: "a", name: "main.go" },
+        { optionId: "b", name: "util.go" },
+      ],
+    };
+    const mock = newAgentMock({ initialEvents: [{ kind: "permission", data: question }] });
+    await openAgentSession(page, mock);
+    const card = page.getByTestId("prompt-card");
+    await expect(card).toContainText("Which file should I change?");
+    await expect(card.getByTestId("prompt-parameters")).toHaveCount(0);
+    await card.getByRole("button", { name: "util.go" }).click();
+    await expect(card).toHaveCount(0);
+    expect(mock.answers).toEqual([{ requestId: "q1", optionId: "b" }]);
+  });
+
+  test("card survives reload and a second tab's answer clears it", async ({ page, context }) => {
+    const mock = newAgentMock({ initialEvents: [{ kind: "permission", data: writeRequest }] });
+    await openAgentSession(page, mock);
+    await expect(page.getByTestId("prompt-card")).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId("prompt-card")).toContainText("Write note.txt");
+
+    const second = await context.newPage();
+    await setup(second, mock);
+    await second.goto("/#/chat");
+    await second.getByTestId("prompt-card").getByRole("button", { name: "Reject" }).click();
+    await expect(second.getByTestId("prompt-card")).toHaveCount(0);
+    await expect(page.getByTestId("prompt-card")).toHaveCount(0);
+    expect(mock.answers).toEqual([{ requestId: "7", optionId: "no" }]);
+  });
+
+  test("typing slash lists commands and filtering 233 commands stays responsive", async ({ page }) => {
+    const availableCommands = Array.from({ length: 233 }, (_, index) => ({
+      name: `command-${index}`,
+      description: `Does thing ${index}`,
+    }));
+    const mock = newAgentMock({
+      initialEvents: [{ kind: "commands", data: { sessionUpdate: "available_commands_update", availableCommands } }],
+    });
+    await openAgentSession(page, mock);
+    const message = page.getByLabel("Message");
+    await message.fill("/");
+    const list = page.getByTestId("command-list");
+    await expect(list).toBeVisible();
+    const started = Date.now();
+    await message.pressSequentially("command-232", { delay: 10 });
+    await expect(list.getByRole("button")).toHaveCount(1);
+    expect(Date.now() - started).toBeLessThan(1500);
+    await list.getByRole("button", { name: /command-232/ }).click();
+    await expect(message).toHaveValue("/command-232 ");
+    await expect(list).toHaveCount(0);
+  });
+
+  test("tool activity shows as a compact line", async ({ page }) => {
+    const mock = newAgentMock({
+      initialEvents: [
+        { kind: "tool", data: { sessionUpdate: "tool_call", toolCallId: "t1", title: "Read main.go", status: "in_progress" } },
+        { kind: "tool", data: { sessionUpdate: "tool_call_update", toolCallId: "t1", status: "completed" } },
+        { kind: "text", data: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "All read." } } },
+      ],
+    });
+    await openAgentSession(page, mock);
+    const line = page.getByTestId("tool-line");
+    await expect(line).toHaveCount(1);
+    await expect(line).toContainText("Read main.go");
+    await expect(line).toContainText("Done");
+    expect((await line.boundingBox())!.height).toBeLessThanOrEqual(44);
+    await expect(page.getByTestId("message-assistant")).toHaveText("All read.");
+  });
+
+  test("agent crash shows the error and a new session action", async ({ page }) => {
+    const mock = newAgentMock({
+      initialEvents: [
+        { kind: "failed", data: { error: "agent exited", stderr: "panic: out of memory" } },
+        { kind: "exited", data: { exitCode: 2, stderr: "panic: out of memory" } },
+      ],
+    });
+    await openAgentSession(page, mock);
+    await expect(page.getByRole("alert")).toContainText("agent exited");
+    await expect(page.getByTestId("session-output")).toContainText("panic: out of memory");
+    await expect(page.getByLabel("Message")).toHaveCount(0);
+    await page.getByRole("button", { name: "New session" }).click();
+    await expect(page.getByRole("button", { name: /Claude Code/ })).toBeVisible();
+    expect(mock.closed).toHaveLength(1);
+  });
+
+  test("Pi agent with PC off offers turning on the PC", async ({ page }) => {
+    const mock = newAgentMock({
+      agents: [hermes],
+      createFailures: [{ status: 503, code: "pc_offline", message: "pc_offline: the PC must be online" }],
+    });
+    const { hub } = await setup(page, mock, "offline");
+    await page.goto("/#/chat");
+    await page.getByRole("button", { name: /Hermes/ }).click();
+    await page.getByRole("button", { name: /qwen-3\.8/ }).click();
+    await expect(page.getByRole("alert")).toContainText("Your PC needs to be on");
+    await page.getByRole("button", { name: "Turn on" }).click();
+    await expect.poll(() => hub.posts.some((post) => post.includes("/power/wake"))).toBe(true);
+    await expect(page.getByRole("status")).toContainText("Turning on your PC");
+    hub.state = "online-ready";
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(page.getByTestId("session-header")).toContainText("qwen-3.8");
+    expect(mock.created).toHaveLength(2);
+  });
+
+  test("thinking menu shows the reported options and is hidden when none exist", async ({ page }) => {
+    const mock = newAgentMock({
+      initialEvents: [{ kind: "config", data: [modelOption, thinkingOption] }],
+    });
+    await openAgentSession(page, mock);
+    const thinking = page.getByLabel("Thinking");
+    await expect(thinking.getByRole("option")).toHaveText(["Quick", "Deep"]);
+    await thinking.selectOption("high");
+    await expect.poll(() => mock.configs).toEqual([{ optionId: "depth", value: "high" }]);
+
+    pushEvent(mock, mock.sessions[0].id, "config", {
+      sessionUpdate: "config_option_update",
+      configOptions: [modelOption],
+    });
+    await expect(page.getByLabel("Thinking")).toHaveCount(0);
+    await expect(page.getByLabel("Model", { exact: true }).getByRole("option")).toHaveText(["Sonnet", "Opus"]);
+  });
+
+  test("effort command values become a thinking menu sent as that command", async ({ page }) => {
+    const availableCommands = [{ name: "effort", description: "Set effort", input: { hint: "low | medium | high" } }];
+    const mock = newAgentMock({
+      initialEvents: [{ kind: "commands", data: { sessionUpdate: "available_commands_update", availableCommands } }],
+    });
+    await openAgentSession(page, mock);
+    await page.getByLabel("Thinking").selectOption("high");
+    await expect.poll(() => mock.prompts).toEqual(["/effort high"]);
+  });
+
+  test("hidden controls: an agent with no commands shows no command list", async ({ page }) => {
+    const mock = newAgentMock();
+    await openAgentSession(page, mock);
+    await page.getByLabel("Message").fill("/");
+    await expect(page.getByTestId("command-list")).toHaveCount(0);
+    await expect(page.getByLabel("Thinking")).toHaveCount(0);
+    await expect(page.getByLabel("Model", { exact: true })).toHaveCount(0);
+  });
+
+  test("a running session is recovered after reload and streams its text once", async ({ page }) => {
+    const mock = newAgentMock();
+    const id = await openAgentSession(page, mock);
+    await page.getByLabel("Message").fill("Hi");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.getByTestId("message-user")).toHaveText("Hi");
+    pushEvent(mock, id, "text", { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Hello" } });
+    await expect(page.getByTestId("message-assistant")).toHaveText("Hello");
+    await page.reload();
+    await expect(page.getByTestId("message-user")).toHaveText("Hi");
+    await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+    mock.sessions[0].state = "ready";
+    pushEvent(mock, id, "text", { sessionUpdate: "agent_message_chunk", content: { type: "text", text: " there" } });
+    pushEvent(mock, id, "done", { stopReason: "end_turn" });
+    await expect(page.getByTestId("message-assistant")).toHaveText("Hello there");
+    await expect(page.getByRole("button", { name: "Stop" })).toHaveCount(0);
+  });
+
+  test("changing local model while another holds it asks before closing that session", async ({ page }) => {
+    const mock = newAgentMock({
+      createFailures: [{ status: 409, code: "session_conflict", message: "close the active session" }],
+    });
+    await setup(page, mock);
+    const held = openSession(mock);
+    mock.sessions[0].modelId = "other-model";
+    await page.goto("/#/chat");
+    await page.getByTestId("agent-choice").filter({ hasText: "Claude Code" }).click();
+    await page.getByRole("button", { name: /qwen-3\.8/ }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("other-model");
+    await dialog.getByRole("button", { name: "Close it and load" }).click();
+    await expect(page.getByTestId("session-header")).toContainText("qwen-3.8");
+    expect(mock.closed).toEqual([held]);
+  });
+
+  test("no agent choice chats with a ready engine and sends the reported reasoning", async ({ page }) => {
+    const mock = newAgentMock({
+      models: [{ engineId: "e1", engineName: "LM Studio", id: "qwen-3.8", reasoningOptions: ["off", "high"] }],
+    });
+    await setup(page, mock);
+    let sent: Record<string, unknown> = {};
+    await page.route("**/api/v1/chat", (route) => {
+      sent = route.request().postDataJSON() as Record<string, unknown>;
+      return route.fulfill({ contentType: "text/event-stream", body: 'event: delta\ndata: "ok"\n\n' });
+    });
+    await page.goto("/#/chat");
+    await page.getByRole("button", { name: /LM Studio/ }).click();
+    await page.getByLabel("Model", { exact: true }).selectOption("qwen-3.8");
+    await page.getByLabel("Thinking").selectOption("high");
+    await page.getByLabel("Message").fill("Hi");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.getByTestId("message-assistant")).toHaveText("ok");
+    expect(sent).toMatchObject({ engineId: "e1", model: "qwen-3.8", reasoning: "high" });
+  });
+});
+
+test.describe("setup area", () => {
+  test("the nav keeps four items and old engine links still work", async ({ page }) => {
+    await setup(page, newAgentMock());
+    await page.goto("/#/engines");
+    await expect(page.getByRole("navigation", { name: "Raspberry Agent" }).getByRole("link")).toHaveText([
+      "PC",
+      "Setup",
+      "Chat",
+      "Files",
+    ]);
+    await expect(page.getByRole("button", { name: "Add engine" })).toBeVisible();
+    await page.getByRole("link", { name: "Agents" }).click();
+    await expect(page.getByRole("button", { name: "Add agent" })).toBeVisible();
+    await page.goto("/#/setup");
+    await expect(page.getByRole("button", { name: "Add agent" })).toBeVisible();
+  });
+
+  test("test button reports success and failure before saving", async ({ page }) => {
+    const mock = newAgentMock({ agents: [] });
+    await setup(page, mock);
+    await page.goto("/#/agents");
+    await page.getByRole("button", { name: "Add agent" }).click();
+    await page.getByLabel("Name").fill("Broken");
+    await page.getByLabel("Command", { exact: true }).fill("not-a-command");
+    mock.testResult = { ok: false, error: "executable not found", output: "not-a-command: not found" };
+    await page.getByRole("button", { name: "Test" }).click();
+    await expect(page.getByRole("alert")).toContainText("executable not found");
+    await expect(page.getByTestId("test-output")).toContainText("not-a-command: not found");
+    mock.testResult = {
+      ok: true,
+      agentName: "good-agent",
+      agentVersion: "1.2.3",
+      commandCount: 14,
+      configOptions: [modelOption],
+    };
+    await page.getByRole("button", { name: "Test" }).click();
+    const result = page.getByTestId("test-result");
+    await expect(result).toContainText("good-agent");
+    await expect(result).toContainText("14 commands");
+    await expect(result).toContainText("Model");
+    expect(mock.saved).toEqual([]);
+    expect(mock.tested[0]).toMatchObject({ name: "Broken", start: "not-a-command", confirmed: true });
+    expect(mock.tested[0]).not.toHaveProperty("id");
+  });
+
+  test("form opens with only name, command and where it runs; advanced fields are one tap away", async ({ page }) => {
+    await setup(page, newAgentMock({ agents: [] }));
+    await page.goto("/#/agents");
+    await page.getByRole("button", { name: "Add agent" }).click();
+    await expect(page.getByLabel("Name")).toBeVisible();
+    await expect(page.getByLabel("Command", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Runs on")).toBeVisible();
+    await expect(page.getByLabel("Working folder")).toBeHidden();
+    await expect(page.getByText("may act without asking")).toBeVisible();
+    await expect(page.getByText("your rights")).toBeVisible();
+    await page.getByText("Advanced").click();
+    await expect(page.getByLabel("Working folder")).toBeVisible();
+    await expect(page.getByLabel("Attachment folder")).toBeVisible();
+    await expect(page.getByLabel("Reasoning parameter")).toBeVisible();
+  });
+
+  test("duplicate opens an editable copy", async ({ page }) => {
+    const mock = newAgentMock();
+    await setup(page, mock);
+    await page.goto("/#/agents");
+    await page.getByRole("button", { name: "Duplicate" }).click();
+    await expect(page.getByLabel("Name")).toHaveValue("Claude Code copy");
+    await page.getByLabel("Name").fill("Claude two");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByTestId("agent-row").filter({ hasText: "Claude two" })).toBeVisible();
+    expect(mock.agents).toHaveLength(2);
+    expect(mock.saved[0]).not.toHaveProperty("id");
+    expect(mock.saved[0]).toMatchObject({ name: "Claude two", confirmed: false });
+  });
+
+  test("env editor adds, removes and hides secret values", async ({ page }) => {
+    const mock = newAgentMock();
+    await setup(page, mock);
+    await page.goto("/#/agents");
+    await page.getByRole("button", { name: "Edit" }).click();
+    await page.getByText("Advanced").click();
+
+    const saved = page.getByLabel("Value for ANTHROPIC_AUTH_TOKEN");
+    await expect(saved).toHaveAttribute("type", "password");
+    await expect(saved).toHaveValue("");
+    await expect(saved).toHaveAttribute("placeholder", "Saved. Type to replace it.");
+    await expect(page.getByLabel("Value for ANTHROPIC_MODEL")).toHaveValue("{model}");
+
+    await page.getByRole("button", { name: "Remove ANTHROPIC_MODEL" }).click();
+    await page.getByRole("button", { name: "Add value" }).click();
+    await page.getByLabel("Name of value 3").fill("MY_API_KEY");
+    const added = page.getByLabel("Value for MY_API_KEY");
+    await expect(added).toHaveAttribute("type", "password");
+    await added.fill("hunter2");
+
+    await page.getByRole("button", { name: "Save" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).not.toContainText("hunter2");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("button", { name: "Add agent" })).toBeVisible();
+    expect(mock.saved[0]).toMatchObject({
+      confirmed: true,
+      localModelEnv: { ANTHROPIC_BASE_URL: "{apiBase}", ANTHROPIC_AUTH_TOKEN: "[set]", MY_API_KEY: "hunter2" },
+    });
+    expect(mock.saved[0].localModelEnv).not.toHaveProperty("ANTHROPIC_MODEL");
+  });
+
+  test("export then import restores agents and lists values to re-enter", async ({ page }) => {
+    const mock = newAgentMock();
+    await setup(page, mock);
+    await page.goto("/#/agents");
+    await page.getByRole("button", { name: "Export" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("commands may contain secrets");
+    const downloading = page.waitForEvent("download");
+    await dialog.getByRole("button", { name: "Export" }).click();
+    const download = await downloading;
+    const text = await readFile(await download.path(), "utf8");
+    expect(JSON.parse(text).agents[0].name).toBe("Claude Code");
+
+    mock.agents = [];
+    mock.importResult = { agents: 1, engines: 0, valuesToReenter: ["Claude Code: ANTHROPIC_AUTH_TOKEN"] };
+    await page
+      .getByLabel("Import")
+      .setInputFiles({ name: "setup.json", mimeType: "application/json", buffer: Buffer.from(text) });
+    await expect(page.getByTestId("import-result")).toContainText("Claude Code: ANTHROPIC_AUTH_TOKEN");
+    await expect(page.getByTestId("agent-row").filter({ hasText: "Claude Code" })).toBeVisible();
+    expect(mock.imported).toHaveLength(1);
+  });
+
+  test("a file that is not an export is refused without calling the Hub", async ({ page }) => {
+    const mock = newAgentMock();
+    await setup(page, mock);
+    await page.goto("/#/agents");
+    await page
+      .getByLabel("Import")
+      .setInputFiles({ name: "x.json", mimeType: "application/json", buffer: Buffer.from("not json") });
+    await expect(page.getByRole("alert")).toContainText("not a Raspberry Agent export");
+    expect(mock.imported).toEqual([]);
+  });
+});

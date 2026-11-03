@@ -602,6 +602,8 @@ textarea {
 .chat-controls label {
   flex: 1;
   min-width: 0;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 .messages {
@@ -690,6 +692,229 @@ textarea {
 
 .up-level {
   margin-bottom: -8px;
+}
+
+.tabs {
+  display: flex;
+  gap: 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tabs a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--muted);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+
+.tabs a[aria-current="page"] {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+.choices {
+  display: grid;
+  gap: 8px;
+}
+
+.choices-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 14px;
+  background: var(--raised);
+  border: 1px solid var(--control);
+  border-radius: 6px;
+  color: var(--text);
+  text-align: left;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.choice .muted {
+  flex: none;
+  max-width: 50%;
+  font-size: 14px;
+}
+
+.session-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.session-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.prompt-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--warning);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.prompt-parameters {
+  max-height: 40vh;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+.prompt-choices {
+  display: grid;
+  gap: 8px;
+}
+
+.tool-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-left: 2px solid var(--control);
+  font: 500 13px/1.4 var(--mono);
+  color: var(--muted);
+}
+
+.tool-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tool-status {
+  flex: none;
+}
+
+.tool-completed .tool-status {
+  color: var(--positive);
+}
+
+.tool-failed .tool-status {
+  color: var(--negative);
+}
+
+.thought {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.thought summary {
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.thought p {
+  white-space: pre-wrap;
+}
+
+.composer-area {
+  position: sticky;
+  bottom: calc(56px + env(safe-area-inset-bottom));
+  background: var(--ground);
+}
+
+.composer-area .composer {
+  position: static;
+}
+
+.command-list {
+  display: grid;
+  max-height: 40vh;
+  overflow-y: auto;
+  border: 1px solid var(--control);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.command-choice {
+  display: grid;
+  gap: 2px;
+  min-height: 44px;
+  padding: 8px 12px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.command-name {
+  font: 500 14px/1.4 var(--mono);
+}
+
+.command-choice .muted {
+  font-size: 13px;
+}
+
+.note {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border-left: 2px solid var(--warning);
+  font-size: 14px;
+}
+
+.note ul {
+  padding-left: 18px;
+}
+
+.disclosure {
+  justify-self: start;
+  min-height: 44px;
+}
+
+.env {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+}
+
+.env legend {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.env-row {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.row-command {
+  font: 500 13px/1.4 var(--mono);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.setup-transfer {
+  display: grid;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
 }
 
 @media (min-width: 561px) {

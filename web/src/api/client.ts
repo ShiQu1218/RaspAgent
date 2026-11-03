@@ -23,5 +23,7 @@ export async function api<T>(path: string, init?: { method: string; body?: unkno
     const body = await response.json().catch(() => null);
     throw new ApiError(body?.error?.code ?? `http_${response.status}`, body?.error?.message ?? response.statusText);
   }
-  return (response.status === 204 ? undefined : await response.json()) as T;
+  // 202 and 204 answers from the Hub have no body.
+  const text = await response.text();
+  return (text ? JSON.parse(text) : undefined) as T;
 }

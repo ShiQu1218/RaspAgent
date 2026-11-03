@@ -10,16 +10,18 @@ type Engine = components["schemas"]["Engine"];
 const BLANK: Definition = { name: "", host: "pc", type: "openai-api", start: "" };
 
 function clean(definition: Definition): Definition {
-  const isApi = definition.type === "openai-api";
   return {
     name: definition.name,
     host: definition.host,
     type: definition.type,
     start: definition.start,
     ...(definition.stop ? { stop: definition.stop } : {}),
-    ...(isApi && definition.healthUrl ? { healthUrl: definition.healthUrl } : {}),
-    ...(isApi && definition.apiBase ? { apiBase: definition.apiBase } : {}),
+    ...(definition.healthUrl ? { healthUrl: definition.healthUrl } : {}),
+    ...(definition.apiBase ? { apiBase: definition.apiBase } : {}),
     ...(definition.workingDir ? { workingDir: definition.workingDir } : {}),
+    ...(definition.modelsCommand ? { modelsCommand: definition.modelsCommand } : {}),
+    ...(definition.loadCommand ? { loadCommand: definition.loadCommand } : {}),
+    ...(definition.contextLength ? { contextLength: definition.contextLength } : {}),
   };
 }
 
@@ -30,6 +32,7 @@ export function EngineForm({ engine, onDone }: { engine: Engine | null; onDone: 
   const [templates, setTemplates] = useState<Definition[]>([]);
   const [confirming, setConfirming] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [advanced, setAdvanced] = useState(false);
 
   useEffect(() => {
     if (engine) return;
@@ -37,7 +40,9 @@ export function EngineForm({ engine, onDone }: { engine: Engine | null; onDone: 
   }, [engine]);
 
   const set = (patch: Partial<Definition>) => setDraft((current) => ({ ...current, ...patch }));
-  const commandChanged = !engine || engine.start !== draft.start || (engine.stop ?? "") !== (draft.stop ?? "");
+  const commandChanged =
+    !engine ||
+    (["start", "stop", "modelsCommand", "loadCommand"] as const).some((field) => (engine[field] ?? "") !== (draft[field] ?? ""));
 
   const save = async (confirmed: boolean) => {
     setConfirming(false);
@@ -77,22 +82,13 @@ export function EngineForm({ engine, onDone }: { engine: Engine | null; onDone: 
           {f.name}
           <input required maxLength={64} value={draft.name} onChange={(e) => set({ name: e.target.value })} />
         </label>
-        <div className="form-pair">
-          <label>
-            {f.host}
-            <select value={draft.host} onChange={(e) => set({ host: e.target.value as Definition["host"] })}>
-              <option value="pc">{f.hostPc}</option>
-              <option value="pi">{f.hostPi}</option>
-            </select>
-          </label>
-          <label>
-            {f.type}
-            <select value={draft.type} onChange={(e) => set({ type: e.target.value as Definition["type"] })}>
-              <option value="openai-api">{f.typeApi}</option>
-              <option value="cli">{f.typeCli}</option>
-            </select>
-          </label>
-        </div>
+        <label>
+          {f.host}
+          <select value={draft.host} onChange={(e) => set({ host: e.target.value as Definition["host"] })}>
+            <option value="pc">{f.hostPc}</option>
+            <option value="pi">{f.hostPi}</option>
+          </select>
+        </label>
         <label>
           {f.start}
           <textarea
@@ -113,41 +109,43 @@ export function EngineForm({ engine, onDone }: { engine: Engine | null; onDone: 
             onChange={(e) => set({ stop: e.target.value })}
           />
         </label>
-        {draft.type === "openai-api" && (
+        <label>
+          {f.health}
+          <input required inputMode="url" spellCheck={false} autoCapitalize="off" value={draft.healthUrl ?? ""} onChange={(e) => set({ healthUrl: e.target.value })} />
+        </label>
+        <label>
+          {f.apiBase}
+          <input required inputMode="url" spellCheck={false} autoCapitalize="off" value={draft.apiBase ?? ""} onChange={(e) => set({ apiBase: e.target.value })} />
+        </label>
+        <button type="button" className="text-action disclosure" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
+          {t.agents.form.advanced}
+        </button>
+        {advanced && (
           <>
             <label>
-              {f.health}
-              <input
-                required
-                inputMode="url"
-                spellCheck={false}
-                autoCapitalize="off"
-                value={draft.healthUrl ?? ""}
-                onChange={(e) => set({ healthUrl: e.target.value })}
-              />
+              {f.workingDir} <span className="muted">({f.optional})</span>
+              <input spellCheck={false} autoCapitalize="off" value={draft.workingDir ?? ""} onChange={(e) => set({ workingDir: e.target.value })} />
             </label>
             <label>
-              {f.apiBase}
+              {f.modelsCommand} <span className="muted">({f.optional})</span>
+              <input spellCheck={false} autoCapitalize="off" value={draft.modelsCommand ?? ""} onChange={(e) => set({ modelsCommand: e.target.value })} />
+            </label>
+            <label>
+              {f.loadCommand} <span className="muted">({f.optional})</span>
+              <input spellCheck={false} autoCapitalize="off" value={draft.loadCommand ?? ""} onChange={(e) => set({ loadCommand: e.target.value })} />
+            </label>
+            <label>
+              {f.contextLength} <span className="muted">({f.optional})</span>
               <input
-                required
-                inputMode="url"
-                spellCheck={false}
-                autoCapitalize="off"
-                value={draft.apiBase ?? ""}
-                onChange={(e) => set({ apiBase: e.target.value })}
+                type="number"
+                min={1}
+                inputMode="numeric"
+                value={draft.contextLength ?? ""}
+                onChange={(e) => set({ contextLength: e.target.value ? Number(e.target.value) : undefined })}
               />
             </label>
           </>
         )}
-        <label>
-          {f.workingDir} <span className="muted">({f.optional})</span>
-          <input
-            spellCheck={false}
-            autoCapitalize="off"
-            value={draft.workingDir ?? ""}
-            onChange={(e) => set({ workingDir: e.target.value })}
-          />
-        </label>
         {failure && (
           <p role="alert" className="alert">
             {failure}
@@ -172,6 +170,8 @@ export function EngineForm({ engine, onDone }: { engine: Engine | null; onDone: 
           <p>{fill(f.confirmBody, { host: draft.host === "pc" ? f.hostPc : f.hostPi })}</p>
           <pre className="command">{draft.start}</pre>
           {draft.stop && <pre className="command">{draft.stop}</pre>}
+          {draft.modelsCommand && <pre className="command">{draft.modelsCommand}</pre>}
+          {draft.loadCommand && <pre className="command">{draft.loadCommand}</pre>}
         </ConfirmDialog>
       )}
     </main>

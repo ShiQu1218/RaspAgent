@@ -3,6 +3,7 @@ import { api, ApiError } from "../api/client";
 import type { components } from "../api/schema";
 import { ConfirmAction } from "../app/ConfirmAction";
 import { usePcReady } from "../app/LiveStatus";
+import { SetupTabs } from "../app/SetupTabs";
 import { fill, useI18n } from "../i18n";
 import { EngineForm } from "./EngineForm";
 
@@ -49,13 +50,11 @@ function EngineRow({ engine, onChanged, onEdit }: { engine: Engine; onChanged: (
         <div>
           <strong>{engine.name}</strong>
           <p className="muted">
-            {engine.host === "pc" ? e.form.hostPc : e.form.hostPi} ·{" "}
-            {engine.type === "cli" ? e.form.typeCli : e.form.typeApi}
+            {engine.host === "pc" ? e.form.hostPc : e.form.hostPi}
           </p>
         </div>
-        {engine.type !== "cli" && <span className={`pill pill-${state}`}>{e.state[state]}</span>}
+        <span className={`pill pill-${state}`}>{e.state[state]}</span>
       </div>
-      {engine.type === "cli" && <p className="muted">{e.cliNote}</p>}
       {engine.status.error && <p className="error-text">{engine.status.error}</p>}
       {!reachable && <p className="muted">{t.pcOffFirst}</p>}
       {failure && (
@@ -64,29 +63,26 @@ function EngineRow({ engine, onChanged, onEdit }: { engine: Engine; onChanged: (
         </p>
       )}
       <div className="row-actions">
-        {engine.type !== "cli" &&
-          (running ? (
-            <button type="button" className="button" disabled={busy} onClick={() => void act(() => api(`${path}/stop`, { method: "POST" }))}>
-              {e.stop}
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="button primary"
-              disabled={busy || !reachable}
-              onClick={() => void act(() => api(`${path}/start`, { method: "POST" }))}
-            >
-              {e.start}
-            </button>
-          ))}
+        {running ? (
+          <button type="button" className="button" disabled={busy} onClick={() => void act(() => api(`${path}/stop`, { method: "POST" }))}>
+            {e.stop}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="button primary"
+            disabled={busy || !reachable}
+            onClick={() => void act(() => api(`${path}/start`, { method: "POST" }))}
+          >
+            {e.start}
+          </button>
+        )}
         <button type="button" className="button" onClick={onEdit}>
           {e.edit}
         </button>
-        {engine.type !== "cli" && (
-          <button type="button" className="button" onClick={() => void toggleLogs()}>
-            {logs ? e.hideOutput : e.showOutput}
-          </button>
-        )}
+        <button type="button" className="button" onClick={() => void toggleLogs()}>
+          {logs ? e.hideOutput : e.showOutput}
+        </button>
       </div>
       {logs && (
         <pre className="logs" data-testid="engine-logs">
@@ -133,6 +129,7 @@ export function Engines() {
   }
   return (
     <main className="screen">
+      <SetupTabs current="engines" />
       <div className="screen-head">
         <h1 className="screen-title">{t.engines.title}</h1>
         <button type="button" className="button compact" onClick={() => setEditing("new")}>

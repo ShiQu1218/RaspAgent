@@ -64,7 +64,6 @@ const (
 
 // Defines values for EngineType.
 const (
-	EngineTypeCli       EngineType = "cli"
 	EngineTypeOpenaiApi EngineType = "openai-api"
 )
 
@@ -76,7 +75,6 @@ const (
 
 // Defines values for EngineDefinitionType.
 const (
-	EngineDefinitionTypeCli       EngineDefinitionType = "cli"
 	EngineDefinitionTypeOpenaiApi EngineDefinitionType = "openai-api"
 )
 
@@ -88,7 +86,6 @@ const (
 
 // Defines values for EngineInputType.
 const (
-	EngineInputTypeCli       EngineInputType = "cli"
 	EngineInputTypeOpenaiApi EngineInputType = "openai-api"
 )
 
@@ -304,10 +301,8 @@ type AuditPage struct {
 
 // ChatRequest defines model for ChatRequest.
 type ChatRequest struct {
-	// ConversationId Returned by a conversation event; continues a cli engine conversation.
-	ConversationId *string `json:"conversationId,omitempty"`
-	EngineId       string  `json:"engineId"`
-	Messages       []struct {
+	EngineId string `json:"engineId"`
+	Messages []struct {
 		Content string                  `json:"content"`
 		Role    ChatRequestMessagesRole `json:"role"`
 	} `json:"messages"`
