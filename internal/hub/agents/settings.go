@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"net/url"
+	"regexp"
 	"sort"
 
 	"github.com/ShiQu1218/raspberry-agent/internal/api"
@@ -25,7 +27,38 @@ func (r Repository) Export(ctx context.Context) (Bundle, error) {
 		agents[i] = Redacted(d)
 	}
 	es, err := (engines.Repository{DB: r.DB}).List(ctx)
+	for i, d := range agents {
+		agents[i].Start = redactCommand(d.Start)
+	}
+	for i, d := range es {
+		es[i].Start = redactCommand(d.Start)
+		es[i].Stop = redactCommand(d.Stop)
+		es[i].ModelsCommand = redactCommand(d.ModelsCommand)
+		es[i].LoadCommand = redactCommand(d.LoadCommand)
+		es[i].HealthURL = redactURL(d.HealthURL)
+		es[i].APIBase = redactURL(d.APIBase)
+	}
 	return Bundle{Agents: agents, Engines: es}, err
+}
+
+// CommandRedacted replaces a command that looks like it holds a secret, because a shared
+// export must not leak one and a command's secret cannot be cut out of it reliably.
+const CommandRedacted = "[re-enter this command]"
+
+var secretInCommand = regexp.MustCompile(`(?i)token|password|passwd|secret|api[-_]?key|bearer|authorization`)
+
+func redactCommand(command string) string {
+	if secretInCommand.MatchString(command) {
+		return CommandRedacted
+	}
+	return command
+}
+
+func redactURL(raw string) string {
+	if parsed, err := url.Parse(raw); err != nil || parsed.User != nil || secretInCommand.MatchString(raw) {
+		return ""
+	}
+	return raw
 }
 
 func (r Repository) Import(ctx context.Context, b Bundle) (api.ImportResult, error) {
@@ -41,8 +74,11 @@ func (r Repository) Import(ctx context.Context, b Bundle) (api.ImportResult, err
 		for key, value := range d.LocalModelEnv {
 			if SecretKey(key) && value != "" {
 				d.LocalModelEnv[key] = ""
-				result.ValuesToReenter = append(result.ValuesToReenter, fmt.Sprintf("%s.localModelEnv.%s", d.ID, key))
+				result.ValuesToReenter = append(result.ValuesToReenter, fmt.Sprintf("%s: %s", d.Name, key))
 			}
+		}
+		if d.Start == CommandRedacted {
+			result.ValuesToReenter = append(result.ValuesToReenter, d.Name+": start")
 		}
 		if err := Validate(d); err != nil {
 			return result, err
@@ -51,6 +87,11 @@ func (r Repository) Import(ctx context.Context, b Bundle) (api.ImportResult, err
 	}
 	for i, d := range b.Engines {
 		d.ID = rand.Text()
+		for field, command := range map[string]string{"start": d.Start, "stop": d.Stop, "modelsCommand": d.ModelsCommand, "loadCommand": d.LoadCommand} {
+			if command == CommandRedacted {
+				result.ValuesToReenter = append(result.ValuesToReenter, d.Name+": "+field)
+			}
+		}
 		if err := engines.Validate(d); err != nil {
 			return result, fmt.Errorf("%w: %w", ErrInvalidDefinition, err)
 		}

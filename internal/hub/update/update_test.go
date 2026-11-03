@@ -3,7 +3,10 @@ package update
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/agents"
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/engines"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -143,5 +146,44 @@ func TestMissingReleaseIsNotAnUpdate(t *testing.T) {
 	r, err := u.Check(context.Background())
 	if err != nil || r.Version != "" {
 		t.Fatalf("%+v %v", r, err)
+	}
+}
+
+// An export exists so people can share a setup, so it must carry what makes one work.
+func TestExportCanBeImported(t *testing.T) {
+	s, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	repo := agents.Repository{DB: s.DB}
+	agent := agents.Definition{ID: "a", Name: "Agent", Host: "pc", Start: "hermes acp", LocalModelEnv: map[string]string{"API_TOKEN": "real-secret", "BASE": "{apiBase}"}}
+	if err := repo.Save(context.Background(), agent, true, true); err != nil {
+		t.Fatal(err)
+	}
+	engine := engines.Definition{ID: "e", Name: "LM", Host: "pc", Type: "openai-api", Start: "lms server start", HealthURL: "http://127.0.0.1:1234/v1/models", APIBase: "http://127.0.0.1:1234/v1"}
+	if err := (engines.Repository{DB: s.DB}).Save(context.Background(), engine, true); err != nil {
+		t.Fatal(err)
+	}
+	data, err := (&Updater{DB: s.DB}).ExportSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "real-secret") {
+		t.Fatalf("export leaked a secret: %s", data)
+	}
+	var bundle agents.Bundle
+	if err := json.Unmarshal(data, &bundle); err != nil {
+		t.Fatal(err)
+	}
+	if len(bundle.Agents) != 1 || bundle.Agents[0].Start != "hermes acp" || len(bundle.Engines) != 1 || bundle.Engines[0].Start != "lms server start" {
+		t.Fatalf("export cannot restore a setup: %s", data)
+	}
+	result, err := repo.Import(context.Background(), bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Agents != 1 || len(result.ValuesToReenter) != 1 {
+		t.Fatalf("%+v", result)
 	}
 }

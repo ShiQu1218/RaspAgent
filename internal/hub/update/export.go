@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/agents"
 )
 
-// ExportSettings uses an allowlist: credentials, command text and endpoint URLs
-// can contain inline secrets, so they are never exported.
+// ExportSettings carries agents and engines in the form settings import reads, so a setup
+// can be shared. Secret-named values are removed, but a command typed with a secret inline
+// stays in it; the export screen warns about that.
 func (u *Updater) ExportSettings(ctx context.Context) ([]byte, error) {
 	if u.DB == nil {
 		return nil, errors.New("settings database is unavailable")
@@ -20,7 +23,6 @@ func (u *Updater) ExportSettings(ctx context.Context) ([]byte, error) {
 	defer tx.Rollback()
 	result := map[string]any{"formatVersion": 1}
 	for _, table := range []struct{ name, query string }{
-		{"engines", `SELECT definition FROM engines ORDER BY id`},
 		{"shares", `SELECT settings FROM file_shares ORDER BY id`},
 		{"aiClients", `SELECT json_object('id',id,'name',name,'policy',json(policy)) FROM ai_clients ORDER BY id`},
 	} {
@@ -40,20 +42,6 @@ func (u *Updater) ExportSettings(ctx context.Context) ([]byte, error) {
 				rows.Close()
 				return nil, err
 			}
-			if table.name == "engines" {
-				definition, ok := value.(map[string]any)
-				if !ok {
-					rows.Close()
-					return nil, errors.New("invalid stored engine definition")
-				}
-				safe := map[string]any{}
-				for _, key := range []string{"id", "name", "host", "type", "working_dir"} {
-					if v, ok := definition[key]; ok {
-						safe[key] = v
-					}
-				}
-				value = safe
-			}
 			removeSecrets(value)
 			values = append(values, value)
 		}
@@ -66,6 +54,11 @@ func (u *Updater) ExportSettings(ctx context.Context) ([]byte, error) {
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	bundle, err := (agents.Repository{DB: u.DB}).Export(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result["agents"], result["engines"] = bundle.Agents, bundle.Engines
 	return json.Marshal(result)
 }
 

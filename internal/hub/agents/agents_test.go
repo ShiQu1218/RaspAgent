@@ -237,3 +237,26 @@ func TestAgentValidationBoundaries(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSecretLookingCommandIsRedactedAndListed(t *testing.T) {
+	r := repository(t)
+	ctx := context.Background()
+	d := agents.Definition{ID: "a", Name: "Agent", Host: "pc", Start: "agent --api-key real-secret"}
+	if err := r.Save(ctx, d, true, true); err != nil {
+		t.Fatal(err)
+	}
+	bundle, err := r.Export(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bundle.Agents[0].Start != agents.CommandRedacted {
+		t.Fatalf("command leaked: %q", bundle.Agents[0].Start)
+	}
+	result, err := r.Import(ctx, bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.ValuesToReenter) != 1 || !strings.Contains(result.ValuesToReenter[0], "Agent") {
+		t.Fatalf("%+v", result.ValuesToReenter)
+	}
+}
