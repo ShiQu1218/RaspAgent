@@ -30,7 +30,7 @@ func TestRemovingCliEnginesMigrates(t *testing.T) {
 	if err = s.DB.QueryRow(`SELECT count(*) FROM engines WHERE id='keep'`).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("API engine lost=%d err=%v", count, err)
 	}
-	if err = s.DB.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != 8 {
+	if err = s.DB.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != 10 {
 		t.Fatalf("version=%d err=%v", version, err)
 	}
 }

@@ -27,6 +27,7 @@ import (
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/engines"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/modelproxy"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/models"
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/work"
 )
 
 var ErrPCOffline = errors.New("pc_offline: the PC must be online to use this agent or model")
@@ -40,9 +41,15 @@ type Manager struct {
 	engines  engines.Repository
 	models   *models.Manager
 	host     HostResolver
+	history  *work.Repository
 	sessions map[string]*Session
 }
+
+func (m *Manager) SetHistory(repo work.Repository) { m.history = &repo }
+
 type Session struct {
+	recorder          *work.Recorder
+	upstreamSeq       int64
 	mu                sync.Mutex
 	info              api.AgentSession
 	definition        agents.Definition
@@ -173,6 +180,10 @@ func (m *Manager) Create(ctx context.Context, input api.SessionInput) (*Session,
 	lifetime, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	s.lifetime = lifetime
+	if m.history != nil {
+		work.Warn(m.history.Create(context.Background(), work.Record{ID: id, Kind: "assistant", AgentID: d.ID, AgentName: d.Name, ModelID: modelID, CreatedAt: s.info.CreatedAt}))
+		s.recorder = work.NewRecorder(*m.history, id)
+	}
 	m.mu.Lock()
 	m.sessions[id] = s
 	m.mu.Unlock()
@@ -281,9 +292,28 @@ func (s *Session) Lease() func() {
 	s.mu.Unlock()
 	return func() { s.mu.Lock(); s.clients--; s.lastClient = time.Now(); s.mu.Unlock() }
 }
+func (s *Session) appendUpstream(e acp.Event) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if e.Seq <= s.upstreamSeq {
+		return errors.New("invalid event sequence")
+	}
+	s.upstreamSeq = e.Seq
+	e.Seq = 0
+	return s.appendEventLocked(e)
+}
 func (s *Session) appendEvent(e acp.Event) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.appendEventLocked(e)
+}
+func (s *Session) appendEventLocked(e acp.Event) error {
+	if e.Seq == 0 {
+		e.Seq = 1
+		if len(s.events) > 0 {
+			e.Seq = s.events[len(s.events)-1].Seq + 1
+		}
+	}
 	if len(s.events) > 0 && e.Seq <= s.events[len(s.events)-1].Seq {
 		return errors.New("invalid event sequence")
 	}
@@ -319,6 +349,7 @@ func (s *Session) appendEvent(e acp.Event) error {
 			_ = s.proxy.Close()
 		}
 	}
+	s.recorder.Record(e.Kind, e.Data)
 	s.events = append(s.events, e)
 	s.bytes += len(e.Data) + len(e.Kind) + 32
 	for s.bytes > acp.EventBufferBytes {
@@ -366,7 +397,7 @@ func (s *Session) collect(ctx context.Context) {
 				if err = json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &e); err != nil {
 					break
 				}
-				if err = s.appendEvent(e); err != nil {
+				if err = s.appendUpstream(e); err != nil {
 					break
 				}
 				if e.Kind == "exited" {
@@ -384,14 +415,8 @@ func (s *Session) collect(ctx context.Context) {
 	if ctx.Err() != nil {
 		return
 	}
-	s.mu.Lock()
-	seq := int64(1)
-	if len(s.events) > 0 {
-		seq = s.events[len(s.events)-1].Seq + 1
-	}
-	s.mu.Unlock()
 	raw, _ := json.Marshal(map[string]string{"error": err.Error()})
-	_ = s.appendEvent(acp.Event{Seq: seq, Kind: "failed", Data: raw})
+	_ = s.appendEvent(acp.Event{Kind: "failed", Data: raw})
 }
 func (s *Session) reap(ctx context.Context) {
 	ticker := time.NewTicker(time.Minute)
@@ -421,6 +446,7 @@ func (s *Session) Close() error {
 	}
 	s.closed = true
 	s.info.State = api.AgentSessionStateClosed
+	s.recorder.Close()
 	s.cancel()
 	close(s.changed)
 	s.changed = make(chan struct{})

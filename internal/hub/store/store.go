@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/work"
 	_ "modernc.org/sqlite"
 )
 
@@ -42,6 +43,9 @@ var removeCliMigration string
 
 //go:embed migrations/0009_upload_settings.sql
 var uploadSettingsMigration string
+
+//go:embed migrations/0010_work_history.sql
+var workHistoryMigration string
 
 type Store struct {
 	DB     *sql.DB
@@ -75,7 +79,7 @@ func Open(path string) (*Store, error) {
 		uriPath = "/" + uriPath
 	}
 	u := url.URL{Scheme: "file", Path: uriPath}
-	u.RawQuery = url.Values{"_pragma": {"busy_timeout(5000)"}}.Encode()
+	u.RawQuery = url.Values{"_pragma": {"busy_timeout(5000)", "foreign_keys(1)"}}.Encode()
 	db, err := sql.Open("sqlite", u.String())
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
@@ -130,6 +134,8 @@ func (s *Store) initialize() error {
 	case 6:
 	case 7:
 	case 8:
+	case 9:
+	case 10:
 	default:
 		return fmt.Errorf("unsupported schema version: %d", version)
 	}
@@ -189,14 +195,26 @@ func (s *Store) initialize() error {
 			return err
 		}
 	}
-	// Task 23's idempotent migration remains unversioned until its reserved version is enabled.
+	// Upload settings previously shipped without advancing the schema version.
 	if _, err := tx.Exec(uploadSettingsMigration); err != nil {
 		return fmt.Errorf("apply upload settings migration: %w", err)
+	}
+	if version < 10 {
+		if _, err := tx.Exec(workHistoryMigration); err != nil {
+			return fmt.Errorf("apply work history migration: %w", err)
+		}
+		if _, err := tx.Exec("PRAGMA user_version = 10"); err != nil {
+			return err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit migration: %w", err)
 	}
-	return s.pruneAudit(context.Background(), time.Now())
+	ctx := context.Background()
+	repo := work.Repository{DB: s.DB}
+	work.Warn(repo.Interrupt(ctx))
+	work.Warn(repo.Prune(ctx, time.Now()))
+	return s.pruneAudit(ctx, time.Now())
 }
 
 func (s *Store) AgentTokenPath() string {
@@ -253,6 +271,7 @@ func (s *Store) pruneLoop(ctx context.Context, ticks <-chan time.Time) {
 		case <-ctx.Done():
 			return
 		case now := <-ticks:
+			work.Warn((work.Repository{DB: s.DB}).Prune(ctx, now))
 			if err := s.pruneAudit(ctx, now); err != nil {
 				log.Printf("Audit retention failed: %v", err)
 			}
