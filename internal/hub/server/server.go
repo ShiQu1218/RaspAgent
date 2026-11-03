@@ -1,0 +1,128 @@
+package server
+
+import (
+	"context"
+	"embed"
+	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
+	"log"
+	"net/http"
+	"path"
+	"strings"
+
+	"github.com/ShiQu1218/raspberry-agent/internal/api"
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/identity"
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/ops"
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/store"
+)
+
+//go:embed dist
+var web embed.FS
+
+type Deps struct {
+	Store        *store.Store
+	HubURL       string
+	IdentityMode identity.Mode
+}
+
+func New(deps Deps) http.Handler {
+	assets, err := fs.Sub(web, "dist")
+	if err != nil {
+		panic(err)
+	}
+	files := http.FileServer(http.FS(assets))
+	runner := ops.NewRunner(deps.Store, ops.HumanDecider{})
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/setup", func(w http.ResponseWriter, r *http.Request) {
+		owner, err := deps.Store.Owner(r.Context())
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		writeSetup(w, owner)
+	})
+	mux.HandleFunc("PUT /api/v1/setup", func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, 4096)
+		decoder := json.NewDecoder(r.Body)
+		decoder.DisallowUnknownFields()
+		// Pointers distinguish missing required fields from their zero values.
+		var body struct {
+			Step      *api.SetupStateStep `json:"step"`
+			Completed *bool               `json:"completed"`
+		}
+		if err := decoder.Decode(&body); err != nil || body.Step == nil || *body.Step != api.SetupStateStepOwner || body.Completed == nil || *body.Completed {
+			identity.Error(w, http.StatusBadRequest, "invalid_setup", "An incomplete owner step is required")
+			return
+		}
+		if err := decoder.Decode(new(any)); err != io.EOF {
+			identity.Error(w, http.StatusBadRequest, "invalid_setup", "A single JSON object is required")
+			return
+		}
+		login, _ := identity.HumanFrom(r.Context())
+		_, err := runner.Run(r.Context(), ops.Request{
+			Actor: ops.Actor{Kind: "human", ID: login}, Op: "setup_owner", Class: ops.PermissionAdmin,
+			Target: "hub", Params: map[string]any{"step": "owner"},
+		}, func(ctx context.Context) (any, error) { return nil, deps.Store.RecordOwner(ctx, login) })
+		if errors.Is(err, store.ErrOwnerExists) && !errors.Is(err, ops.ErrAuditUnavailable) {
+			identity.Error(w, http.StatusForbidden, "owner_required", "Only the recorded owner is allowed")
+			return
+		}
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		writeSetup(w, login)
+	})
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/mcp/") {
+			identity.Error(w, http.StatusNotFound, "not_found", "Endpoint not found")
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			identity.Error(w, http.StatusMethodNotAllowed, "method_not_allowed", "Only GET and HEAD are allowed")
+			return
+		}
+		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+		info, err := fs.Stat(assets, name)
+		if err != nil || info.IsDir() {
+			if path.Ext(name) != "" {
+				identity.Error(w, http.StatusNotFound, "not_found", "Asset not found")
+				return
+			}
+			r = r.Clone(r.Context())
+			r.URL.Path = "/"
+		}
+		files.ServeHTTP(w, r)
+	})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if deps.Store == nil {
+			serverError(w, errors.New("store is required"))
+			return
+		}
+		owner, err := deps.Store.Owner(r.Context())
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		identity.Middleware(owner, deps.HubURL, deps.IdentityMode)(mux).ServeHTTP(w, r)
+	})
+}
+
+func writeSetup(w http.ResponseWriter, owner string) {
+	step := api.SetupStateStepOwner
+	if owner != "" {
+		step = api.SetupStateStepAgent
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.NewEncoder(w).Encode(api.SetupState{Step: step, Completed: false}); err != nil {
+		log.Printf("Write setup response: %v", err)
+	}
+}
+
+func serverError(w http.ResponseWriter, err error) {
+	log.Printf("Hub request failed: %v", err)
+	identity.Error(w, http.StatusInternalServerError, "internal_error", "Hub storage is unavailable")
+}

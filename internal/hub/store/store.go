@@ -19,6 +19,9 @@ import (
 //go:embed migrations/0001_init.sql
 var initialMigration string
 
+//go:embed migrations/0002_owner.sql
+var ownerMigration string
+
 type Store struct {
 	DB     *sql.DB
 	cancel context.CancelFunc
@@ -98,8 +101,17 @@ func (s *Store) initialize() error {
 			return fmt.Errorf("record schema version: %w", err)
 		}
 	case 1:
+	case 2:
 	default:
 		return fmt.Errorf("unsupported schema version: %d", version)
+	}
+	if version < 2 {
+		if _, err := tx.Exec(ownerMigration); err != nil {
+			return fmt.Errorf("apply owner migration: %w", err)
+		}
+		if _, err := tx.Exec("PRAGMA user_version = 2"); err != nil {
+			return fmt.Errorf("record owner schema version: %w", err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit migration: %w", err)

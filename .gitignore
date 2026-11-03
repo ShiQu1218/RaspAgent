@@ -1,4 +1,7 @@
 dist/
+!internal/hub/server/dist/
+internal/hub/server/dist/*
+!internal/hub/server/dist/index.html
 .cache/
 node_modules/
 web/dist/
