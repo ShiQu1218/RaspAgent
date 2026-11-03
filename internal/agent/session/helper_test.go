@@ -38,6 +38,8 @@ func TestSessionProcess(t *testing.T) {
 		switch args[i+1] {
 		case "exit":
 			os.Exit(7)
+		case "launcher":
+			os.Exit(0)
 		case "output":
 			fmt.Print(strings.Repeat("x", 2<<20))
 			os.Exit(0)

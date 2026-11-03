@@ -37,6 +37,8 @@ type Helper struct {
 	command CommandFactory
 	closed  bool
 }
+var healthWatchInterval = 5 * time.Second
+
 type engine struct {
 	mu         sync.Mutex
 	definition engines.Definition
@@ -97,6 +99,10 @@ func (h *Helper) Start(ctx context.Context, d engines.Definition) error {
 		if state == "starting" || state == "ready" {
 			return errors.New("engine already running")
 		}
+		// A failed launcher may still hold a job with a stuck server inside.
+		if err := previous.kill(); err != nil {
+			log.Printf("Clean up previous engine: %v", err)
+		}
 	}
 	lifetime, cancel := context.WithCancel(context.Background())
 	e := &engine{definition: d, status: Status{State: "starting"}, done: make(chan struct{}), cancel: cancel}
@@ -115,6 +121,13 @@ func (h *Helper) Start(ctx context.Context, d engines.Definition) error {
 		err := cmd.Wait()
 		e.mu.Lock()
 		code := cmd.ProcessState.ExitCode()
+		// A launcher such as `lms server start` exits cleanly and leaves its server running,
+		// so the ready check decides the state. The job stays open so that server survives.
+		if !e.stopping && err == nil && code == 0 && e.definition.HealthURL != "" && e.status.State != "failed" {
+			e.mu.Unlock()
+			close(e.done)
+			return
+		}
 		if e.stopping {
 			e.status = Status{State: "stopped", ExitCode: &code}
 		} else {
@@ -137,32 +150,37 @@ func (h *Helper) Start(ctx context.Context, d engines.Definition) error {
 	go e.readiness(lifetime)
 	return nil
 }
-func (e *engine) readiness(ctx context.Context) {
-	ctx, cancel := context.WithTimeout(ctx, 120*time.Second)
+func (e *engine) healthy(ctx context.Context, client *http.Client) bool {
+	probe, stop := context.WithTimeout(ctx, time.Second)
+	defer stop()
+	req, err := http.NewRequestWithContext(probe, "GET", e.definition.HealthURL, nil)
+	if err != nil {
+		return false
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return false
+	}
+	defer res.Body.Close()
+	return res.StatusCode >= 200 && res.StatusCode < 300
+}
+
+func (e *engine) readiness(lifetime context.Context) {
+	ctx, cancel := context.WithTimeout(lifetime, 120*time.Second)
 	defer cancel()
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
 	client := localClient()
 	for {
-		ready := e.definition.HealthURL == ""
-		if !ready {
-			probe, stop := context.WithTimeout(ctx, time.Second)
-			req, err := http.NewRequestWithContext(probe, "GET", e.definition.HealthURL, nil)
-			if err == nil {
-				res, err := client.Do(req)
-				if err == nil {
-					ready = res.StatusCode >= 200 && res.StatusCode < 300
-					res.Body.Close()
-				}
-			}
-			stop()
-		}
-		if ready {
+		if e.definition.HealthURL == "" || e.healthy(ctx, client) {
 			e.mu.Lock()
 			if e.status.State == "starting" {
 				e.status.State = "ready"
 			}
 			e.mu.Unlock()
+			if e.definition.HealthURL != "" {
+				e.watchHealth(lifetime, client)
+			}
 			return
 		}
 		select {
@@ -178,6 +196,34 @@ func (e *engine) readiness(ctx context.Context) {
 			return
 		case <-ticker.C:
 		}
+	}
+}
+
+// watchHealth keeps a server that outlived its launcher from showing as running after it dies.
+func (e *engine) watchHealth(lifetime context.Context, client *http.Client) {
+	ticker := time.NewTicker(healthWatchInterval)
+	defer ticker.Stop()
+	failures := 0
+	for {
+		select {
+		case <-lifetime.Done():
+			return
+		case <-ticker.C:
+		}
+		if e.healthy(lifetime, client) {
+			failures = 0
+			continue
+		}
+		failures++
+		if failures < 3 || lifetime.Err() != nil {
+			continue
+		}
+		e.mu.Lock()
+		if e.status.State == "ready" {
+			e.status = Status{State: "failed", Error: "engine stopped answering its ready check"}
+		}
+		e.mu.Unlock()
+		return
 	}
 }
 func (h *Helper) find(id string) *engine { h.mu.Lock(); defer h.mu.Unlock(); return h.engines[id] }
