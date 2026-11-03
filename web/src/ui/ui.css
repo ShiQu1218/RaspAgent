@@ -711,6 +711,102 @@ button.list-row:hover {
   min-height: var(--space-4);
 }
 
+/* Tabs */
+.tabs {
+  display: flex;
+  gap: var(--space-5);
+  margin-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-weight: 600;
+  text-decoration: none;
+  transition: color var(--fast);
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab[aria-current="page"] {
+  border-bottom-color: var(--accent-text);
+  color: var(--text);
+}
+
+/* Send: what to send is the first decision, so the choices are large. */
+.send-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  gap: var(--space-2);
+}
+
+.send-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 84px;
+  padding: var(--space-3) var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--fast),
+    transform var(--fast);
+}
+
+.send-tile:hover {
+  background: var(--raised);
+}
+
+.send-tile:active {
+  transform: scale(0.97);
+}
+
+.send-tile:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.transfer-track {
+  position: absolute;
+  right: var(--space-4);
+  bottom: 6px;
+  left: var(--space-4);
+  height: 3px;
+  border-radius: 2px;
+  background: var(--raised);
+  overflow: hidden;
+}
+
+.transfer-fill {
+  height: 100%;
+  transform-origin: left;
+  background: var(--accent-text);
+  transition: transform var(--fast) linear;
+}
+
+.transfer-fill[data-state="done"] {
+  background: var(--ok);
+}
+
+.transfer-fill[data-state="failed"] {
+  background: var(--danger);
+}
+
 /* Task conversation surfaces. */
 .message-user {
   align-self: flex-end;

@@ -19,6 +19,8 @@ const PATHS = {
   clipboard: "M8 5H6v15.5h12V5h-2M9 3.5h6V7H9z",
   power: "M12 4v8M7.5 6.5a7 7 0 1 0 9 0",
   check: "M5 12.5l4.5 4.5L19 7.5",
+  image: "M4 5.5h16v13H4zM4 15l4.5-4 3.5 3 3-2.5 5 4M9 9.5h.01",
+  text: "M6 6.5h12M12 6.5v11M9.5 17.5h5",
 } as const;
 
 export type IconName = keyof typeof PATHS;

@@ -238,3 +238,32 @@ export function ScreenHeader({ title, subtitle, leading, menuButton, actions, ru
     </header>
   );
 }
+
+export function Tabs({ label, items }: { label: string; items: { label: string; href: string; current: boolean; testId?: string }[] }) {
+  return (
+    <nav className="tabs" aria-label={label}>
+      {items.map((item) => (
+        <a key={item.href} className="tab" href={item.href} aria-current={item.current ? "page" : undefined} data-testid={item.testId}>
+          {item.label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+export function Tile({ icon, label, disabled, onClick, testId }: { icon: IconName; label: string; disabled?: boolean; onClick: () => void; testId?: string }) {
+  return (
+    <button type="button" className="send-tile" disabled={disabled} onClick={onClick} data-testid={testId}>
+      <Icon name={icon} size={24} />
+      {label}
+    </button>
+  );
+}
+
+export function TransferBar({ percent, state }: { percent: number; state: "sending" | "done" | "failed" }) {
+  return (
+    <div className="transfer-track" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+      <div className="transfer-fill" data-state={state} style={{ transform: `scaleX(${percent / 100})` }} />
+    </div>
+  );
+}
