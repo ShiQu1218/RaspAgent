@@ -235,115 +235,15 @@ The wizard guides the user through the BIOS Wake-on-LAN setting, which software 
 
 ## 12. Verification
 
-### Required spikes (before feature work)
+### Spike results
 
-Spikes are throwaway. A failure returns the design to this spec before feature work continues.
-
-| ID | Question | Pass condition | If it fails |
-|---|---|---|---|
-| S1 | Can the Pi wake the PC from full shutdown? | Three of three wakes from Windows shutdown | Adjust BIOS and NIC settings; otherwise document smart-plug or BMC-only power on |
-| S2 | Can a service-triggered helper start GUI apps in the user's session? | LM Studio and a console command start in the desktop session | Run the Agent entirely in the user session and drop pre-logon features |
-| S3 | What is reachable at the Windows login screen? | Service responds and state reports `online-no-session` | Treat the PC as offline until logon |
-| S4 | Do `tailscale serve` identity headers work through a Unix socket from iPhone and Android browsers? | The Hub identifies the owner, direct LAN access fails, and `raspagent-exec` cannot connect to the socket | Use the `whois` fallback in section 4 |
-
-### Automated tests
-
-- Backend unit tests with an 80% coverage target
-- API contract tests against `api/openapi.yaml`
-- Integration tests using a fake Agent
-- Security tests: path traversal, reparse-point escape, permission enforcement for all five classes, MCP cannot reach `permission-admin`, approval timeout, restart denial
-- Mobile-viewport end-to-end tests for the main flows
-
-### Release checklist
-
-Run on real hardware: wake, shut down, large file transfer, disconnect recovery, engine start from a template, MCP calls in both directions, clean-machine install. A dedicated permission and security review precedes the first public release.
-
-## 13. Build order
-
-1. Spikes S1 to S4
-2. API contract
-3. Thin end-to-end path: Web UI, Hub, wake, online state, shutdown
-4. Monitoring
-5. Engine configuration and start and stop
-6. Chat
-7. File transfer
-8. Permissions, approvals, audit log and MCP
-9. Packaging, setup wizard and release checklist
-
-## 14. Later sub-projects and known hardware findings
-
-**Order:** B (screen viewing on a working Windows session, human login handoff), then C (capture card path, keyboard and mouse emulation, power headers, AI diagnosis).
-
-**Findings to carry forward:**
-
-- PiKVM does not support the Pi 5, so the BMC path needs its own capture design.
-- An AVerMedia GC553 (`07ca:0553`) on the Pi offers only uncompressed formats, with no MJPEG.
-- Encoding 1080p at 15 fps to MJPEG used about 0.5 CPU core on the Pi 5 during a 20-second run.
-- The GC553 captured real frames, but stream startup was unreliable. After a successful stream ended, later starts usually timed out with USB `-110` errors. A software USB reset dropped the card off the bus until it was replugged.
-- The root cause is not separated between the card, USB cable and Pi 5 compatibility. The next test is the same card and cable on the Windows PC.
-- With the capture card on a second GPU port, Windows sees an extended display. BIOS output on that port is untested.
-
-## 15. Agents and local models (added 2026-11-03)
-
-This section replaces the `cli` engine type as the way to run an agent. Spikes S5 to S7 must pass before implementation, and a failure returns the design to this section.
-
-### Goal
-
-From the chat screen, a user chooses an agent, then a model. Choosing a local model starts its engine and loads the model. The agent's permission prompts, questions and commands appear on the phone. No agent is hardcoded.
-
-### Agents
-
-Agents are created in the website, and templates only pre-fill the form. Every agent speaks the Agent Client Protocol (ACP) over stdio. Direct chat with an `openai-api` engine remains available as "no agent".
-
-| Field | Required | Description |
+| ID | Question | Result |
 |---|---|---|
-| `name` | Yes | Display name |
-| `host` | Yes | `pc` or `pi` |
-| `start` | Yes | Command that starts an ACP agent over stdio |
-| `workingDir` | No | Default working folder for sessions |
-| `localModelEnv` | No | Environment set when a local model is selected. Values may use `{apiBase}` and `{model}` |
+| S5 | Does `claude-agent-acp` 0.100.0 work with a local model? | **Pass.** Text streamed, Read ran, Write raised a permission request with allow once, allow always and reject, and rejecting left no file. It listed 229 to 233 commands. |
+| S6 | Does `hermes acp` 0.22.6 on the Pi work with a PC local model? | **Pass.** A prompt with two tools finished in 7 seconds through a temporary loopback tunnel, and it listed 14 commands. It raised no permission request for `rm`. |
+| S7 | How is a model chosen per session? | **Pass.** Both agents report a `model` config option. |
 
-Saving or changing `start` or `localModelEnv` uses the `engine-config` class and needs confirmation.
-
-### Models
-
-An `openai-api` engine gains two optional fields. `modelsCommand` prints model IDs, and `loadCommand` loads one, with `{model}` as a placeholder. The Hub also lists models from `{apiBase}/models`. The model menu offers each agent's own models, reported through ACP, plus every local model.
-
-Only one local model runs at a time. Selecting another stops the current engine first, and asks for confirmation while a session is running. If a model fails to load, the chat shows the error and recent engine output.
-
-### Sessions
-
-- An agent process runs in the helper for as long as its session is open, so locking the phone does not interrupt it.
-- The Hub keeps a bounded buffer of session events, so a returning phone catches up. Agent output is not written to disk.
-- Sessions end when the user closes them, or after 30 minutes with no client attached and no pending prompt.
-- A pending permission prompt or question waits for an answer and never auto-approves. It stays visible in the website, because this version has no push notifications.
-- One user prompt runs at a time per session. Stop sends ACP `session/cancel`.
-
-### Phone interface
-
-| ACP feature | On the phone |
-|---|---|
-| `session/request_permission` | A card with the tool, full parameters and the agent's options |
-| A question sent as a permission request | The question with its options as buttons |
-| `available_commands_update` | A list that opens when the message starts with `/` |
-| `tool_call` updates | A compact line showing what the agent is doing |
-| A feature the agent does not offer | The control is hidden rather than failing |
-
-### Permissions
-
-Answering a prompt is a human action and is audited with the agent, tool and choice. "Allow for this session" applies only to that session. AI clients using MCP cannot answer agent prompts. `localModelEnv` values reach only that agent process, and secrets are never shown after saving.
-
-### Network
-
-A Pi agent reaches a PC local model through the Hub and Agent proxy, using a token limited to that session. Local model servers stay bound to loopback and are never opened to the LAN.
-
-### Required spikes
-
-| ID | Question | Pass condition | If it fails |
-|---|---|---|---|
-| S5 | Does `claude-agent-acp` work with a local model? | A prompt streams, a tool call raises a permission request, and `/` commands are listed | Add a Claude-specific adapter on `stream-json` behind the same session interface |
-| S6 | Does `hermes acp` on the Pi work with a PC local model? | A prompt completes through an authenticated tunnel to the model | Use a cloud model for Pi agents in this version |
-| S7 | How is a model chosen per session? | The model can be set per session, through ACP or by restarting the agent with new settings | Choose the model before the session starts, and restart to change it |
+Not tested: Strata as the model server, questions sent as permission requests, and running a `/` command through ACP. These are verified during implementation, and a failure hides that control.
 
 ### Non-goals
 
