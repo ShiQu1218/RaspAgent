@@ -223,11 +223,12 @@ interface ScreenHeaderProps {
   menuButton?: ReactElement | null;
   actions?: ReactNode;
   ruled?: boolean;
+  testId?: string;
 }
 
-export function ScreenHeader({ title, subtitle, leading, menuButton, actions, ruled }: ScreenHeaderProps) {
+export function ScreenHeader({ title, subtitle, leading, menuButton, actions, ruled, testId }: ScreenHeaderProps) {
   return (
-    <header className={ruled ? "screen-header ruled" : "screen-header"}>
+    <header className={ruled ? "screen-header ruled" : "screen-header"} data-testid={testId}>
       {leading ?? menuButton}
       <div className="screen-header-title">
         {title && <h1 style={{ font: "inherit", margin: 0 }}>{title}</h1>}

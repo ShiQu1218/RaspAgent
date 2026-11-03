@@ -191,7 +191,7 @@ test.describe("chat flow", () => {
     const line = page.getByTestId("tool-line");
     await expect(line).toHaveCount(1);
     await expect(line).toContainText("Read main.go");
-    await expect(line).toContainText("Done");
+    await expect(line.locator(".tool-step")).toHaveAttribute("data-state", "done");
     expect((await line.boundingBox())!.height).toBeLessThanOrEqual(44);
     await expect(page.getByTestId("message-assistant")).toHaveText("All read.");
   });
@@ -347,6 +347,7 @@ test.describe("setup area", () => {
     await setup(page, newAgentMock());
     await page.goto("/#/engines");
     await expect(page.getByRole("button", { name: "Add local model" })).toBeVisible();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
     await page.getByTestId("open-drawer").click();
     const nav = page.getByRole("navigation", { name: "RaspAgent" });
     await expect(nav.getByRole("link")).toHaveText(["New task", "Files", "Computer", "Settings"]);

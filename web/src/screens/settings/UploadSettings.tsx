@@ -1,5 +1,5 @@
-import { Button, ScreenHeader } from "../../ui/primitives";
-import { useDrawerButton } from "../../app/Shell";
+import { SettingsHeader } from "./SettingsHeader";
+import { Button } from "../../ui/primitives";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../../api/client";
 import { fill, useI18n } from "../../i18n";
@@ -19,7 +19,6 @@ interface Props {
 }
 
 export function UploadLocations({ settings, shares, onBack, onSaved }: Props) {
-  const menuButton = useDrawerButton();
   const { t } = useI18n();
   const f = t.files;
   const [draft, setDraft] = useState<Settings>(settings);
@@ -67,14 +66,8 @@ export function UploadLocations({ settings, shares, onBack, onSaved }: Props) {
 
   return (
     <>
-      <ScreenHeader menuButton={menuButton} />
+      <SettingsHeader title={f.locations} onBack={onBack} />
       <div className="page settings-page">
-        <div className="settings-actions">
-          <h1 className="headline">{f.locations}</h1>
-          <Button type="button" onClick={onBack}>
-            {f.back}
-          </Button>
-        </div>
         {row("defaultLocation", f.defaultLocation, "default-location")}
         {row("cameraLocation", f.cameraLocation, "camera-location")}
         <label className="list-row">
@@ -117,7 +110,6 @@ export function UploadLocations({ settings, shares, onBack, onSaved }: Props) {
 
 export function UploadSettings() {
   const { t } = useI18n();
-  const menuButton = useDrawerButton();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [shares, setShares] = useState<string[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
@@ -127,5 +119,5 @@ export function UploadSettings() {
     }, () => setFailure(t.error.unreachable));
   }, [t]);
   if (settings) return <UploadLocations settings={settings} shares={shares} onSaved={setSettings} onBack={() => { location.hash = "#/settings/folders"; }} />;
-  return <><ScreenHeader menuButton={menuButton} /><div className="page">{failure && <p role="alert" className="alert">{failure}</p>}</div></>;
+  return <><SettingsHeader title={t.files.locations} back="#/settings/folders" /><div className="page">{failure && <p role="alert" className="alert">{failure}</p>}</div></>;
 }

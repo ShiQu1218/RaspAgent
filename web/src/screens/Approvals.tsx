@@ -1,3 +1,4 @@
+import "./settings/settings.css";
 import { ScreenHeader } from "../ui/primitives";
 import { useDrawerButton } from "../app/Shell";
 import { useCallback, useEffect, useState } from "react";
@@ -65,8 +66,7 @@ export function Approvals() {
   };
 
   return (
-    <><ScreenHeader menuButton={useDrawerButton()} title={a.title} /><div className="page">
-      <h1 className="headline">{a.title}</h1>
+    <><ScreenHeader menuButton={useDrawerButton()} title={a.title} /><div className="page approvals-page">
       {failure && (
         <p role="alert" className="alert">
           {failure}
@@ -89,7 +89,7 @@ export function Approvals() {
                 {left ? fill(a.remaining, { time: left }) : a.expired}
               </p>
             }
-            choices={left ? [{ id: "deny", name: a.deny }, { id: "allow", name: a.allow }] : []}
+            choices={left ? [{ id: "deny", name: a.deny }, { id: "allow", name: a.allow, kind: "allow_once" }] : []}
             disabled={deciding}
             onChoose={(choice) => void decide(approval.id, choice === "allow")}
           />

@@ -30,7 +30,7 @@ export function Composer({ sessionId, model, working, disabled, target, onTarget
     void onSend(input.trim(), attachments).then(() => { setInput(""); setAttachments([]); setBlocked(false); setPickerKey((key) => key + 1); }, () => undefined).finally(() => setSending(false));
   }}>
     {children}<CommandList commands={commands} input={input} onPick={(name) => setInput(`/${name} `)} />
-    <textarea ref={textarea} className="composer-input" rows={2} aria-label={t.chat.message} placeholder={t.chat.message} value={input} onChange={(event) => setInput(event.target.value)} />
+    <textarea ref={textarea} className="composer-input" rows={2} aria-label={t.chat.message} placeholder={sessionId || model ? t.work.placeholderNext : t.work.placeholder} value={input} onChange={(event) => setInput(event.target.value)} />
     {!model && <AttachmentPicker key={pickerKey} sessionId={sessionId} expanded={showAttachments} onChange={onAttachments} />}
     <div className="composer-controls">
       {!model && <IconButton icon="plus" label={t.work.attach} aria-expanded={showAttachments} onClick={() => setShowAttachments(!showAttachments)} />}

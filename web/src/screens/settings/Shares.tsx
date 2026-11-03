@@ -1,5 +1,5 @@
-import { Button, ScreenHeader } from "../../ui/primitives";
-import { useDrawerButton } from "../../app/Shell";
+import { SettingsHeader } from "./SettingsHeader";
+import { Button } from "../../ui/primitives";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../api/client";
 import type { components } from "../../api/schema";
@@ -10,7 +10,6 @@ import { fill, useI18n } from "../../i18n";
 type Share = components["schemas"]["Share"];
 
 export function Shares() {
-  const menuButton = useDrawerButton();
   const { t } = useI18n();
   const s = t.shares;
   const pcReady = usePcReady();
@@ -46,9 +45,8 @@ export function Shares() {
 
   return (
     <>
-      <ScreenHeader menuButton={menuButton} />
+      <SettingsHeader title={s.title} />
       <div className="page settings-page">
-        <h1 className="headline">{s.title}</h1>
         <p className="meta">{s.intro}</p>
         <Button href="#/settings/folders/uploads">{t.files.locations}</Button>
         {!pcReady && <p className="meta">{t.pcOffFirst}</p>}

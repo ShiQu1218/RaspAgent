@@ -126,7 +126,7 @@ test("approval shows remaining time and expires visibly", async ({ page }) => {
 test("pending approval is visible from every screen", async ({ page }) => {
   const { hub } = await setup(page, { approvals: [approval()] });
   hub.pendingApprovals = 1;
-  for (const route of ["/#/home", "/#/files", "/#/", "/#/agents"]) {
+  for (const route of ["/#/home", "/#/files", "/#/", "/#/settings"]) {
     await page.goto(route);
     await page.getByTestId("open-drawer").click();
     await expect(page.getByTestId("pending-approvals")).toContainText("1");

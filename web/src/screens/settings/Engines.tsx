@@ -1,6 +1,6 @@
+import { SettingsHeader } from "./SettingsHeader";
 import { useRoute } from "../../app/routes";
-import { Button, ScreenHeader } from "../../ui/primitives";
-import { useDrawerButton } from "../../app/Shell";
+import { Button, IconButton } from "../../ui/primitives";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../../api/client";
 import type { components } from "../../api/schema";
@@ -48,9 +48,9 @@ function EngineRow({ engine, onChanged, onEdit }: { engine: Engine; onChanged: (
 
   return (
     <li className="list-row settings-stack" data-testid="engine-row">
-      <div className="settings-actions">
+      <div className="settings-row-head">
         <div>
-          <strong>{engine.name}</strong>
+          <span>{engine.name}</span>
           <p className="meta">
             {engine.host === "pc" ? e.form.hostPc : e.form.hostPi}
           </p>
@@ -104,7 +104,6 @@ function EngineRow({ engine, onChanged, onEdit }: { engine: Engine; onChanged: (
 }
 
 export function Engines() {
-  const menuButton = useDrawerButton();
   const { t } = useI18n();
   const [engines, setEngines] = useState<Engine[] | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -132,14 +131,8 @@ export function Engines() {
   }
   return (
     <>
-      <ScreenHeader menuButton={menuButton} />
+      <SettingsHeader title={t.engines.title} actions={<IconButton icon="plus" label={t.engines.add} onClick={() => setEditing("new")} />} />
       <div className="page settings-page">
-        <div className="settings-actions">
-          <h1 className="headline">{t.engines.title}</h1>
-          <Button type="button" onClick={() => setEditing("new")}>
-            {t.engines.add}
-          </Button>
-        </div>
         {failure && (
           <p role="alert" className="alert">
             {failure}

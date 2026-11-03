@@ -29,6 +29,29 @@ a {
   color: var(--accent-text);
 }
 
+p {
+  margin: 0;
+}
+
+pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+input[type="file"]::file-selector-button {
+  min-height: 32px;
+  margin-right: var(--space-3);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 /* App frame */
 .app {
   display: flex;
@@ -251,6 +274,10 @@ a {
   font-size: var(--text-sm);
 }
 
+.alert p + p {
+  margin-top: var(--space-2);
+}
+
 .alert[data-tone="danger"] {
   border-left-color: var(--danger);
 }
@@ -284,6 +311,11 @@ a {
   transition: transform var(--slide) var(--ease-out);
 }
 
+.gauge + .meta {
+  margin: -4px 0 var(--space-1) 84px;
+  font-size: var(--text-xs);
+}
+
 .gauge[data-tone="danger"] .gauge-fill {
   background: var(--danger);
 }
@@ -302,7 +334,21 @@ a {
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   background: var(--surface);
-  overflow: hidden;
+}
+
+.list-group:empty {
+  display: none;
+}
+
+/* Rounded here rather than clipping the group, which would cut off row menus. */
+.list-group > :first-child > .list-row {
+  border-top-left-radius: var(--radius-card);
+  border-top-right-radius: var(--radius-card);
+}
+
+.list-group > :last-child > .list-row {
+  border-bottom-left-radius: var(--radius-card);
+  border-bottom-right-radius: var(--radius-card);
 }
 
 .list-group > li + li {
@@ -335,6 +381,34 @@ button.list-row:hover {
   background: var(--raised);
 }
 
+/* A control inside the label reads as plain text and makes the whole row its target. */
+.list-row {
+  position: relative;
+}
+
+.list-row-main .btn {
+  justify-content: flex-start;
+  min-height: 0;
+  padding: 0;
+  background: none;
+  color: var(--text);
+  font-weight: 400;
+}
+
+.list-row-main .btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.list-row .menu {
+  z-index: 1;
+}
+
+.list-row .menu:has(.menu-list) {
+  z-index: 6;
+}
+
 .list-row-main {
   flex: 1;
   min-width: 0;
@@ -362,6 +436,11 @@ button.list-row:hover {
 .field {
   display: block;
   margin-bottom: var(--space-4);
+}
+
+.settings-page .field,
+.settings-stack .field {
+  margin-bottom: 0;
 }
 
 .field-label {
@@ -411,7 +490,7 @@ button.list-row:hover {
 }
 
 .disclosure {
-  margin-bottom: var(--space-4);
+  margin-bottom: 0;
   border-top: 1px solid var(--line);
 }
 
@@ -446,6 +525,10 @@ button.list-row:hover {
 
 .sheet-dialog::backdrop {
   background: var(--scrim);
+}
+
+.sheet-dialog > * + * {
+  margin-top: var(--space-3);
 }
 
 .sheet-title {

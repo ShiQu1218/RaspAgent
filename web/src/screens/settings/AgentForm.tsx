@@ -1,5 +1,5 @@
-import { Button, ScreenHeader, Disclosure } from "../../ui/primitives";
-import { useDrawerButton } from "../../app/Shell";
+import { SettingsHeader } from "./SettingsHeader";
+import { Button, Disclosure } from "../../ui/primitives";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../api/client";
 import type { components } from "../../api/schema";
@@ -97,7 +97,6 @@ function EnvEditor({ rows, setRows }: { rows: EnvRow[]; setRows: (change: (curre
 }
 
 export function AgentForm({ agent, onDone, embedded = false }: { agent: Agent | null; onDone: () => void; embedded?: boolean }) {
-  const menuButton = useDrawerButton();
   const { t } = useI18n();
   const f = t.agents.form;
   const optional = <span className="meta">({t.engines.form.optional})</span>;
@@ -163,11 +162,10 @@ export function AgentForm({ agent, onDone, embedded = false }: { agent: Agent | 
 
   return (
     <>
-      {!embedded && <ScreenHeader menuButton={menuButton} />}
+      {!embedded && <SettingsHeader title={agent ? f.editTitle : f.newTitle} onBack={onDone} />}
       <div className={embedded ? "settings-stack" : "page settings-page"}>
-        {!embedded && <h1 className="headline">{agent ? f.editTitle : f.newTitle}</h1>}
-        {!agent && templates.length > 0 && (
-          <div className="settings-actions" role="group" aria-label={f.templates}>
+                {!agent && templates.length > 0 && (
+          <div className="settings-templates" role="group" aria-label={f.templates}>
             <span className="meta">{f.templates}</span>
             {templates.map((template) => (
               <Button
@@ -241,14 +239,9 @@ export function AgentForm({ agent, onDone, embedded = false }: { agent: Agent | 
               {result.output}
             </pre></div>
           )}
-          <div className="settings-actions">
-            <Button type="button" onClick={onDone}>
-              {t.engines.form.back}
-            </Button>
-            <Button type="submit" variant="primary">
-              {t.save}
-            </Button>
-          </div>
+          <Button type="submit" variant="primary" block>
+            {t.save}
+          </Button>
         </form>
         {confirming && (
           <ConfirmDialog title={f.confirmTitle} confirmLabel={t.save} onCancel={() => setConfirming(false)} onConfirm={() => void save(true)}>

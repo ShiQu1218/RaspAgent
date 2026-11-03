@@ -1,5 +1,5 @@
-import { Button, ScreenHeader, Disclosure } from "../../ui/primitives";
-import { useDrawerButton } from "../../app/Shell";
+import { SettingsHeader } from "./SettingsHeader";
+import { Button, Disclosure } from "../../ui/primitives";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../api/client";
 import type { components } from "../../api/schema";
@@ -28,7 +28,6 @@ function clean(definition: Definition): Definition {
 }
 
 export function EngineForm({ engine, onDone }: { engine: Engine | null; onDone: () => void }) {
-  const menuButton = useDrawerButton();
   const { t } = useI18n();
   const f = t.engines.form;
   const [draft, setDraft] = useState<Definition>(engine ?? BLANK);
@@ -68,11 +67,10 @@ export function EngineForm({ engine, onDone }: { engine: Engine | null; onDone: 
 
   return (
     <>
-      <ScreenHeader menuButton={menuButton} />
+      <SettingsHeader title={engine ? f.editTitle : f.newTitle} onBack={onDone} />
       <div className="page settings-page">
-        <h1 className="headline">{engine ? f.editTitle : f.newTitle}</h1>
         {!engine && templates.length > 0 && (
-          <div className="settings-actions" role="group" aria-label={f.templates}>
+          <div className="settings-templates" role="group" aria-label={f.templates}>
             <span className="meta">{f.templates}</span>
             {templates.map((template) => (
               <Button key={template.name} type="button" onClick={() => setDraft(template)}>
@@ -151,14 +149,9 @@ export function EngineForm({ engine, onDone }: { engine: Engine | null; onDone: 
               {failure}
             </p>
           )}
-          <div className="settings-actions">
-            <Button type="button" onClick={onDone}>
-              {f.back}
-            </Button>
-            <Button type="submit" variant="primary">
-              {t.save}
-            </Button>
-          </div>
+          <Button type="submit" variant="primary" block>
+            {t.save}
+          </Button>
         </form>
         {confirming && (
           <ConfirmDialog

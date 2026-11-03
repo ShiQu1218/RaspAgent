@@ -1,2 +1,7 @@
 .settings-page, .settings-stack { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-4); }
 .settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.settings-templates { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.settings-templates > .meta { flex-basis: 100%; }
+.settings-stack > div > .meta { margin-top: var(--space-1); }
+.approvals-page { display: flex; flex-direction: column; gap: var(--space-3); }
+.settings-row-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }

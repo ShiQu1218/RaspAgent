@@ -113,7 +113,6 @@ export const en = {
     "ended": "This task has ended.",
     "thought": "Thinking",
     "promptLabel": "The AI assistant needs approval",
-    "toolDone": "Done",
     "toolFailed": "Failed",
     "toolRunning": "Running"
 },
@@ -123,6 +122,9 @@ export const en = {
     "headline": "What should your computer do today?",
     "wakeHint": "Sending will wake your computer.",
     "firstAssistant": "Add your first AI assistant",
+    "firstAssistantBody": "Add an AI assistant, then tell it what to do from here.",
+    "placeholder": "Tell your computer what to do",
+    "placeholderNext": "What should it do next?",
     "chooseTarget": "Choose an AI assistant or local model",
     "assistants": "AI assistants",
     "models": "Local models",

@@ -1,10 +1,10 @@
+import { SettingsHeader } from "./SettingsHeader";
 import { useState, type ChangeEvent } from "react";
 import { api, ApiError } from "../../api/client";
 import type { components } from "../../api/schema";
 import { ConfirmDialog } from "../../app/ConfirmAction";
-import { useDrawerButton } from "../../app/Shell";
 import { fill, useI18n } from "../../i18n";
-import { Button, ScreenHeader } from "../../ui/primitives";
+import { Button } from "../../ui/primitives";
 type Schemas = components["schemas"];
 function parseBundle(text: string): Record<string, unknown> | null {
   try {
@@ -60,7 +60,7 @@ export function Backup() {
     });
   };
 
-  return <><ScreenHeader menuButton={useDrawerButton()} title={t.settings.sections.backup} /><div className="page settings-page">
+  return <><SettingsHeader title={t.settings.sections.backup} /><div className="page settings-page">
     {failure && <p className="alert" role="alert">{failure}</p>}
     <section className="settings-stack">
       <h2 className="section-title">{a.shareTitle}</h2>

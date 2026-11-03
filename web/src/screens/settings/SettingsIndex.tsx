@@ -1,3 +1,4 @@
+import { LANGUAGE_NAMES } from "./Language";
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { useLiveStatus } from "../../app/LiveStatus";
@@ -25,6 +26,6 @@ export function SettingsIndex() {
   }, [t]);
   const groups = [["assistants", "models", "folders"], ["language", "computer", "updates", "history"], ["external-ai", "activity", "backup"]] as const;
   return <><ScreenHeader menuButton={useDrawerButton()} title={t.shell.settings} /><div className="page">
-    {groups.map((sections, index) => <ListGroup key={index}>{sections.map((section) => <ListRow key={section} label={t.settings.sections[section]} href={`#/settings/${section}`} value={section === "language" ? lang : section === "computer" ? status && t.state[status.pc.state] : values[section]} detail={index === 2 ? t.agents.form.advanced : undefined} trailing={<Icon name="chevronRight" />} />)}</ListGroup>)}
+    {groups.map((sections, index) => <ListGroup key={index}>{sections.map((section) => <ListRow key={section} label={t.settings.sections[section]} href={`#/settings/${section}`} value={section === "language" ? LANGUAGE_NAMES[lang] : section === "computer" ? status && t.state[status.pc.state] : values[section]} detail={index === 2 ? t.agents.form.advanced : undefined} trailing={<Icon name="chevronRight" />} />)}</ListGroup>)}
   </div></>;
 }

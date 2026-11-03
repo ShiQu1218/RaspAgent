@@ -1,5 +1,5 @@
-import { Button, ScreenHeader } from "../../ui/primitives";
-import { useDrawerButton } from "../../app/Shell";
+import { SettingsHeader } from "./SettingsHeader";
+import { Button } from "../../ui/primitives";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../../api/client";
 import type { components } from "../../api/schema";
@@ -12,7 +12,6 @@ const PAGE_SIZE = 50;
 const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "short", timeStyle: "medium", hourCycle: "h23" });
 
 export function Activity() {
-  const menuButton = useDrawerButton();
   const { t } = useI18n();
   const a = t.activity;
   const [entries, setEntries] = useState<Entry[] | null>(null);
@@ -39,9 +38,8 @@ export function Activity() {
 
   return (
     <>
-      <ScreenHeader menuButton={menuButton} />
+      <SettingsHeader title={a.title} />
       <div className="page settings-page">
-        <h1 className="headline">{a.title}</h1>
         {failure && (
           <p role="alert" className="alert">
             {failure}

@@ -33,13 +33,13 @@ export function NewTask() {
   useEffect(() => { void load(); }, [load]);
   const name = target && data ? (target.kind === "assistant" ? data.agents : data.engines).find((item) => item.id === target.id)?.name ?? "" : "";
   const pcState = status?.pc.state ?? "unknown";
-  return <><ScreenHeader menuButton={useDrawerButton()} title={t.shell.newTask} /><div className="page work-page">
+  return <><ScreenHeader menuButton={useDrawerButton()} /><div className="page work-page">
     <div className="work-intro"><h1 className="headline">{t.work.headline}</h1>
       <p className="meta" role="status">{progress ?? (unreachable ? t.error.unreachable : ["offline", "wake-timeout"].includes(pcState) ? t.work.wakeHint : t.state[pcState])}</p>
       {(error || failure) && <p className="alert" role="alert">{t.work.sendFailed} {error || failure}</p>}
       {logs && <Disclosure summary={t.work.details}><pre className="mono" data-testid="engine-logs">{logs.join("\n")}</pre><p className="meta">{t.chat.contextHint}</p></Disclosure>}
     </div>
-    {data && !target ? <div className="alert"><p>{t.work.firstAssistant}</p><Button href="#/settings/assistants/new">{t.work.firstAssistant}</Button></div> : target && <Composer model={target.kind === "model"} disabled={!!progress} target={name} onTarget={() => setPicking(true)} onSend={(text, attachments) => send(text, target, attachments)} />}
+    {data && !target ? <div className="work-first"><p className="meta">{t.work.firstAssistantBody}</p><Button variant="primary" block href="#/settings/assistants/new">{t.work.firstAssistant}</Button></div> : target && <Composer model={target.kind === "model"} disabled={!!progress} target={name} onTarget={() => setPicking(true)} onSend={(text, attachments) => send(text, target, attachments)} />}
     {picking && data && <TargetSheet {...data} onRefresh={() => void load()} onClose={() => setPicking(false)} onPick={(next) => { localStorage.setItem("work:target", JSON.stringify(next)); setTarget(next); setPicking(false); }} />}
     {conflict && <Sheet title={t.chat.conflictTitle} onClose={() => resolveConflict(false)}><p>{fill(t.chat.conflictBody, { agent: conflict.agentName, model: conflict.modelId ?? "" })}</p><div className="sheet-actions"><Button onClick={() => resolveConflict(false)}>{t.action.cancel}</Button><Button variant="danger" onClick={() => resolveConflict(true)}>{t.chat.conflictConfirm}</Button></div></Sheet>}
   </div></>;

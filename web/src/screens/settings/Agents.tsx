@@ -1,6 +1,6 @@
+import { SettingsHeader } from "./SettingsHeader";
 import { useRoute } from "../../app/routes";
-import { Button, ScreenHeader } from "../../ui/primitives";
-import { useDrawerButton } from "../../app/Shell";
+import { Button, IconButton } from "../../ui/primitives";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../../api/client";
 import type { components } from "../../api/schema";
@@ -12,7 +12,6 @@ type Schemas = components["schemas"];
 type Agent = Schemas["Agent"];
 
 export function Agents() {
-  const menuButton = useDrawerButton();
   const { t } = useI18n();
   const a = t.agents;
   const [agents, setAgents] = useState<Agent[] | null>(null);
@@ -59,14 +58,8 @@ export function Agents() {
   }
   return (
     <>
-      <ScreenHeader menuButton={menuButton} />
+      <SettingsHeader title={a.title} actions={<IconButton icon="plus" label={a.add} onClick={() => setEditing("new")} />} />
       <div className="page settings-page">
-        <div className="settings-actions">
-          <h1 className="headline">{a.title}</h1>
-          <Button type="button" onClick={() => setEditing("new")}>
-            {a.add}
-          </Button>
-        </div>
         {failure && (
           <p role="alert" className="alert">
             {failure}
@@ -77,7 +70,7 @@ export function Agents() {
           {agents?.map((agent) => (
             <li className="list-row settings-stack" key={agent.id} data-testid="agent-row">
               <div>
-                <strong>{agent.name}</strong>
+                <span>{agent.name}</span>
                 <p className="meta">{agent.host === "pc" ? t.pc : t.pi}</p>
               </div>
               <code className="mono meta">{agent.start}</code>

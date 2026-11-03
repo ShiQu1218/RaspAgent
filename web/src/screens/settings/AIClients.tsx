@@ -1,5 +1,5 @@
-import { Button, ScreenHeader } from "../../ui/primitives";
-import { useDrawerButton } from "../../app/Shell";
+import { SettingsHeader } from "./SettingsHeader";
+import { Button } from "../../ui/primitives";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../api/client";
 import type { components } from "../../api/schema";
@@ -55,7 +55,6 @@ export function NewToken({ created, onDone }: { created: Schemas["AiClientCreate
 }
 
 export function AIClients() {
-  const menuButton = useDrawerButton();
   const { t } = useI18n();
   const a = t.ai;
   const [clients, setClients] = useState<AiClient[] | null>(null);
@@ -97,9 +96,8 @@ export function AIClients() {
 
   return (
     <>
-      <ScreenHeader menuButton={menuButton} />
+      <SettingsHeader title={a.title} />
       <div className="page settings-page">
-        <h1 className="headline">{a.title}</h1>
         <p className="meta">{a.intro}</p>
         {failure && (
           <p role="alert" className="alert">
