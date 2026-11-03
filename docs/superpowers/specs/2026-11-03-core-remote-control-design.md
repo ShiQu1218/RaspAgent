@@ -86,7 +86,8 @@ Claude reviews all Codex code and performs integration acceptance.
 ## 4. Network and authentication
 
 - **Tailnet only.** The web UI, API and MCP are reachable only through Tailscale. They are not exposed to the public internet or directly to the LAN. Tailscale Funnel is never used.
-- **Web access.** The Hub binds to loopback and is published with `tailscale serve`, which provides HTTPS and identity headers. The Hub only accepts the tailnet owner recorded during setup. If spike S4 fails, the Hub binds to its tailnet address and identifies peers through the Tailscale local API `whois` call.
+- **Web access.** The Hub listens on a Unix socket accessible only to its service user and is published with `tailscale serve`, which provides HTTPS and identity headers. It opens no loopback TCP listener, because any local process could connect to one and forge identity headers. The Hub only accepts the tailnet owner recorded during setup. If spike S4 fails, the Hub binds to its tailnet address with a `tailscale cert` certificate and identifies peers through the Tailscale local API `whois` call.
+- **Browser request checks.** State-changing requests must carry an `Origin` matching the Hub's tailnet URL, and every request must carry the expected `Host`. A malicious website open on the phone must not be able to act with the phone's Tailscale identity.
 - **Wake-on-LAN exception.** The Hub sends the magic packet on its LAN interface to the stored PC MAC address. This is outbound only and opens no inbound access.
 - **Hub to Agent.** The Agent listens only on its tailnet address and requires a bearer token.
 - **Pairing.**
@@ -96,7 +97,7 @@ Claude reviews all Codex code and performs integration acceptance.
   4. Five failed attempts invalidate the code.
 - **AI clients.** Each client has its own individually revocable bearer token, shown once at creation.
 - **Secrets at rest.** The Hub stores inbound tokens only as hashes. The token used to call the Agent is stored in a file readable only by the Hub service user.
-- **Service accounts.** The Hub runs as a dedicated non-root user without general sudo rights.
+- **Service accounts.** The Hub runs as the dedicated non-root user `raspagent` without general sudo rights. Pi commands and Pi-hosted engines run as a second unprivileged user, `raspagent-exec`, which cannot read Hub data or reach the Hub socket. A single sudoers rule lets `raspagent` run processes only as `raspagent-exec`.
 
 ## 5. Core flows
 
@@ -176,7 +177,7 @@ Each AI client has its own policy, set by the user in the website. Each operatio
 | `control` | Wake, start or stop an engine, upload without overwriting | `allow` | Yes |
 | `high-risk` | Shut down, reboot, overwrite or delete files, run commands on either machine | `approve` | Yes, with a risk warning for `allow` |
 | `engine-config` | Create or edit engines, including their commands | `deny` | Yes, with a risk warning for `allow` |
-| `permission-admin` | Change any AI policy, create or revoke AI tokens | `deny` | **No** |
+| `permission-admin` | Change any AI policy, create or revoke AI tokens, change shared folders | `deny` | **No** |
 
 ### Rules
 
@@ -186,7 +187,7 @@ Each AI client has its own policy, set by the user in the website. Each operatio
 - **Approval visibility.** Pending approvals appear only in the website in this version.
 - **Audit log.** Every `control`, `high-risk`, `engine-config` and `permission-admin` operation records actor, time, target, parameters and result, with 30-day retention. Secrets are redacted. File contents are never logged.
 - **Prompt injection.** Tool output is untrusted data. The permission check runs in the Hub for every call, regardless of what the model claims.
-- **Command execution.** Default timeout is 120 seconds, and captured output is capped at 1 MiB. PC commands run in the user's session through the helper and fail when no session exists. Pi commands run as the Hub service user.
+- **Command execution.** Default timeout is 120 seconds, and captured output is capped at 1 MiB. PC commands run in the user's session through the helper and fail when no session exists. Pi commands run as `raspagent-exec`, so an approved command cannot edit Hub permissions or read Hub tokens.
 
 ## 9. MCP tools
 
@@ -243,7 +244,7 @@ Spikes are throwaway. A failure returns the design to this spec before feature w
 | S1 | Can the Pi wake the PC from full shutdown? | Three of three wakes from Windows shutdown | Adjust BIOS and NIC settings; otherwise document smart-plug or BMC-only power on |
 | S2 | Can a service-triggered helper start GUI apps in the user's session? | LM Studio and a console command start in the desktop session | Run the Agent entirely in the user session and drop pre-logon features |
 | S3 | What is reachable at the Windows login screen? | Service responds and state reports `online-no-session` | Treat the PC as offline until logon |
-| S4 | Do `tailscale serve` identity headers work from iPhone and Android browsers? | The Hub correctly identifies the owner and rejects direct LAN access | Use the `whois` fallback in section 4 |
+| S4 | Do `tailscale serve` identity headers work through a Unix socket from iPhone and Android browsers? | The Hub identifies the owner, direct LAN access fails, and `raspagent-exec` cannot connect to the socket | Use the `whois` fallback in section 4 |
 
 ### Automated tests
 
