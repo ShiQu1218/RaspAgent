@@ -90,10 +90,16 @@ func statusJSON(s enginehost.Status) api.EngineStatus {
 	return api.EngineStatus{State: api.EngineStatusState(s.State), Error: message, ExitCode: s.ExitCode}
 }
 func definitionJSON(d engines.Definition) api.EngineDefinition {
-	return api.EngineDefinition{Name: d.Name, Host: api.EngineDefinitionHost(d.Host), Type: api.EngineDefinitionType(d.Type), Start: d.Start, Stop: &d.Stop, HealthUrl: &d.HealthURL, ApiBase: &d.APIBase, WorkingDir: &d.WorkingDir}
+	return api.EngineDefinition{Name: d.Name, Host: api.EngineDefinitionHost(d.Host), Type: api.EngineDefinitionType(d.Type), Start: d.Start, Stop: &d.Stop, HealthUrl: &d.HealthURL, ApiBase: &d.APIBase, WorkingDir: &d.WorkingDir, ModelsCommand: &d.ModelsCommand, LoadCommand: &d.LoadCommand, ContextLength: contextLengthJSON(d)}
+}
+func contextLengthJSON(d engines.Definition) *int {
+	if d.ContextLength == 0 {
+		d.ContextLength = 64000
+	}
+	return &d.ContextLength
 }
 func engineJSON(d engines.Definition, s enginehost.Status) api.Engine {
-	return api.Engine{Id: d.ID, Name: d.Name, Host: api.EngineHost(d.Host), Type: api.EngineType(d.Type), Start: d.Start, Stop: &d.Stop, HealthUrl: &d.HealthURL, ApiBase: &d.APIBase, WorkingDir: &d.WorkingDir, Status: statusJSON(s)}
+	return api.Engine{Id: d.ID, Name: d.Name, Host: api.EngineHost(d.Host), Type: api.EngineType(d.Type), Start: d.Start, Stop: &d.Stop, HealthUrl: &d.HealthURL, ApiBase: &d.APIBase, WorkingDir: &d.WorkingDir, Status: statusJSON(s), ModelsCommand: &d.ModelsCommand, LoadCommand: &d.LoadCommand, ContextLength: contextLengthJSON(d)}
 }
 func (a *engineAPI) status(ctx context.Context, d engines.Definition) enginehost.Status {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -200,6 +206,15 @@ func registerEngines(mux *http.ServeMux, deps Deps, runner *ops.Runner) {
 				return *p
 			}
 			d := engines.Definition{ID: r.PathValue("id"), Name: input.Name, Host: string(input.Host), Type: string(input.Type), Start: input.Start, Stop: str(input.Stop), HealthURL: str(input.HealthUrl), APIBase: str(input.ApiBase), WorkingDir: str(input.WorkingDir)}
+			d.ModelsCommand = str(input.ModelsCommand)
+			d.LoadCommand = str(input.LoadCommand)
+			if input.ContextLength != nil {
+				d.ContextLength = *input.ContextLength
+				if d.ContextLength < 1 {
+					identity.Error(w, 400, "invalid_engine", "contextLength must be positive")
+					return
+				}
+			}
 			if err := engines.Validate(d); err != nil {
 				identity.Error(w, 400, "invalid_engine", err.Error())
 				return
@@ -212,6 +227,10 @@ func registerEngines(mux *http.ServeMux, deps Deps, runner *ops.Runner) {
 				d.ID = rand.Text()
 				params["start"] = d.Start
 				params["stop"] = d.Stop
+				if d.LoadCommand != "" || d.ModelsCommand != "" {
+					params["loadCommand"] = d.LoadCommand
+					params["modelsCommand"] = d.ModelsCommand
+				}
 			} else {
 				old, err := a.repo.Get(r.Context(), d.ID)
 				if err != nil {
@@ -223,6 +242,11 @@ func registerEngines(mux *http.ServeMux, deps Deps, runner *ops.Runner) {
 				}
 				if d.Stop != old.Stop {
 					params["stop"] = d.Stop
+				}
+				if d.LoadCommand != old.LoadCommand || d.ModelsCommand != old.ModelsCommand {
+					params["start"] = d.Start
+					params["loadCommand"] = d.LoadCommand
+					params["modelsCommand"] = d.ModelsCommand
 				}
 				old.Name = d.Name
 				if d != old {

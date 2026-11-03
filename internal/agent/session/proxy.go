@@ -45,6 +45,11 @@ func (h *Helper) Proxy(id string) http.Handler {
 			http.Error(w, err.Error(), 502)
 			return
 		}
+		// LM Studio model metadata lives beside the OpenAI-compatible base.
+		if r.Method == http.MethodGet && r.URL.Path == "/api/v1/models" {
+			target.Path = ""
+			target.RawPath = ""
+		}
 		for _, part := range strings.Split(r.URL.Path, "/") {
 			if part == ".." || part == "." || strings.Contains(part, "\\") {
 				http.Error(w, "invalid proxy path", 400)

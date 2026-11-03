@@ -43,11 +43,14 @@ func OpenAI(ctx context.Context, h enginehost.Host, id string, input api.ChatReq
 	if input.Model != nil {
 		payload["model"] = *input.Model
 	}
+	if input.Reasoning != nil && *input.Reasoning != "" {
+		payload["reasoning_effort"] = *input.Reasoning
+	}
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return err
 	}
-	res, err := proxy(ctx, h.Proxy(id), "POST", "/chat/completions", bytes.NewReader(body))
+	res, err := Proxy(ctx, h.Proxy(id), "POST", "/chat/completions", bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
@@ -115,7 +118,7 @@ func OpenAI(ctx context.Context, h enginehost.Host, id string, input api.ChatReq
 }
 
 func Models(ctx context.Context, h enginehost.Host, id string) ([]string, error) {
-	res, err := proxy(ctx, h.Proxy(id), "GET", "/models", nil)
+	res, err := Proxy(ctx, h.Proxy(id), "GET", "/models", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -157,7 +160,7 @@ func upstreamError(res *http.Response) error {
 }
 
 // Adapt the existing Host HTTP handler without opening a Hub TCP listener.
-func proxy(ctx context.Context, handler http.Handler, method, path string, body io.Reader) (*http.Response, error) {
+func Proxy(ctx context.Context, handler http.Handler, method, path string, body io.Reader) (*http.Response, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	req, err := http.NewRequestWithContext(ctx, method, "http://engine"+path, body)
 	if err != nil {

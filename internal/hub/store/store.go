@@ -34,6 +34,9 @@ var fileSharesMigration string
 //go:embed migrations/0006_ai.sql
 var aiMigration string
 
+//go:embed migrations/0007_agents.sql
+var agentsMigration string
+
 type Store struct {
 	DB     *sql.DB
 	path   string
@@ -119,6 +122,7 @@ func (s *Store) initialize() error {
 	case 4:
 	case 5:
 	case 6:
+	case 7:
 	default:
 		return fmt.Errorf("unsupported schema version: %d", version)
 	}
@@ -159,6 +163,14 @@ func (s *Store) initialize() error {
 			return fmt.Errorf("apply AI migration: %w", err)
 		}
 		if _, err := tx.Exec("PRAGMA user_version = 6"); err != nil {
+			return err
+		}
+	}
+	if version < 7 {
+		if _, err := tx.Exec(agentsMigration); err != nil {
+			return fmt.Errorf("apply agents migration: %w", err)
+		}
+		if _, err := tx.Exec("PRAGMA user_version = 7"); err != nil {
 			return err
 		}
 	}

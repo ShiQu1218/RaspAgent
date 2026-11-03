@@ -12,6 +12,12 @@ import (
 )
 
 func Validate(d Definition) error {
+	if d.ContextLength < 0 || len(d.ModelsCommand) > 65536 || len(d.LoadCommand) > 65536 || strings.ContainsRune(d.ModelsCommand+d.LoadCommand, 0) {
+		return errors.New("invalid model command or contextLength")
+	}
+	if err := ValidateLoadCommand(d.LoadCommand); err != nil {
+		return err
+	}
 	if strings.TrimSpace(d.Name) == "" || utf8.RuneCountInString(d.Name) > 64 || (d.Host != "pc" && d.Host != "pi") || (d.Type != "cli" && d.Type != "openai-api") {
 		return errors.New("invalid engine name, host or type")
 	}

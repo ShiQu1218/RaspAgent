@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ShiQu1218/raspberry-agent/internal/api"
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/agents"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/enginehost"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/engines"
 	fileproxy "github.com/ShiQu1218/raspberry-agent/internal/hub/files"
@@ -36,6 +37,7 @@ type Deps struct {
 	Power        powerController
 	Version      string
 	EngineHosts  map[string]enginehost.Host
+	AgentTester  agents.Tester
 }
 
 func New(deps Deps) http.Handler {
@@ -76,6 +78,7 @@ func New(deps Deps) http.Handler {
 			mux.Handle(path, fileHandler)
 		}
 		registerEngines(mux, deps, runner)
+		registerAgents(mux, deps, runner)
 		registerChat(mux, &engineAPI{deps: deps, repo: engines.Repository{DB: deps.Store.DB}, runner: runner})
 		registerMetrics(mux, deps, runner)
 	}
