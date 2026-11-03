@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useLiveStatus } from "../../app/LiveStatus";
+import { safeDecode } from "../../app/routes";
 import { useDrawerButton } from "../../app/Shell";
 import { fill, useI18n } from "../../i18n";
 import { Alert, Button, IconButton, ListGroup, ListRow, Menu, ScreenHeader } from "../../ui/primitives";
@@ -37,7 +38,7 @@ export function FilesScreen() {
   }, [removing]);
   const [revision, refresh] = useState(0);
   // Keep folder navigation in the hash so browser Back restores the viewed folder.
-  const parts = location.hash.split("/").slice(2).map(decodeURIComponent);
+  const parts = location.hash.split("/").slice(2).map(safeDecode);
   const share = parts[0] ?? "";
   const path = parts.slice(1).join("/");
   const browse = (name = "", folder = "") => { requestId.current++; setEntries([]); location.hash = "#/files" + [name, ...folder.split("/")].filter(Boolean).map((part) => `/${encodeURIComponent(part)}`).join(""); };

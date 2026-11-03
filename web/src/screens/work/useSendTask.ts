@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError, type Status } from "../../api/client";
 import { fill, useI18n } from "../../i18n";
 import { uploadAttachment, type Attachment } from "./AttachmentPicker";
@@ -14,6 +14,12 @@ export function useSendTask() {
   const [conflict, setConflict] = useState<Schemas["AgentSession"] | null>(null);
   const decision = useRef<((answer: boolean) => void) | null>(null);
   const pendingSession = useRef<{ target: string; session: Schemas["AgentSession"] } | null>(null);
+  // A wake can take minutes; a prompt must not go out after the person has left this screen.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const resolveConflict = (answer: boolean) => { decision.current?.(answer); decision.current = null; setConflict(null); };
   const retryOffline = async <T,>(action: () => Promise<T>): Promise<T> => {
     try { return await action(); } catch (error) {
@@ -21,13 +27,13 @@ export function useSendTask() {
       setProgress(t.chat.wakingPc);
       await api("/power/wake", { method: "POST" });
       const deadline = Date.now() + 180_000;
-      while (Date.now() < deadline) {
+      while (mounted.current && Date.now() < deadline) {
         const status = await api<Status>("/status");
         if (status.pc.state === "online-ready") return action();
         if (["wake-timeout", "incompatible", "unpaired"].includes(status.pc.state)) throw new Error(t.work.wakeFailed);
         await new Promise((resolve) => setTimeout(resolve, 1000));
       }
-      throw new Error(t.work.wakeFailed);
+      throw new Error(mounted.current ? t.work.wakeFailed : t.work.cancelled);
     }
   };
   const send = async (text: string, target: Target, attachments: Attachment[], sessionId?: string) => {

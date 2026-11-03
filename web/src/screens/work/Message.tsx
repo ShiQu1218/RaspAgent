@@ -14,7 +14,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
 }
 export function Message({ type, text, attachments }: { type: "user" | "assistant"; text: string; attachments?: string[] }) {
   if (type === "user") return <div className="message-user" data-testid="message-user">{text}{attachments?.length ? <div className="meta">{attachments.join(", ")}</div> : null}</div>;
-  return <div className="prose" data-testid="message-assistant"><Markdown remarkPlugins={[remarkGfm]} skipHtml
+  return <div className="prose" data-testid="message-assistant"><Markdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={["img"]}
     urlTransform={(url) => /^(https?:|mailto:)/i.test(url) ? url : ""}
     components={{ pre: CodeBlock, a: ({ href, children }) => href ? <a href={href} rel="noreferrer" target="_blank">{children}</a> : <span>{children}</span> }}>{text}</Markdown></div>;
 }

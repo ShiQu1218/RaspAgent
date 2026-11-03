@@ -21,6 +21,15 @@ const REDIRECTS: Record<string, string> = {
 
 const NAMES: RouteName[] = ["work", "files", "computer", "approvals", "settings", "welcome"];
 
+/** A hand-edited or truncated link must not throw during render. */
+export function safeDecode(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+
 function pathOf(hash: string): string {
   const path = hash.replace(/^#\/?/, "").replace(/\/+$/, "");
   return REDIRECTS[path] ?? path;
@@ -29,7 +38,7 @@ function pathOf(hash: string): string {
 export function parseRoute(hash: string): Route {
   const [first, ...params] = pathOf(hash).split("/");
   const name = NAMES.find((candidate) => candidate === first);
-  return name ? { name, params: params.map(decodeURIComponent) } : { name: "new", params: [] };
+  return name ? { name, params: params.map(safeDecode) } : { name: "new", params: [] };
 }
 
 export function useRoute(): Route {
