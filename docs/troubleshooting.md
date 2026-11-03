@@ -1,0 +1,71 @@
+# Troubleshooting
+
+## The PC does not wake
+
+- Enable Wake-on-LAN or PCI-E power-on in BIOS/UEFI. Menu names vary. Disable ErP if it removes network adapter power after shutdown; the installer cannot change BIOS settings.
+- Use wired Ethernet on the PC. Wi-Fi wake is not supported. Keep the Pi and PC on the same LAN; Tailscale does not carry the LAN wake broadcast between networks.
+- Turn off Windows Fast Startup. In the wired adapter's properties, enable Wake on Magic Packet and, where the driver offers them, allow the device to wake the computer and restrict wake to magic packets. Check power-management settings that disable wake or cut adapter power after shutdown.
+- The Windows installer's optional wake step runs `configure-wake.ps1`. It enables magic-packet wake on active physical Ethernet adapters and disables Fast Startup; it does not configure every driver setting.
+- Check `lan_interface` in `/etc/raspagent/hub.yaml`. It must be the Pi interface on the PC's LAN, not its Tailscale interface.
+
+The Hub waits up to three minutes and does not resend automatically. After correcting settings, retry. There is no forced power-on or forced shutdown fallback.
+
+## Pairing fails
+
+The code lasts 10 minutes, is single-use, and is invalidated after five failed attempts. Generate a fresh code and retry in the installer. Both machines must be signed in to Tailscale and permitted to reach each other. Use the Hub's HTTPS URL without a port, not a LAN address. Hub and Agent protocols must match. Pairing currently requires exactly one active physical wired adapter so it can choose the wake address; no active wired adapter or several active ones will fail.
+
+Get a code from the setup wizard's pairing step, or from the PC screen on the website while the PC is not paired. A code that expired or failed five times needs a new one.
+
+To pair later, run this in an administrator PowerShell after replacing the placeholders (the path assumes the default installation directory):
+
+```powershell
+& "$env:ProgramFiles\RaspberryAgent\raspagent-agent.exe" pair 'https://<your-pi>.tailnet.ts.net' '<pairing-code>'
+Start-Service RaspberryAgent
+```
+
+Re-pairing revokes the previous pairing token. If the PC is unreachable only before login, check whether you consented to Tailscale unattended mode during installation. Sign out and back in if desktop-dependent operations report no user session.
+
+## The Tailscale Serve URL does not open
+
+Check that Tailscale is connected on the phone and Pi and that you are using the printed HTTPS URL. On the Pi:
+
+```sh
+tailscale status
+tailscale serve status
+systemctl status raspagent-hub.service
+journalctl -u raspagent-hub.service
+```
+
+If Tailscale is not signed in, run `sudo tailscale up`. To finish publishing again:
+
+```sh
+sudo bash /usr/local/lib/raspagent/install.sh --finish
+```
+
+Follow any Tailscale instructions to enable HTTPS/Serve for your tailnet. Do not use Funnel or open a LAN port as a workaround. The Hub uses `/run/raspagent/hub.sock`, not a TCP port. `hub_url` in `/etc/raspagent/hub.yaml` must match the public-facing Serve URL. Only the recorded Tailscale owner can use the website after registration; a different login is rejected. The current identity mode is `serve-socket`; there is no implemented `whois` fallback.
+
+## An engine fails to start
+
+Read its error and recent output on the Engines page. Check the selected host, installed executable, command quoting, absolute working directory and available memory/VRAM. Templates do not install software. On Windows, sign in so the session helper can start the process; a running Agent service alone is insufficient.
+
+Health and API URLs refer to the selected host and must use a literal loopback address. Check the port and API path. A process that exits immediately or never passes its health check is not ready. Correct the configuration and start it again; there is no automatic retry.
+
+## A model's context is too small
+
+In the engine's Advanced settings, increase the context length (`contextLength` in the website API) and check that its load command uses `{context}`. The LM Studio template uses `lms load {model} --context-length {context} -y` and `64000`. Select the model again to reload it. Allow enough memory/VRAM; a larger context uses more memory. LM Studio's implicit model loading can choose a smaller context, so use the explicit load command rather than assuming its default is sufficient.
+
+## An agent fails Test
+
+Test runs the draft command before saving and displays its error and captured output. Check that the command starts an ACP agent over standard input/output, not an interactive terminal application or a model API server. Verify the executable, exact package version, working directory and login credentials on the selected host. PC agents need a signed-in user and helper. Pi agents run as `raspagent-exec`; installations and credentials in another account's home are not automatically available to them.
+
+## Node.js or npx is missing
+
+Install Node.js with `npx` on the host selected for the Claude Code ACP adapter. Make it available to the account running the agent, then restart that account's helper/session and retry Test. Installing Node.js only on the Pi will not fix a PC-hosted adapter, or vice versa. The template is `npx --yes @agentclientprotocol/claude-agent-acp@0.100.0`; its first run also needs access to the package registry. The project installers do not install Node.js.
+
+## iPhone does not offer folder upload
+
+Use the zip fallback: compress the folder in Files, upload the zip, and choose extraction on the website. Check the displayed destination first. Extraction rejects paths outside the destination and asks before overwriting existing files. Folder downloads are streamed as zip files. Browser folder-selection support varies; Android browsers have not been verified on real hardware.
+
+## Clipboard is unavailable
+
+Sign in to Windows and ensure the session helper is running. Clipboard actions use that user's desktop session; the service cannot provide a clipboard at the login screen. Use the website buttons over HTTPS and grant browser clipboard access if requested. Phone clipboard reads need a button press and may be limited by the browser. Clipboard routes are human-only and have no MCP tool.

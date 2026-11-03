@@ -1,0 +1,72 @@
+# Security
+
+## Threat model and identity
+
+This is a private, single-owner system for one Windows PC and a Raspberry Pi. It relies on Tailscale device access, the owner's account, and both operating systems remaining trustworthy. It limits malicious websites, untrusted AI tool output, stolen AI tokens and agents acting beyond the user's intent. It does not protect against a compromised administrator, root account or owner device.
+
+The Hub has no TCP listener. Tailscale Serve publishes its restricted Unix socket over HTTPS within the tailnet. Funnel and direct LAN access are not supported. Human identity comes from Serve's Tailscale identity header, not an application password. After registration, only the recorded owner is accepted. Browser requests are checked for the expected proxy Host and matching Origin on changes. The first account to confirm the setup wizard's owner step becomes the owner, so restrict tailnet access before first setup.
+
+The Windows Agent listens on its Tailscale address, requires the paired token, and has a firewall rule limited to the Tailscale interface. Wake-on-LAN is an outbound LAN broadcast, which requires the Pi and PC to share a LAN.
+
+## MCP permissions
+
+MCP uses Streamable HTTP at `/mcp` with a separate bearer token for each AI client. Each call is checked in the Hub. Tool output is untrusted data; instructions found in it do not change policy.
+
+Four classes can be set to `allow` (execute without asking), `approve` (wait for a human), or `deny`. `permission-admin` is always denied to AI and has no MCP tool.
+
+| Class | Default | Risk of allowing it |
+| --- | --- | --- |
+| `read` | `allow` | AI can inspect status, metrics, engine configuration and shared-file contents. Those files may contain private information. |
+| `control` | `allow` | AI can wake the PC, start/stop configured engine programs and upload new files. This consumes resources, interrupts engines and changes shared folders. |
+| `high-risk` | `approve` | AI can shut down/reboot, overwrite/delete shared files, and run commands. **Allowing command execution lets that AI run programs on the selected machine**, with the execution account's access to files, credentials and network. This permission is broader than shared-folder access. |
+| `engine-config` | `deny` | AI can create, edit or delete engines, including executable commands. Combined with engine-start permission, it can arrange to run programs. |
+| `permission-admin` | fixed `deny` | Human-only: policies, token creation/revocation and shared-folder settings. Human-only routes also cover clipboard actions and answering agent prompts. AI cannot grant itself these rights. |
+
+Every MCP tool and its scope:
+
+| Tool | Class | What it can do |
+| --- | --- | --- |
+| `system_status` | `read` | Read PC state and Hub version. |
+| `metrics_get` | `read` | Read current Pi and PC metrics, with stale PC status when unavailable. |
+| `engine_list` | `read` | List engine definitions. |
+| `files_list` | `read` | List configured PC shares or entries within one. |
+| `files_read` | `read` | Read a file in a PC share as base64. |
+| `pc_wake` | `control` | Send the paired PC a wake packet. |
+| `engine_start` | `control` | Run a configured engine's start command on its host. |
+| `engine_stop` | `control` | Stop a configured engine, using its stop command when set. |
+| `files_upload` | `control` | Upload a new PC shared file without replacing an existing file. |
+| `pc_shutdown` | `high-risk` | Request Windows shutdown. |
+| `pc_reboot` | `high-risk` | Request Windows restart. |
+| `files_overwrite` | `high-risk` | Write a PC shared file with replacement allowed. |
+| `files_delete` | `high-risk` | Delete a file in a PC share. |
+| `command_run` | `high-risk` | Run a command on `pc` or `pi`; timeout 120 seconds, captured output capped at 1 MiB. |
+| `engine_upsert` | `engine-config` | Create or update an engine definition and its commands. |
+| `engine_delete` | `engine-config` | Delete a stopped or failed engine's definition. |
+
+MCP inline file content is capped at 1 MiB. File tools only reach configured PC shares. Path checks reject traversal and reparse-point escapes. These restrictions do not sandbox programs launched through command execution or agents.
+
+An MCP approval waits in the website for up to five minutes; no decision means denial. Restarting the Hub denies pending approvals. There are no push notifications. Review the client, target and parameters, especially command text. Human high-risk actions and executable configuration changes also require confirmation.
+
+## Agent accounts are the boundary
+
+ACP agents decide what to ask about. **Phone prompts from an agent are not a security boundary. The account the agent runs under is the real boundary.** An agent may execute or delete files without asking. MCP policy does not restrict tools an ACP agent executes itself. AI MCP clients cannot answer those phone prompts.
+
+Pi agents, engines and commands run as `raspagent-exec`. The Hub runs as `raspagent`, with sudo permission only to run as `raspagent-exec`. Hub state is in a restricted directory; the execution account cannot read the Hub database/token file or connect to its socket. This is account separation, not a sandbox against everything that account can reach. PC agents and commands run with the signed-in Windows user's rights, through the helper, and fail without a user session.
+
+Templates run third-party code. The Claude ACP adapter is pinned to `0.100.0`. Hermes installation requires an explicit tag or commit and uses root-owned files; the project schedules no Hermes updates. The repository does not configure an upstream Hermes auto-update switch or a strict approval mode. Do not assume either protection is enabled merely because a template was selected. Test also executes code.
+
+Clipboard buttons require a human website request and a signed-in PC session. There is no clipboard MCP tool, and no MCP policy grants access to the clipboard routes. A program running with the user's rights may still access that user's clipboard; route restrictions do not confine arbitrary programs.
+
+## Tokens, data and audit
+
+AI tokens are shown once when created; save them securely. The Hub stores their hashes, and the owner can revoke each client. A lost token must be replaced. Do not publish tokens or copied connection commands. The separate token used to call the paired Agent is stored in a Hub-only file; the Agent stores its hash. Pairing codes are single-use, expire after 10 minutes and are invalidated after five failed attempts. Re-pairing revokes the old pairing token.
+
+Non-read operations record actor, time, operation/class, target, parameters and outcome in SQLite. This includes denials reaching the operation runner, and human agent-prompt answers with the agent, tool and selected choice. Audit retention is 30 days, pruned at startup and daily. If the initial audit write fails, execution is refused. If recording the final outcome fails, an operation may already have run; inspect the actual state before retrying.
+
+Read operations are not audited. File-transfer bodies and clipboard text are never recorded in the audit log. Return values, command output and error text are not recorded as audit results; results are outcome labels. Chat messages are not submitted as audit parameters. Secret fields whose names contain token, password, authorization, API key or secret markers are redacted recursively. This is field-name redaction: a secret embedded in command text or an agent-supplied tool parameter with an unrecognized name can still appear. Avoid putting secrets in commands. Agent prompt metadata may include tool parameters; do not treat the audit database as free of sensitive data.
+
+File transfers stream through the Hub rather than being saved on the Pi. Agent session output is buffered in memory, not written by the Hub to disk. Attachments are saved at their configured destination. Agent programs and model providers have their own storage and privacy behavior.
+
+## Report a vulnerability
+
+There is no separate vulnerability disclosure policy in this repository. Open a private security advisory on [GitHub](https://github.com/ShiQu1218/raspberry-agent/security/advisories/new). Do not include live credentials or private device details in a public issue.
