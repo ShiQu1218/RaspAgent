@@ -81,6 +81,7 @@ Claude reviews all Codex code and performs integration acceptance.
 - **Hermes is not special.** It is an engine with `host: pi` and `type: openai-api`. Its version stays pinned and it is never auto-updated. It is replaceable by editing configuration.
 - **Two parts on the PC.** A Windows service cannot open desktop applications in the user's session, so the service handles work that must run before logon, and the helper handles anything needing the session. They communicate through a named pipe restricted by ACL to the service and the logged-on user.
 - **No application accounts.** The Hub identifies the human through Tailscale.
+- **UI languages.** English and Traditional Chinese, chosen from the browser language and changeable in settings.
 
 ## 4. Network and authentication
 
