@@ -1,23 +1,25 @@
-; Inno Setup script for RaspberryAgentSetup.exe.
+; Inno Setup script for RaspAgentSetup.exe.
 ; Build: ISCC /DAppVersion=1.2.3 packaging\windows\setup.iss   (expects dist\raspagent-agent.exe)
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
 
 [Setup]
-AppName=Raspberry Agent
+; Keep the original identity so upgrades reuse the existing installation.
+AppId=Raspberry Agent
+AppName=RaspAgent
 AppVersion={#AppVersion}
-AppPublisher=Raspberry Agent
+AppPublisher=RaspAgent
 DefaultDirName={autopf}\RaspberryAgent
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\..\dist
-OutputBaseFilename=RaspberryAgentSetup
+OutputBaseFilename=RaspAgentSetup
 Compression=lzma2
 SolidCompression=yes
-UninstallDisplayName=Raspberry Agent
+UninstallDisplayName=RaspAgent
 
 [Files]
 Source: "..\..\dist\raspagent-agent.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -76,7 +78,7 @@ begin
   Result := '';
   ExtractTemporaryFile('setup-agent.ps1');
   if not RunPowerShell('-File "' + ExpandConstant('{tmp}\setup-agent.ps1') + '" -Action Stop', Code) or (Code <> 0) then
-    Result := 'Could not stop the running Raspberry Agent service or helper. Close it and run setup again.';
+    Result := 'Could not stop the running RaspAgent service or helper. Close it and run setup again.';
 end;
 
 function TryPair(Url, PairCode: String): Boolean;

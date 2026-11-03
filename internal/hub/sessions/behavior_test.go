@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/agent/acp"
-	"github.com/ShiQu1218/raspberry-agent/internal/api"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/agents"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/enginehost"
+	"github.com/ShiQu1218/RaspAgent/internal/agent/acp"
+	"github.com/ShiQu1218/RaspAgent/internal/api"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/agents"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/enginehost"
 )
 
 func memorySession(t *testing.T, handler http.HandlerFunc) *Session {

@@ -1,4 +1,4 @@
-# Raspberry Agent Core Implementation Plan
+# RaspAgent Core Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -486,7 +486,7 @@ type enginehost.Host interface {
 
 **Interfaces:**
 - Consumes: built binaries, config format from Task 4, S4 result from Task 1.
-- Produces: `raspagent-hub.img.xz`, `install.sh`, `RaspberryAgentSetup.exe`.
+- Produces: `raspagent-hub.img.xz`, `install.sh`, `RaspAgentSetup.exe`.
 
 - [ ] **Step 1: Write `packaging/pi/verify.sh`** as the failing check. Assert:
   - users `raspagent` and `raspagent-exec` exist

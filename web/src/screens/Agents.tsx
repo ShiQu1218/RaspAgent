@@ -74,7 +74,7 @@ export function Agents() {
       setExporting(false);
       const response = await fetch("/api/v1/settings/export");
       if (!response.ok) throw new ApiError(`http_${response.status}`, fill(t.error.failed, { code: String(response.status) }));
-      saveFile(await response.blob(), "raspberry-agent-setup.json");
+      saveFile(await response.blob(), "raspagent-setup.json");
     });
 
   const importFile = (event: ChangeEvent<HTMLInputElement>) => {

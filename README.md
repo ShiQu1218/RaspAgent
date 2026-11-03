@@ -1,10 +1,12 @@
-# Raspberry Agent
+# RaspAgent
 
 [繁體中文](README.zh-TW.md)
 
 Use a private website on a Raspberry Pi to wake, monitor and shut down a Windows PC from your phone. You can also transfer files, chat with local models, and run configurable AI agents. Tailscale is required; there is no public website or direct LAN access.
 
 **Hardware verification status:** installer flows end to end, release update and rollback on a real Pi, and Android browsers have not been verified on real hardware.
+
+Windows keeps the original `RaspberryAgent` service, task, pipe and directory identifiers, firewall rule name, and installer identity so upgrades preserve pairing and reuse the existing installation. The displayed product name is RaspAgent.
 
 ## Requirements
 
@@ -17,7 +19,7 @@ Use a private website on a Raspberry Pi to wake, monitor and shut down a Windows
 
 ## Install the Pi Hub
 
-Release filenames below match the [release workflow](.github/workflows/release.yml). It creates drafts; assets are available to users only after a maintainer publishes a release. Download from [Releases](https://github.com/ShiQu1218/raspberry-agent/releases) and check `SHA256SUMS` before running downloaded software.
+Release filenames below match the [release workflow](.github/workflows/release.yml). It creates drafts; assets are available to users only after a maintainer publishes a release. Download from [Releases](https://github.com/ShiQu1218/RaspAgent/releases) and check `SHA256SUMS` before running downloaded software.
 
 ### New Pi
 
@@ -53,7 +55,7 @@ The first visit opens a setup wizard: register the owner, install on Windows, pa
 The Windows installer is built from [packaging/windows/setup.iss](packaging/windows/setup.iss):
 
 1. Install and sign in to Tailscale on the PC.
-2. Download and run `RaspberryAgentSetup.exe` from the release. Administrator rights are required.
+2. Download and run `RaspAgentSetup.exe` from the release. Administrator rights are required.
 3. For an unsigned installer, Windows SmartScreen may show “Windows protected your PC.” After checking the download source and checksum, use **More info → Run anyway** if you trust it. Do not disable SmartScreen globally.
 4. Enter the Hub HTTPS URL without a port and a current pairing code. The wizard's pairing step shows both.
 5. Choose whether to keep Tailscale running at the Windows login screen and whether to enable network adapter wake and disable Fast Startup. Both changes require your consent. BIOS settings remain manual.

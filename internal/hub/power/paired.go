@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/agentproto"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/agentclient"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/store"
+	"github.com/ShiQu1218/RaspAgent/internal/agentproto"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/agentclient"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
 )
 
 func pairedAgent(s *store.Store) func(context.Context) (Agent, string, error) {

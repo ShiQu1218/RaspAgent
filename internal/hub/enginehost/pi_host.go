@@ -3,7 +3,7 @@ package enginehost
 import (
 	"os/exec"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/agent/session"
+	"github.com/ShiQu1218/RaspAgent/internal/agent/session"
 )
 
 type PiHost struct{ *session.Helper }

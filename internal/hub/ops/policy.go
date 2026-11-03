@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/store"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
 )
 
 var ErrInvalidClient = errors.New("invalid client name")

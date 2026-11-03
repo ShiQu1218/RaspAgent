@@ -8,7 +8,7 @@ import { finishWizard, saveWizardStep, wizardStep, WIZARD_STEPS, type WizardStep
 
 type Schemas = components["schemas"];
 
-const RELEASES_URL = "https://github.com/ShiQu1218/raspberry-agent/releases/latest";
+const RELEASES_URL = "https://github.com/ShiQu1218/RaspAgent/releases/latest";
 const TICK_MS = 1000;
 
 function OwnerStep({ onNext }: { onNext: () => void }) {

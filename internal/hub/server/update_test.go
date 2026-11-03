@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/identity"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/update"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/update"
 )
 
 func TestUpdateRoutesRequireHumanConfirmationAndAudit(t *testing.T) {

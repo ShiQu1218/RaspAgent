@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/metrics"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/metrics"
 )
 
 func ParseNvidiaSmiCSV(raw string) (*metrics.GPU, error) {

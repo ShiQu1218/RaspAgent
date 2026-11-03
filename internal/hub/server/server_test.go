@@ -12,8 +12,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/identity"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/store"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
 )
 
 func setupRequest(h http.Handler, login, method, path, body string) *httptest.ResponseRecorder {

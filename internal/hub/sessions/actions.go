@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/agent/acp"
-	"github.com/ShiQu1218/raspberry-agent/internal/agent/session"
-	"github.com/ShiQu1218/raspberry-agent/internal/api"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/agents"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/chat"
+	"github.com/ShiQu1218/RaspAgent/internal/agent/acp"
+	"github.com/ShiQu1218/RaspAgent/internal/agent/session"
+	"github.com/ShiQu1218/RaspAgent/internal/api"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/agents"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/chat"
 )
 
 func (s *Session) Prompt(input api.SessionPrompt) error {

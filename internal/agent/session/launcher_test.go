@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/engines"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/engines"
 )
 
 func healthServer(t *testing.T) *httptest.Server {

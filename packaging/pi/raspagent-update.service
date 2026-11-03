@@ -1,5 +1,5 @@
 [Unit]
-Description=Apply an explicitly requested Raspberry Agent Hub update
+Description=Apply an explicitly requested RaspAgent Hub update
 After=network-online.target
 Wants=network-online.target
 

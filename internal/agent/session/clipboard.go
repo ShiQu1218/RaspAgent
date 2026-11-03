@@ -9,7 +9,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/api"
+	"github.com/ShiQu1218/RaspAgent/internal/api"
 )
 
 const clipboardLimit = 1 << 20

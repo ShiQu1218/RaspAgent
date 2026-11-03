@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/agentproto"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/metrics"
+	"github.com/ShiQu1218/RaspAgent/internal/agentproto"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/metrics"
 )
 
 type Client struct {

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/ops"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
 )
 
 func ToolClasses() map[string]ops.Class {

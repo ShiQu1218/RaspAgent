@@ -1,10 +1,12 @@
-# Raspberry Agent
+# RaspAgent
 
 [English](README.md)
 
 透過 Raspberry Pi 上的私人網站，用手機喚醒、監控及關閉 Windows 電腦，也能傳送檔案、與本機模型聊天，以及執行自行設定的 AI 代理。所有裝置都必須使用 Tailscale；網站不對外公開，也不提供區域網路直接存取。
 
 **實機驗證狀態：**安裝程式的完整流程、實體 Pi 上的版本更新與回復，以及 Android 瀏覽器，均尚未完成實機驗證。
+
+Windows 保留原有 `RaspberryAgent` 服務、排程、管線與目錄識別碼、防火牆規則名稱及安裝程式識別碼，讓升級沿用既有安裝與配對設定；產品顯示名稱為 RaspAgent。
 
 ## 需求
 
@@ -17,7 +19,7 @@
 
 ## 安裝 Pi Hub
 
-以下版本檔名均來自[發行工作流程](.github/workflows/release.yml)。工作流程只建立草稿；維護者發布版本後，使用者才能下載。請從 [Releases](https://github.com/ShiQu1218/raspberry-agent/releases) 下載，並在執行前核對 `SHA256SUMS`。
+以下版本檔名均來自[發行工作流程](.github/workflows/release.yml)。工作流程只建立草稿；維護者發布版本後，使用者才能下載。請從 [Releases](https://github.com/ShiQu1218/RaspAgent/releases) 下載，並在執行前核對 `SHA256SUMS`。
 
 ### 新的 Pi
 
@@ -53,7 +55,7 @@ sudo bash /usr/local/lib/raspagent/install.sh --finish
 Windows 安裝程式由 [packaging/windows/setup.iss](packaging/windows/setup.iss) 建置：
 
 1. 在電腦安裝並登入 Tailscale。
-2. 從發行版本下載並執行 `RaspberryAgentSetup.exe`，需要系統管理員權限。
+2. 從發行版本下載並執行 `RaspAgentSetup.exe`，需要系統管理員權限。
 3. 未簽署的安裝程式可能觸發 Windows SmartScreen，顯示「Windows 已保護您的電腦」。確認下載來源與校驗碼，且信任此檔案後，可選擇「其他資訊 → 仍要執行」。不要全面停用 SmartScreen。
 4. 輸入不含連接埠的 Hub HTTPS 網址與有效配對碼。精靈的配對步驟會顯示這兩項。
 5. 選擇是否讓 Tailscale 在 Windows 登入畫面持續執行，以及是否啟用網卡喚醒並關閉快速啟動。兩項變更都需要你的同意。BIOS 設定仍須手動調整。

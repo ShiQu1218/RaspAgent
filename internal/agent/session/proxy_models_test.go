@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/engines"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/engines"
 )
 
 func TestModelMetadataUsesSiblingAPI(t *testing.T) {

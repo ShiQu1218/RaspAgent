@@ -11,13 +11,13 @@ import (
 	"path"
 	"strings"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/enginehost"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/identity"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/ops"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/power"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/server"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/store"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/update"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/enginehost"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/power"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/server"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/update"
 	"gopkg.in/yaml.v3"
 )
 

@@ -8,10 +8,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/agentclient"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/identity"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/metrics"
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/ops"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/agentclient"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/metrics"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
 )
 
 func registerMetrics(mux *http.ServeMux, deps Deps, runner *ops.Runner) {

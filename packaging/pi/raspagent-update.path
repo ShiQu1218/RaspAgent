@@ -1,5 +1,5 @@
 [Unit]
-Description=Watch for an explicitly requested Raspberry Agent Hub update
+Description=Watch for an explicitly requested RaspAgent Hub update
 
 [Path]
 PathExists=/var/lib/raspagent/update/request.json

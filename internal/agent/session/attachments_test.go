@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/api"
+	"github.com/ShiQu1218/RaspAgent/internal/api"
 )
 
 func TestAgentAttachmentsStayInsideWorkingFolder(t *testing.T) {

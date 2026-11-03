@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ShiQu1218/raspberry-agent/internal/hub/ops"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -22,7 +22,7 @@ type Deps struct {
 type clientKey struct{}
 
 func New(d Deps) http.Handler {
-	s := mcp.NewServer(&mcp.Implementation{Name: "raspberry-agent", Version: "1"}, nil)
+	s := mcp.NewServer(&mcp.Implementation{Name: "RaspAgent", Version: "1"}, nil)
 	for name := range ToolClasses() {
 		mcp.AddTool(s, &mcp.Tool{Name: name, Description: "Run " + name + " under the stored client policy", InputSchema: toolSchema(name)}, func(ctx context.Context, _ *mcp.CallToolRequest, args map[string]any) (*mcp.CallToolResult, any, error) {
 			id, _ := ctx.Value(clientKey{}).(string)

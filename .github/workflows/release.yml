@@ -43,7 +43,7 @@ jobs:
         with:
           name: binaries
           path: dist
-      - name: Build RaspberryAgentSetup.exe
+      - name: Build RaspAgentSetup.exe
         shell: pwsh
         run: |
           choco install innosetup -y --no-progress
@@ -53,7 +53,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: installer
-          path: dist/RaspberryAgentSetup.exe
+          path: dist/RaspAgentSetup.exe
 
   image:
     needs: binaries

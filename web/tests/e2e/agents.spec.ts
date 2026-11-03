@@ -317,7 +317,7 @@ test.describe("setup area", () => {
   test("the nav keeps four items and old engine links still work", async ({ page }) => {
     await setup(page, newAgentMock());
     await page.goto("/#/engines");
-    await expect(page.getByRole("navigation", { name: "Raspberry Agent" }).getByRole("link")).toHaveText([
+    await expect(page.getByRole("navigation", { name: "RaspAgent" }).getByRole("link")).toHaveText([
       "PC",
       "Setup",
       "Chat",
@@ -450,7 +450,7 @@ test.describe("setup area", () => {
     await page
       .getByLabel("Import")
       .setInputFiles({ name: "x.json", mimeType: "application/json", buffer: Buffer.from("not json") });
-    await expect(page.getByRole("alert")).toContainText("not a Raspberry Agent export");
+    await expect(page.getByRole("alert")).toContainText("not a RaspAgent export");
     expect(mock.imported).toEqual([]);
   });
 });
