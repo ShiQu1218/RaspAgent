@@ -125,7 +125,7 @@ test("changing the local model starts a compatible task and keeps the preceding 
   expect(body).toMatchObject({ model: "qwen-3.8", messages: [{ role: "user", content: "Hi" }, { role: "assistant", content: "Hello" }, { role: "user", content: "Next" }] });
 });
 
-test("missing model end API never deletes task history", async ({ page }) => {
+test("ending a model preserves its history in a read-only conversation", async ({ page }) => {
   await modelChat(page, ["Keep history"]);
   await expect(page.getByTestId("message-assistant")).toHaveText("Keep history");
   const deletes: string[] = [];
@@ -133,7 +133,9 @@ test("missing model end API never deletes task history", async ({ page }) => {
   await page.getByRole("button", { name: "Task actions" }).click();
   await page.getByRole("button", { name: "End task", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "End task", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("keeping its history needs a server update");
+  await expect(page.getByText("This task has ended.", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("message-assistant")).toHaveText("Keep history");
+  await expect(page.getByLabel("Message", { exact: true })).toHaveCount(0);
   expect(deletes).toEqual([]);
 });
 

@@ -239,6 +239,20 @@ paths:
         "204": { description: Task deleted }
         "403": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
+  /work/{id}/end:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      x-op-class: control
+      operationId: endWork
+      summary: End a task and keep its history (human owner only)
+      responses:
+        '204':
+          description: Task ended, or already ended
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
   /work/{id}/events:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }

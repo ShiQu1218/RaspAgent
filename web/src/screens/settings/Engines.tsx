@@ -1,10 +1,12 @@
+import { useRoute } from "../../app/routes";
+import { Button, ScreenHeader } from "../../ui/primitives";
+import { useDrawerButton } from "../../app/Shell";
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError } from "../api/client";
-import type { components } from "../api/schema";
-import { ConfirmAction } from "../app/ConfirmAction";
-import { usePcReady } from "../app/LiveStatus";
-import { SetupTabs } from "../app/SetupTabs";
-import { fill, useI18n } from "../i18n";
+import { api, ApiError } from "../../api/client";
+import type { components } from "../../api/schema";
+import { ConfirmAction } from "../../app/ConfirmAction";
+import { usePcReady } from "../../app/LiveStatus";
+import { fill, useI18n } from "../../i18n";
 import { EngineForm } from "./EngineForm";
 
 type Engine = components["schemas"]["Engine"];
@@ -45,56 +47,55 @@ function EngineRow({ engine, onChanged, onEdit }: { engine: Engine; onChanged: (
   };
 
   return (
-    <li className="row engine" data-testid="engine-row">
-      <div className="row-head">
+    <li className="list-row settings-stack" data-testid="engine-row">
+      <div className="settings-actions">
         <div>
           <strong>{engine.name}</strong>
-          <p className="muted">
+          <p className="meta">
             {engine.host === "pc" ? e.form.hostPc : e.form.hostPi}
           </p>
         </div>
-        <span className={`pill pill-${state}`}>{e.state[state]}</span>
+        <span className="meta mono">{e.state[state]}</span>
       </div>
-      {engine.status.error && <p className="error-text">{engine.status.error}</p>}
-      {!reachable && <p className="muted">{t.pcOffFirst}</p>}
+      {engine.status.error && <p className="alert">{engine.status.error}</p>}
+      {!reachable && <p className="meta">{t.pcOffFirst}</p>}
       {failure && (
         <p role="alert" className="alert">
           {failure}
         </p>
       )}
-      <div className="row-actions">
+      <div className="settings-actions">
         {running ? (
-          <button type="button" className="button" disabled={busy} onClick={() => void act(() => api(`${path}/stop`, { method: "POST" }))}>
+          <Button type="button" disabled={busy} onClick={() => void act(() => api(`${path}/stop`, { method: "POST" }))}>
             {e.stop}
-          </button>
+          </Button>
         ) : (
-          <button
+          <Button
             type="button"
-            className="button primary"
+            variant="primary"
             disabled={busy || !reachable}
             onClick={() => void act(() => api(`${path}/start`, { method: "POST" }))}
           >
             {e.start}
-          </button>
+          </Button>
         )}
-        <button type="button" className="button" onClick={onEdit}>
+        <Button type="button" onClick={onEdit}>
           {e.edit}
-        </button>
-        <button type="button" className="button" onClick={() => void toggleLogs()}>
+        </Button>
+        <Button type="button" onClick={() => void toggleLogs()}>
           {logs ? e.hideOutput : e.showOutput}
-        </button>
+        </Button>
       </div>
       {logs && (
-        <pre className="logs" data-testid="engine-logs">
+        <div className="code-block"><pre className="mono" data-testid="engine-logs">
           {logs.length ? logs.join("\n") : e.noOutput}
-        </pre>
+        </pre></div>
       )}
       {!running && (
         <ConfirmAction
           label={e.remove}
           title={fill(e.removeTitle, { name: engine.name })}
           body={e.removeBody}
-          className="text-action"
           onConfirm={() => void act(() => api(path, { method: "DELETE" }))}
         />
       )}
@@ -103,10 +104,13 @@ function EngineRow({ engine, onChanged, onEdit }: { engine: Engine; onChanged: (
 }
 
 export function Engines() {
+  const menuButton = useDrawerButton();
   const { t } = useI18n();
   const [engines, setEngines] = useState<Engine[] | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [editing, setEditing] = useState<Engine | "new" | null>(null);
+  const editID = useRoute().params[1];
+  const editing = editID === "new" ? "new" : engines?.find((item) => item.id === editID) ?? null;
+  const setEditing = (item: Engine | "new" | null) => { location.hash = item ? `#/settings/models/${item === "new" ? "new" : encodeURIComponent(item.id)}` : "#/settings/models"; };
 
   const load = useCallback(async () => {
     try {
@@ -118,35 +122,35 @@ export function Engines() {
   }, [t]);
 
   useEffect(() => {
-    if (editing) return;
     void load();
     const timer = setInterval(() => void load(), POLL_MS);
     return () => clearInterval(timer);
-  }, [editing, load]);
+  }, [editID, load]);
 
   if (editing) {
-    return <EngineForm engine={editing === "new" ? null : editing} onDone={() => setEditing(null)} />;
+    return <EngineForm key={editID} engine={editing === "new" ? null : editing} onDone={() => setEditing(null)} />;
   }
   return (
-    <main className="screen">
-      <SetupTabs current="engines" />
-      <div className="screen-head">
-        <h1 className="screen-title">{t.engines.title}</h1>
-        <button type="button" className="button compact" onClick={() => setEditing("new")}>
-          {t.engines.add}
-        </button>
-      </div>
-      {failure && (
-        <p role="alert" className="alert">
-          {failure}
-        </p>
-      )}
-      {engines?.length === 0 && <p className="empty">{t.engines.empty}</p>}
-      <ul className="rows">
-        {engines?.map((engine) => (
-          <EngineRow key={engine.id} engine={engine} onChanged={() => void load()} onEdit={() => setEditing(engine)} />
-        ))}
-      </ul>
-    </main>
+    <>
+      <ScreenHeader menuButton={menuButton} />
+      <div className="page settings-page">
+        <div className="settings-actions">
+          <h1 className="headline">{t.engines.title}</h1>
+          <Button type="button" onClick={() => setEditing("new")}>
+            {t.engines.add}
+          </Button>
+        </div>
+        {failure && (
+          <p role="alert" className="alert">
+            {failure}
+          </p>
+        )}
+        {engines?.length === 0 && <p className="meta">{t.engines.empty}</p>}
+        <ul className="list-group">
+          {engines?.map((engine) => (
+            <EngineRow key={engine.id} engine={engine} onChanged={() => void load()} onEdit={() => setEditing(engine)} />
+          ))}
+        </ul>
+      </div></>
   );
 }

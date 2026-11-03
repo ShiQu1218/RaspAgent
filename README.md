@@ -1,4 +1,4 @@
-# Raspberry Agent
+# RaspAgent
 
 [繁體中文](README.zh-TW.md)
 
@@ -48,7 +48,7 @@ The installer downloads the Hub and service files, checks downloaded assets agai
 
 Open the HTTPS URL printed by the Pi installer, such as `https://<your-pi>.tailnet.ts.net`, from a device connected to Tailscale.
 
-The first visit opens a setup wizard: register the owner, install on Windows, pair with a code, check BIOS wake settings and test waking, then optionally add shared folders, engines and MCP access. You can leave and continue later from the same browser.
+The first visit has four steps: create the owner, connect your computer (installer, Raspberry Pi address and pairing code), test wake, then optionally add an AI assistant. Pairing advances automatically. Wake troubleshooting stays closed until requested or wake fails. Leave and resume from the drawer in the same browser. Folders, local models and external AI access live in Settings.
 
 The Windows installer is built from [packaging/windows/setup.iss](packaging/windows/setup.iss):
 
@@ -65,16 +65,16 @@ Pairing codes last 10 minutes, work once, and are invalidated after five failed 
 
 An **engine** serves a model through an OpenAI-compatible API. An **agent** uses ACP over standard input/output to carry out work. Nothing is hardcoded to LM Studio, Claude Code or Hermes: templates only pre-fill editable fields. Commands execute on the selected PC or Pi; saving a template does not install its software.
 
-### Engines
+### Local models
 
-In **Setup → Engines**, add an engine and choose its host.
+In **Settings → Local models**, add a local model and choose where it runs. Commands and URLs are under **Advanced**.
 
 - **LM Studio:** install LM Studio and make `lms` available to the signed-in PC user. Select the template. It uses `lms server start`, `lms server stop`, health URL `http://127.0.0.1:1234/v1/models`, API base `http://127.0.0.1:1234/v1`, and `lms load {model} --context-length {context} -y` with context length `64000`. Review, save and start it.
 - **Custom server:** enter a name, host, its actual start command, optional stop command, health URL and OpenAI-compatible API base. URLs must use a literal loopback address such as `127.0.0.1`, not `localhost` or a LAN address. Under Advanced, set an absolute working directory and model listing/loading commands if needed. Use `{model}` and `{context}` in the load command. Keep the server bound to loopback.
 
-### Agents
+### AI assistants
 
-In **Setup → Agents**, add an agent, review the command and host, press **Test**, then save. Test executes the draft command; use only commands you trust.
+In **Settings → AI assistants**, choose a template, review the command under **Advanced** and where it runs, press **Test**, then save. Test executes the draft command; use only commands you trust.
 
 - **Claude Code:** the template runs `npx --yes @agentclientprotocol/claude-agent-acp@0.100.0`. Node.js must be available on that host. Choose **Claude Code + local model** to pre-fill `ANTHROPIC_BASE_URL={apiRoot}`, `ANTHROPIC_AUTH_TOKEN=local` and `ANTHROPIC_MODEL={model}` under Advanced.
 - **Hermes:** it is optional and is not installed by the base installer. On the Pi, download `install-hermes.sh` from the release, inspect it, and replace the placeholder with an exact trusted tag or commit:
@@ -87,7 +87,7 @@ In **Setup → Agents**, add an agent, review the command and host, press **Test
 
 Pi agents and commands run as the unprivileged `raspagent-exec` account, separate from the Hub's `raspagent` account. PC agents run with the signed-in user's rights. Agents decide when to ask permission; a phone prompt is not a security boundary. Read [security](docs/security.md) before enabling them.
 
-In Chat, select an agent and then its own model or a local model; choose no agent for direct model chat. Local-model selection starts the engine and runs its configured load command. Only one local model runs at a time.
+In **New task**, choose an AI assistant or local model in the composer. Sending can wake the computer and start the model. Local-model selection starts the engine and runs its configured load command. Only one local model runs at a time.
 
 ## Features and limits
 
@@ -96,7 +96,15 @@ In Chat, select an agent and then its own model or a local model; choose no agen
 - Editable engines and ACP agents, model selection, streamed chat and agent permission prompts. No push notifications.
 - Shared-folder file uploads/downloads, folder zip transfer, new folders, camera uploads and chat attachments. No resumable transfers.
 - Text clipboard exchange by a human button press, with a signed-in PC user.
-- Per-client MCP tokens, permissions, website approvals and a 30-day audit log. MCP endpoint: `https://<your-pi>.tailnet.ts.net/mcp`. Create an AI client in Setup to get its token and a copyable Claude Code connection command.
+- Per-client MCP tokens, permissions, website approvals and a 30-day audit log. MCP endpoint: `https://<your-pi>.tailnet.ts.net/mcp`. Use **Settings → External AI access** to get its token and a copyable Claude Code connection command.
 - English and Traditional Chinese UI. One PC and one human owner; no screen viewing, remote login or forced power-off.
 
 [Troubleshooting](docs/troubleshooting.md) · [Security and vulnerability reports](docs/security.md) · [MIT license](LICENSE)
+
+## Website navigation
+
+The drawer contains **New task**, **Files**, **Computer**, **Needs approval** (when pending), **In progress**, **Recent**, and **Settings**. Each task has its own `#/work/:id` link. Ending a task keeps a read-only conversation. Idle model tasks appear under Recent.
+
+Settings (`#/settings`) groups AI assistants, local models, folders and uploads, language, computer and pairing, updates, and task history. External AI access, activity log, and backup and restore are marked Advanced. Use Backup and restore to export or import configuration; secret values must be entered again. Language is changed in Settings, and update apply and rollback remain confirmed actions.
+
+Task history is stored on the Raspberry Pi, by default for 90 days. Choose 30, 90, 365 days or forever in **Settings → Task history**; deleting all removes ended tasks only, after confirmation. Transcripts are plain text in the database; see [security](docs/security.md).

@@ -149,6 +149,36 @@ func registerWork(mux *http.ServeMux, deps Deps, manager *sessions.Manager, runn
 		}
 		return true
 	}
+	mux.HandleFunc("POST /api/v1/work/{id}/end", func(w http.ResponseWriter, r *http.Request) {
+		if !historyHuman(w, r) {
+			return
+		}
+		id := r.PathValue("id")
+		record, err := h.repo.Get(r.Context(), id)
+		if err != nil {
+			historyError(w, err)
+			return
+		}
+		if record.EndedAt != nil {
+			w.WriteHeader(204)
+			return
+		}
+		if run(w, r, "work_end", ops.Control, func(ctx context.Context) (any, error) {
+			if s, err := manager.Get(id); err == nil {
+				if err = s.Close(); err != nil {
+					return nil, err
+				}
+			}
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			if cancel := h.models[id]; cancel != nil {
+				cancel()
+			}
+			return nil, h.repo.End(ctx, id)
+		}) {
+			w.WriteHeader(204)
+		}
+	})
 	mux.HandleFunc("DELETE /api/v1/work/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if !historyHuman(w, r) {
 			return

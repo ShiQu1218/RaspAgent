@@ -1,3 +1,5 @@
+import { ScreenHeader } from "../ui/primitives";
+import { useDrawerButton } from "../app/Shell";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import type { components } from "../api/schema";
@@ -63,14 +65,14 @@ export function Approvals() {
   };
 
   return (
-    <main className="screen">
-      <h1 className="screen-title">{a.title}</h1>
+    <><ScreenHeader menuButton={useDrawerButton()} title={a.title} /><div className="page">
+      <h1 className="headline">{a.title}</h1>
       {failure && (
         <p role="alert" className="alert">
           {failure}
         </p>
       )}
-      {approvals?.length === 0 && <p className="empty">{a.empty}</p>}
+      {approvals?.length === 0 && <p className="meta">{a.empty}</p>}
       {approvals?.map((approval) => {
         const left = remaining(approval.expiresAt, now);
         return (
@@ -83,7 +85,7 @@ export function Approvals() {
             })}
             parameters={approval.params}
             note={
-              <p className={left ? "muted" : "error-text"} data-testid="approval-remaining">
+              <p className="mono" data-testid="approval-remaining">
                 {left ? fill(a.remaining, { time: left }) : a.expired}
               </p>
             }
@@ -93,6 +95,6 @@ export function Approvals() {
           />
         );
       })}
-    </main>
+    </div></>
   );
 }

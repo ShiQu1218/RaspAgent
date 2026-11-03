@@ -109,6 +109,13 @@ export async function routeAgents(page: Page, mock: AgentMock) {
         const limit = Number(url.searchParams.get("limit") ?? 30);
         return route.fulfill({ json: { items: records.slice(offset, offset + limit), nextBefore: records.length > offset + limit ? String(offset + limit) : null } });
       }
+      if (method === "POST" && parts[2] === "end") {
+        const task = records.find((item) => item.id === parts[1]);
+        if (!task) return route.fulfill({ status: 404 });
+        mock.work = [...mock.work.filter((item) => item.id !== task.id), { ...task, state: "ended", endedAt: new Date().toISOString() }];
+        mock.sessions = mock.sessions.filter((item) => item.id !== task.id);
+        return route.fulfill({ status: 204 });
+      }
       if (parts[2] === "events") {
         const after = Number(url.searchParams.get("after") ?? 0);
         const limit = Number(url.searchParams.get("limit") ?? 200);

@@ -343,28 +343,27 @@ test.describe("chat flow", () => {
 });
 
 test.describe("setup area", () => {
-  test("the nav keeps four items and old engine links still work", async ({ page }) => {
+  test("drawer navigation and old setup links use the new product", async ({ page }) => {
     await setup(page, newAgentMock());
     await page.goto("/#/engines");
-    await expect(page.getByRole("navigation", { name: "Raspberry Agent" }).getByRole("link")).toHaveText([
-      "PC",
-      "Setup",
-      "Chat",
-      "Files",
-    ]);
-    await expect(page.getByRole("button", { name: "Add engine" })).toBeVisible();
-    await page.getByRole("link", { name: "Agents" }).click();
-    await expect(page.getByRole("button", { name: "Add agent" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add local model" })).toBeVisible();
+    await page.getByTestId("open-drawer").click();
+    const nav = page.getByRole("navigation", { name: "RaspAgent" });
+    await expect(nav.getByRole("link")).toHaveText(["New task", "Files", "Computer", "Settings"]);
+    await nav.getByRole("link", { name: "Settings" }).click();
+    await page.getByRole("link", { name: "AI assistants" }).click();
+    await expect(page.getByRole("button", { name: "Add AI assistant" })).toBeVisible();
     await page.goto("/#/setup");
-    await expect(page.getByRole("button", { name: "Add agent" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add AI assistant" })).toBeVisible();
   });
 
   test("test button reports success and failure before saving", async ({ page }) => {
     const mock = newAgentMock({ agents: [] });
     await setup(page, mock);
     await page.goto("/#/agents");
-    await page.getByRole("button", { name: "Add agent" }).click();
-    await page.getByLabel("Name").fill("Broken");
+    await page.getByRole("button", { name: "Add AI assistant" }).click();
+    await page.getByLabel("Name", { exact: true }).fill("Broken");
+    await page.getByText("Advanced", { exact: true }).click();
     await page.getByLabel("Command", { exact: true }).fill("not-a-command");
     mock.testResult = { ok: false, error: "executable not found", output: "not-a-command: not found" };
     await page.getByRole("button", { name: "Test" }).click();
@@ -387,12 +386,12 @@ test.describe("setup area", () => {
     expect(mock.tested[0]).not.toHaveProperty("id");
   });
 
-  test("form opens with only name, command and where it runs; advanced fields are one tap away", async ({ page }) => {
+  test("form hides commands under Advanced", async ({ page }) => {
     await setup(page, newAgentMock({ agents: [] }));
     await page.goto("/#/agents");
-    await page.getByRole("button", { name: "Add agent" }).click();
-    await expect(page.getByLabel("Name")).toBeVisible();
-    await expect(page.getByLabel("Command", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Add AI assistant" }).click();
+    await expect(page.getByLabel("Name", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Command", { exact: true })).toBeHidden();
     await expect(page.getByLabel("Runs on")).toBeVisible();
     await expect(page.getByLabel("Working folder")).toBeHidden();
     await expect(page.getByText("may act without asking")).toBeVisible();
@@ -408,8 +407,8 @@ test.describe("setup area", () => {
     await setup(page, mock);
     await page.goto("/#/agents");
     await page.getByRole("button", { name: "Duplicate" }).click();
-    await expect(page.getByLabel("Name")).toHaveValue("Claude Code copy");
-    await page.getByLabel("Name").fill("Claude two");
+    await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Claude Code copy");
+    await page.getByLabel("Name", { exact: true }).fill("Claude two");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByTestId("agent-row").filter({ hasText: "Claude two" })).toBeVisible();
     expect(mock.agents).toHaveLength(2);
@@ -441,7 +440,7 @@ test.describe("setup area", () => {
     const dialog = page.getByRole("dialog");
     await expect(dialog).not.toContainText("hunter2");
     await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByRole("button", { name: "Add agent" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add AI assistant" })).toBeVisible();
     expect(mock.saved[0]).toMatchObject({
       confirmed: true,
       localModelEnv: { ANTHROPIC_BASE_URL: "{apiRoot}", ANTHROPIC_AUTH_TOKEN: "[set]", MY_API_KEY: "hunter2" },
@@ -452,7 +451,7 @@ test.describe("setup area", () => {
   test("export then import restores agents and lists values to re-enter", async ({ page }) => {
     const mock = newAgentMock();
     await setup(page, mock);
-    await page.goto("/#/agents");
+    await page.goto("/#/settings/backup");
     await page.getByRole("button", { name: "Export" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("commands may contain secrets");
@@ -468,6 +467,7 @@ test.describe("setup area", () => {
       .getByLabel("Import")
       .setInputFiles({ name: "setup.json", mimeType: "application/json", buffer: Buffer.from(text) });
     await expect(page.getByTestId("import-result")).toContainText("Claude Code: ANTHROPIC_AUTH_TOKEN");
+    await page.goto("/#/settings/assistants");
     await expect(page.getByTestId("agent-row").filter({ hasText: "Claude Code" })).toBeVisible();
     expect(mock.imported).toHaveLength(1);
   });
@@ -475,11 +475,11 @@ test.describe("setup area", () => {
   test("a file that is not an export is refused without calling the Hub", async ({ page }) => {
     const mock = newAgentMock();
     await setup(page, mock);
-    await page.goto("/#/agents");
+    await page.goto("/#/settings/backup");
     await page
       .getByLabel("Import")
       .setInputFiles({ name: "x.json", mimeType: "application/json", buffer: Buffer.from("not json") });
-    await expect(page.getByRole("alert")).toContainText("not a Raspberry Agent export");
+    await expect(page.getByRole("alert")).toContainText("not a RaspAgent export");
     expect(mock.imported).toEqual([]);
   });
 });

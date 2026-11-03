@@ -132,8 +132,8 @@ export function DrawerContent({ route, onNavigate }: { route: Route; onNavigate:
         </a>
       )}
       {[false, true].map((ended) => <div key={String(ended)}>
-      {tasks.some((task) => hasEnded(task) === ended) && <div className="drawer-group-title">{ended ? t.shell.recent : t.shell.inProgress}</div>}
-      {tasks.filter((task) => hasEnded(task) === ended).map((task) => (
+      {tasks.some((task) => (hasEnded(task) || (task.kind === "model" && task.state !== "working")) === ended) && <div className="drawer-group-title">{ended ? t.shell.recent : t.shell.inProgress}</div>}
+      {tasks.filter((task) => (hasEnded(task) || (task.kind === "model" && task.state !== "working")) === ended).map((task) => (
         <a
           key={task.id}
           className="drawer-link"

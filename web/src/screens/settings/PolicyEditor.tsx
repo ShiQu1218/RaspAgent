@@ -1,7 +1,8 @@
+import { Button } from "../../ui/primitives";
 import { useState } from "react";
-import { api, ApiError } from "../api/client";
-import type { components } from "../api/schema";
-import { fill, useI18n } from "../i18n";
+import { api, ApiError } from "../../api/client";
+import type { components } from "../../api/schema";
+import { fill, useI18n } from "../../i18n";
 
 type Policy = components["schemas"]["AiPolicy"];
 type Decision = components["schemas"]["PolicyDecision"];
@@ -38,11 +39,11 @@ export function PolicyEditor({ clientId, clientName, policy, onSaved }: Props) {
 
   const risky = CAN_RUN_PROGRAMS.some((name) => draft[name] === "allow");
   return (
-    <div className="policy">
+    <div className="settings-stack">
       {CLASSES.map((name) => (
-        <label key={name} className="policy-row">
+        <label key={name} className="field">
           <span>{p.classes[name]}</span>
-          <select
+          <select className="input"
             value={draft[name]}
             onChange={(e) => {
               setDraft({ ...draft, [name]: e.target.value as Decision });
@@ -55,12 +56,12 @@ export function PolicyEditor({ clientId, clientName, policy, onSaved }: Props) {
           </select>
         </label>
       ))}
-      <div className="policy-row" data-testid="policy-permission-admin">
+      <div className="field" data-testid="policy-permission-admin">
         <span>{p.admin}</span>
         <strong>{p.never}</strong>
       </div>
       {risky && (
-        <p className="note" data-testid="risk-warning">
+        <p className="alert" data-testid="risk-warning">
           {fill(p.warning, { client: clientName })}
         </p>
       )}
@@ -70,13 +71,13 @@ export function PolicyEditor({ clientId, clientName, policy, onSaved }: Props) {
         </p>
       )}
       {saved && (
-        <p className="success" role="status">
+        <p className="meta" role="status">
           {p.saved}
         </p>
       )}
-      <button type="button" className="button" onClick={() => void save()}>
+      <Button type="button" onClick={() => void save()}>
         {t.save}
-      </button>
+      </Button>
     </div>
   );
 }

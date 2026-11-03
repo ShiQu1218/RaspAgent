@@ -1,9 +1,12 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { api, ApiError, type PcStatus } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useLiveStatus } from "../../app/LiveStatus";
 import { fill, useI18n } from "../../i18n";
-import { NewToken } from "../AIClients";
+import { Progress } from "../../ui/Progress";
+import { AgentForm } from "../settings/AgentForm";
+import { useDrawerButton } from "../../app/Shell";
+import { Button, Disclosure, ScreenHeader } from "../../ui/primitives";
 import { finishWizard, saveWizardStep, wizardStep, WIZARD_STEPS, type WizardStep } from "./progress";
 
 type Schemas = components["schemas"];
@@ -33,17 +36,19 @@ function OwnerStep({ onNext }: { onNext: () => void }) {
           {failure}
         </p>
       )}
-      <button type="button" className="button primary" onClick={() => void claim()}>
+      <Button type="button" variant="primary" onClick={() => void claim()}>
         {w.ownerAction}
-      </button>
+      </Button>
     </>
   );
 }
 
-function PairStep({ onNext }: { onNext: () => void }) {
+export function PairStep({ onNext }: { onNext?: () => void }) {
   const { t } = useI18n();
   const w = t.wizard;
-  const paired = useLiveStatus().status?.pc.state !== "unpaired";
+  const state = useLiveStatus().status?.pc.state;
+  const paired = !!state && state !== "unpaired";
+  useEffect(() => { if (paired) onNext?.(); }, [paired, onNext]);
   const [pairing, setPairing] = useState<{ code: string; expiresAt: string } | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [failure, setFailure] = useState<string | null>(null);
@@ -63,23 +68,14 @@ function PairStep({ onNext }: { onNext: () => void }) {
     }
   };
 
-  if (paired) {
-    return (
-      <>
-        <p className="success" role="status">
-          {w.paired}
-        </p>
-        <button type="button" className="button primary" onClick={onNext}>
-          {w.next}
-        </button>
-      </>
-    );
-  }
   const secondsLeft = pairing ? Math.ceil((new Date(pairing.expiresAt).getTime() - now) / 1000) : 0;
   return (
     <>
+      <p>{w.agentBody}</p>
+      <a className="btn" href={RELEASES_URL} target="_blank" rel="noreferrer">{w.agentDownload}</a>
+      <Disclosure summary={t.work.details}><p className="meta">{w.agentSmartScreen}</p></Disclosure>
       <p>{w.pairBody}</p>
-      <pre className="command" data-testid="hub-address">
+      <pre className="mono" data-testid="hub-address">
         {location.origin}
       </pre>
       {failure && (
@@ -89,18 +85,18 @@ function PairStep({ onNext }: { onNext: () => void }) {
       )}
       {pairing && secondsLeft > 0 && (
         <>
-          <p className="pairing-code" data-testid="pairing-code">
+          <p className="headline mono" data-testid="pairing-code">
             {pairing.code}
           </p>
-          <p className="muted" data-testid="pairing-countdown">
+          <p className="meta" data-testid="pairing-countdown">
             {fill(w.pairLeft, { time: `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}` })}
           </p>
         </>
       )}
-      {pairing && secondsLeft <= 0 && <p className="error-text">{w.pairExpired}</p>}
-      <button type="button" className={pairing ? "button" : "button primary"} onClick={() => void issue()}>
+      {pairing && secondsLeft <= 0 && <p className="alert">{w.pairExpired}</p>}
+      <Button type="button" variant={pairing ? "secondary" : "primary"} onClick={() => void issue()}>
         {pairing ? w.pairRenew : t.action.pair}
-      </button>
+      </Button>
     </>
   );
 }
@@ -127,18 +123,18 @@ function WakeStep({ onNext }: { onNext: () => void }) {
   return (
     <>
       <p>{w.wakeBody}</p>
-      <ul className="checks">
+      {(failure || state === "wake-timeout") ? <ul>
         <li>{t.checks.bios}</li>
         <li>{t.checks.cable}</li>
         <li>{t.checks.lan}</li>
-      </ul>
+      </ul> : <Disclosure summary={t.checks.title}><ul><li>{t.checks.bios}</li><li>{t.checks.cable}</li><li>{t.checks.lan}</li></ul></Disclosure>}
       {online && (
-        <p className="success" role="status">
+        <p className="meta" role="status">
           {tested ? w.wakeWorked : w.wakeOn}
         </p>
       )}
       {state === "waking" && (
-        <p className="muted" role="status">
+        <p className="meta" role="status">
           {t.next.waking}
         </p>
       )}
@@ -153,76 +149,13 @@ function WakeStep({ onNext }: { onNext: () => void }) {
         </p>
       )}
       {!online && (
-        <button type="button" className="button primary" disabled={state === "waking"} onClick={() => void test()}>
+        <Button type="button" variant="primary" disabled={state === "waking"} onClick={() => void test()}>
           {w.wakeTest}
-        </button>
+        </Button>
       )}
-      <button type="button" className="button" onClick={onNext}>
+      <Button type="button" onClick={onNext}>
         {online ? w.next : w.skip}
-      </button>
-    </>
-  );
-}
-
-function McpStep({ onNext }: { onNext: () => void }) {
-  const { t } = useI18n();
-  const w = t.wizard;
-  const [name, setName] = useState(w.mcpDefaultName);
-  const [created, setCreated] = useState<Schemas["AiClientCreated"] | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
-
-  const create = async (event: FormEvent) => {
-    event.preventDefault();
-    setFailure(null);
-    try {
-      setCreated(await api<Schemas["AiClientCreated"]>("/ai-clients", { method: "POST", body: { name: name.trim() } }));
-    } catch (error) {
-      setFailure(error instanceof ApiError ? error.message : t.error.unreachable);
-    }
-  };
-
-  return (
-    <>
-      <p>{w.mcpBody}</p>
-      {failure && (
-        <p role="alert" className="alert">
-          {failure}
-        </p>
-      )}
-      {created ? (
-        <NewToken created={created} onDone={onNext} />
-      ) : (
-        <>
-          <form className="form" onSubmit={(event) => void create(event)}>
-            <label>
-              {t.ai.newName}
-              <input required maxLength={64} value={name} onChange={(e) => setName(e.target.value)} />
-            </label>
-            <button type="submit" className="button primary" disabled={!name.trim()}>
-              {t.ai.create}
-            </button>
-          </form>
-          <button type="button" className="button" onClick={onNext}>
-            {w.skip}
-          </button>
-        </>
-      )}
-    </>
-  );
-}
-
-/** Optional steps point to the real screen, and the banner brings the person back here. */
-function LinkStep({ body, href, label, onNext }: { body: string; href: string; label: string; onNext: () => void }) {
-  const { t } = useI18n();
-  return (
-    <>
-      <p>{body}</p>
-      <a className="button link-button" href={href}>
-        {label}
-      </a>
-      <button type="button" className="button primary" onClick={onNext}>
-        {t.wizard.next}
-      </button>
+      </Button>
     </>
   );
 }
@@ -230,13 +163,14 @@ function LinkStep({ body, href, label, onNext }: { body: string; href: string; l
 export function Wizard() {
   const { t } = useI18n();
   const w = t.wizard;
+  const menuButton = useDrawerButton();
   const [step, setStep] = useState<WizardStep | null>(wizardStep);
 
   useEffect(() => {
     if (step) return;
     // A recorded owner means this step already happened, possibly on another device.
     api<Schemas["SetupState"]>("/setup").then(
-      (state) => setStep(state.step === "owner" ? "owner" : "agent"),
+      (state) => setStep(state.step === "owner" ? "owner" : "pair"),
       () => setStep("owner"),
     );
   }, [step]);
@@ -245,7 +179,7 @@ export function Wizard() {
     if (step) saveWizardStep(step);
   }, [step]);
 
-  if (!step) return <main className="screen" aria-busy="true" />;
+  if (!step) return <><ScreenHeader menuButton={menuButton} /><div className="page" aria-busy="true" /></>;
 
   const index = WIZARD_STEPS.indexOf(step);
   const next = () => {
@@ -255,40 +189,27 @@ export function Wizard() {
       return;
     }
     finishWizard();
-    location.hash = "#/home";
+    location.hash = "#/";
   };
 
   const body = {
     owner: <OwnerStep onNext={next} />,
-    agent: (
-      <>
-        <p>{w.agentBody}</p>
-        <a className="button link-button" href={RELEASES_URL} target="_blank" rel="noopener noreferrer">
-          {w.agentDownload}
-        </a>
-        <p className="note">{w.agentSmartScreen}</p>
-        <button type="button" className="button primary" onClick={next}>
-          {w.next}
-        </button>
-      </>
-    ),
     pair: <PairStep onNext={next} />,
     wake: <WakeStep onNext={next} />,
-    shares: <LinkStep body={w.sharesBody} href="#/shares" label={w.sharesLink} onNext={next} />,
-    engine: <LinkStep body={w.engineBody} href="#/engines" label={w.engineLink} onNext={next} />,
-    mcp: <McpStep onNext={next} />,
+    assistant: <><AgentForm embedded agent={null} onDone={next} /><Button onClick={next}>{w.skip}</Button></>,
   }[step];
 
   return (
-    <main className="screen wizard">
-      <p className="muted" data-testid="wizard-progress">
+    <><ScreenHeader menuButton={menuButton} /><div className="page settings-page">
+      <p className="meta" data-testid="wizard-progress">
         {fill(w.progress, { step: String(index + 1), total: String(WIZARD_STEPS.length) })}
       </p>
-      <h1 className="screen-title">{w.titles[step]}</h1>
+      <Progress label={fill(w.progress, { step: String(index + 1), total: String(WIZARD_STEPS.length) })} percent={(index + 1) / WIZARD_STEPS.length * 100} />
+      <h1 className="headline">{w.titles[step]}</h1>
       {body}
-      <a className="text-action" href="#/home">
+      <a className="btn btn-ghost" href="#/home">
         {w.leave}
       </a>
-    </main>
+    </div></>
   );
 }

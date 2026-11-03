@@ -2,30 +2,41 @@ import "@fontsource/public-sans/400.css";
 import "@fontsource/public-sans/600.css";
 import "@fontsource/jetbrains-mono/500.css";
 import "@fontsource/jetbrains-mono/600.css";
-import "./styles.css";
 import "./ui/tokens.css";
 import "./ui/ui.css";
 import { StrictMode, useEffect, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import { LiveStatusProvider, useLiveStatus } from "./app/LiveStatus";
 import { useRoute, type Route } from "./app/routes";
-import { Shell, useDrawerButton } from "./app/Shell";
-import { I18nProvider, useI18n } from "./i18n";
-import { Activity } from "./screens/Activity";
-import { Agents } from "./screens/Agents";
-import { AIClients } from "./screens/AIClients";
+import { Shell } from "./app/Shell";
+import { I18nProvider } from "./i18n";
+import { Activity } from "./screens/settings/Activity";
+import { Agents } from "./screens/settings/Agents";
+import { AIClients } from "./screens/settings/AIClients";
 import { Approvals } from "./screens/Approvals";
 import { NewTask } from "./screens/work/NewTask";
 import { Conversation } from "./screens/work/Conversation";
-import { Engines } from "./screens/Engines";
+import { Engines } from "./screens/settings/Engines";
 import { FilesScreen } from "./screens/files/FilesScreen";
 import { Computer } from "./screens/computer/Computer";
 import { wizardFinished, wizardStep } from "./screens/Setup/progress";
 import { Wizard } from "./screens/Setup/Wizard";
-import { Shares } from "./screens/Shares";
-import { ScreenHeader } from "./ui/primitives";
+import { Shares } from "./screens/settings/Shares";
+import { UploadSettings } from "./screens/settings/UploadSettings";
+import { Backup } from "./screens/settings/Backup";
+import { SettingsIndex } from "./screens/settings/SettingsIndex";
+import { Language } from "./screens/settings/Language";
+import { History } from "./screens/settings/History";
+import { ComputerSettings } from "./screens/settings/ComputerSettings";
+import { Updates } from "./screens/settings/Updates";
+import "./screens/settings/settings.css";
 
 const SETTINGS: Record<string, ComponentType> = {
+  language: Language,
+  history: History,
+  computer: ComputerSettings,
+  updates: Updates,
+  backup: Backup,
   assistants: Agents,
   models: Engines,
   folders: Shares,
@@ -48,20 +59,8 @@ function screenFor(route: Route): ComponentType {
     case "welcome":
       return Wizard;
     case "settings":
-      return SETTINGS[route.params[0] ?? ""] ?? Agents;
+      return route.params[0] === "folders" && route.params[1] === "uploads" ? UploadSettings : SETTINGS[route.params[0] ?? ""] ?? SettingsIndex;
   }
-}
-
-/** Gives a screen not yet rebuilt a way to open the drawer. */
-function LegacyFrame({ Screen }: { Screen: ComponentType }) {
-  const menuButton = useDrawerButton();
-  const { t } = useI18n();
-  return (
-    <>
-      <ScreenHeader menuButton={menuButton} title={t.product} />
-      <Screen />
-    </>
-  );
 }
 
 function App() {
@@ -75,7 +74,7 @@ function App() {
     if (setupComplete === false && !wizardStep() && !wizardFinished()) location.hash = "#/welcome";
   }, [setupComplete]);
   const Screen = screenFor(route);
-  return <Shell route={route}>{["welcome", "files", "computer", "new", "work"].includes(route.name) ? <Screen /> : <LegacyFrame Screen={Screen} />}</Shell>;
+  return <Shell route={route}><Screen /></Shell>;
 }
 
 createRoot(document.getElementById("root")!).render(

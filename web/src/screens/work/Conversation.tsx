@@ -105,8 +105,7 @@ function ModelConversation({ work }: { work: Work }) {
       try { await sendModel({ ...(sameModel ? { workId: work.id } : {}), engineId: work.agentId, messages: [...messages, { role: "user", content: text }], ...(model ? { model } : {}), ...(reasoning ? { reasoning } : {}) }, (id) => { if (!sameModel) location.hash = `#/work/${encodeURIComponent(id)}`; }); }
       catch (error) { setError(error instanceof Error ? error.message : t.error.unreachable); throw error; }
     } : undefined} onStop={() => stopModel(work.id)}
-    // shortcut: model tasks have no end operation that preserves history; connect it when the API provides it.
-    onEnd={async () => { throw new Error(t.work.modelEndUnavailable); }} />;
+    onEnd={async () => { await api(`/work/${encodeURIComponent(work.id)}/end`, { method: "POST" }); stopModel(work.id); workChanged(); }} />;
 }
 
 function ConversationView({ work, state, ended, error, progress, answering, onAnswer, onOption, onEffort, onSend, onStop, onEnd }: {

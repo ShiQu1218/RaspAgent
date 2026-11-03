@@ -1,8 +1,10 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { Sheet } from "../../ui/Sheet";
+import { Button } from "../../ui/primitives";
+import { useEffect, useState } from "react";
 import { api, ApiError } from "../../api/client";
 import type { components } from "../../api/schema";
 import { fill, useI18n } from "../../i18n";
-import { displayLocation, fileQuery, joinPath, parentPath, type FileLocation } from "./transfer";
+import { displayLocation, fileQuery, joinPath, parentPath, type FileLocation } from "../files/transfer";
 
 type Entry = components["schemas"]["FileEntry"];
 
@@ -17,19 +19,14 @@ interface Props {
 export function DestinationPicker({ title, shares, initial, onPick, onCancel }: Props) {
   const { t } = useI18n();
   const f = t.files;
-  const dialog = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
+  const [trigger] = useState(() => document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  useEffect(() => () => trigger?.focus(), [trigger]);
   const startsInShare = shares.includes(initial.share);
   const [share, setShare] = useState(startsInShare ? initial.share : (shares[0] ?? ""));
   const [folder, setFolder] = useState(startsInShare ? initial.folder : "");
   const [folders, setFolders] = useState<string[]>([]);
   const [name, setName] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
-
-  useEffect(() => {
-    const element = dialog.current;
-    if (element && !element.open) element.showModal();
-  }, []);
 
   const message = (error: unknown) => {
     if (error instanceof ApiError && error.code === "invalid_name") return f.invalidName;
@@ -70,12 +67,11 @@ export function DestinationPicker({ title, shares, initial, onPick, onCancel }: 
   };
 
   return (
-    <dialog ref={dialog} className="sheet" aria-labelledby={titleId} onCancel={onCancel}>
-      <h2 id={titleId}>{title}</h2>
+    <Sheet title={title} onClose={onCancel}>
       {shares.length > 1 && (
         <label>
           {f.share}
-          <select
+          <select className="input"
             value={share}
             onChange={(e) => {
               setShare(e.target.value);
@@ -88,29 +84,29 @@ export function DestinationPicker({ title, shares, initial, onPick, onCancel }: 
           </select>
         </label>
       )}
-      <p className="picker-path" data-testid="picker-path">
+      <p className="mono" data-testid="picker-path">
         {displayLocation({ share, folder })}
       </p>
-      <div className="picker-folders">
+      <div className="settings-stack">
         {folder && (
-          <button type="button" className="text-action" onClick={() => open(parentPath(folder))}>
+          <Button type="button" onClick={() => open(parentPath(folder))}>
             {f.up}
-          </button>
+          </Button>
         )}
         {folders.map((candidate) => (
-          <button key={candidate} type="button" className="picker-folder" onClick={() => open(joinPath(folder, candidate))}>
+          <Button key={candidate} type="button" onClick={() => open(joinPath(folder, candidate))}>
             {candidate}
-          </button>
+          </Button>
         ))}
       </div>
-      <div className="picker-new">
+      <div className="settings-actions">
         <label>
           {f.newFolder}
-          <input autoCapitalize="off" value={name} onChange={(e) => setName(e.target.value)} />
+          <input className="input" autoCapitalize="off" value={name} onChange={(e) => setName(e.target.value)} />
         </label>
-        <button type="button" className="button" disabled={!name.trim()} onClick={() => void create()}>
+        <Button type="button" disabled={!name.trim()} onClick={() => void create()}>
           {f.create}
-        </button>
+        </Button>
       </div>
       {failure && (
         <p role="alert" className="alert">
@@ -118,13 +114,13 @@ export function DestinationPicker({ title, shares, initial, onPick, onCancel }: 
         </p>
       )}
       <div className="sheet-actions">
-        <button type="button" className="button" onClick={onCancel}>
+        <Button type="button" onClick={onCancel}>
           {t.action.cancel}
-        </button>
-        <button type="button" className="button primary" onClick={() => onPick({ share, folder })}>
+        </Button>
+        <Button type="button" variant="primary" onClick={() => onPick({ share, folder })}>
           {f.useFolder}
-        </button>
+        </Button>
       </div>
-    </dialog>
+    </Sheet>
   );
 }

@@ -160,7 +160,7 @@ test("token appears once with a copy action and an MCP setup snippet", async ({ 
   await setup(page);
   await page.goto("/#/ai");
   await page.getByLabel("New AI name").fill("Hermes");
-  await page.getByRole("button", { name: "Create token" }).click();
+  await page.getByRole("button", { name: "Create access key" }).click();
   const shown = page.getByTestId("new-token");
   await expect(shown).toContainText("secret-token-value");
   await expect(shown).toContainText("claude mcp add");
@@ -176,7 +176,7 @@ test("shared folders can be added and removed", async ({ page }) => {
   const { mock } = await setup(page);
   await page.goto("/#/shares");
   await page.getByLabel("Folder name").fill("Photos");
-  await page.getByLabel("Folder path on the PC").fill("D:\\Photos");
+  await page.getByLabel("Folder path on the computer").fill("D:\\Photos");
   await page.getByRole("button", { name: "Add folder" }).click();
   await expect(page.getByTestId("share-row")).toHaveCount(2);
   expect(mock.savedShares.at(-1)).toEqual([
