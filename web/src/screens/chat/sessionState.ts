@@ -6,6 +6,7 @@ export interface SessionEvent {
 export interface StoredPrompt {
   text: string;
   afterSeq: number;
+  attachments?: string[];
 }
 export interface PermissionOption {
   optionId: string;
@@ -31,7 +32,7 @@ export interface ConfigOption {
   options: { value: string; name: string }[];
 }
 export type Item =
-  | { type: "user"; text: string }
+  | { type: "user"; text: string; attachments?: string[] }
   | { type: "assistant"; text: string }
   | { type: "thought"; text: string }
   | { type: "tool"; id: string; title: string; status: string };
@@ -71,6 +72,8 @@ export function initialState(prompts: StoredPrompt[], busy: boolean): SessionSta
     output: null,
   };
 }
+
+const promptItem = (prompt: StoredPrompt): Item => ({ type: "user", text: prompt.text, attachments: prompt.attachments });
 
 function appendChunk(timeline: Item[], type: "assistant" | "thought", text: string): Item[] {
   const last = timeline[timeline.length - 1];
@@ -121,7 +124,7 @@ function applyEvent(state: SessionState, event: SessionEvent): SessionState {
     ...state,
     lastSeq: event.seq,
     queued: state.queued.filter((prompt) => prompt.afterSeq >= event.seq),
-    timeline: [...state.timeline, ...placed.map((prompt): Item => ({ type: "user", text: prompt.text }))],
+    timeline: [...state.timeline, ...placed.map(promptItem)],
   };
   const data = (event.data ?? {}) as RawEvent;
   switch (event.kind) {
@@ -180,7 +183,7 @@ export function reduceSession(state: SessionState, action: SessionAction): Sessi
 
 /** Everything to show, with prompts no event has followed yet at the end. */
 export function visibleItems(state: SessionState): Item[] {
-  return [...state.timeline, ...state.queued.map((prompt): Item => ({ type: "user", text: prompt.text }))];
+  return [...state.timeline, ...state.queued.map(promptItem)];
 }
 
 /** A prompt no event has followed yet means work is still running, even right after a reload. */

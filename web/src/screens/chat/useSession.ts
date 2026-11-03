@@ -85,8 +85,8 @@ export function useSession(session: AgentSession) {
   }, [id]);
 
   const addPrompt = useCallback(
-    (text: string) => {
-      const prompt: StoredPrompt = { text, afterSeq: lastSeq.current };
+    (text: string, attachments: string[] = []) => {
+      const prompt: StoredPrompt = { text, afterSeq: lastSeq.current, ...(attachments.length ? { attachments } : {}) };
       localStorage.setItem(promptsKey(id), JSON.stringify([...loadPrompts(id), prompt]));
       dispatch({ type: "prompt", prompt });
       return prompt;

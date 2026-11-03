@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useI18n } from "../../i18n";
+import { AttachmentPicker, type Attachment } from "./AttachmentPicker";
 import { CommandList } from "./CommandList";
 import { PromptCard } from "./PromptCard";
 import { effortValues, isWorking, visibleItems, type ConfigOption } from "./sessionState";
@@ -33,6 +34,9 @@ export function SessionView({ session, onNew }: { session: AgentSession; onNew: 
   const [actionFailure, setActionFailure] = useState<string | null>(null);
   const [answering, setAnswering] = useState(false);
   const [effort, setEffort] = useState("");
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [attachmentsBlocked, setAttachmentsBlocked] = useState(false);
+  const [pickerKey, setPickerKey] = useState(0);
   const end = useRef<HTMLDivElement>(null);
 
   const path = `/sessions/${encodeURIComponent(session.id)}`;
@@ -50,11 +54,17 @@ export function SessionView({ session, onNew }: { session: AgentSession; onNew: 
 
   const report = (error: unknown) => setActionFailure(error instanceof ApiError ? error.message : t.error.unreachable);
 
-  const sendText = async (text: string) => {
+  const onAttachments = useCallback((ready: Attachment[], blocked: boolean) => {
+    setAttachments(ready);
+    setAttachmentsBlocked(blocked);
+  }, []);
+
+  const sendText = async (text: string, attached: Attachment[] = []) => {
     setActionFailure(null);
-    const prompt = addPrompt(text);
+    const prompt = addPrompt(text, attached.map((attachment) => attachment.name));
     try {
-      await api(`${path}/prompt`, { method: "POST", body: { text } });
+      const body = { text, ...(attached.length ? { attachments: attached } : {}) };
+      await api(`${path}/prompt`, { method: "POST", body });
     } catch (error) {
       dropPrompt(prompt);
       report(error);
@@ -65,9 +75,12 @@ export function SessionView({ session, onNew }: { session: AgentSession; onNew: 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const text = input.trim();
-    if (!text || working) return;
+    if (!text || working || attachmentsBlocked) return;
     setInput("");
-    sendText(text).catch(() => setInput(text));
+    sendText(text, attachments).then(
+      () => setPickerKey((key) => key + 1),
+      () => setInput(text),
+    );
   };
 
   const setOption = (optionId: string, value: string) => {
@@ -143,6 +156,7 @@ export function SessionView({ session, onNew }: { session: AgentSession; onNew: 
           return (
             <p key={index} className={`message ${item.type}`} data-testid={`message-${item.type}`}>
               {item.text}
+              {item.type === "user" && item.attachments && <span className="message-attachments">{item.attachments.join(", ")}</span>}
             </p>
           );
         })}
@@ -176,6 +190,7 @@ export function SessionView({ session, onNew }: { session: AgentSession; onNew: 
       {!ended && (
         <div className="composer-area">
           <CommandList commands={state.commands} input={input} onPick={(name) => setInput(`/${name} `)} />
+          <AttachmentPicker key={pickerKey} sessionId={session.id} onChange={onAttachments} />
           <form className="composer" onSubmit={submit}>
             <label className="composer-field">
               <span className="sr-only">{t.chat.message}</span>
@@ -186,7 +201,7 @@ export function SessionView({ session, onNew }: { session: AgentSession; onNew: 
                 {t.chat.stop}
               </button>
             ) : (
-              <button type="submit" className="button primary" disabled={!input.trim()}>
+              <button type="submit" className="button primary" disabled={!input.trim() || attachmentsBlocked}>
                 {t.chat.send}
               </button>
             )}

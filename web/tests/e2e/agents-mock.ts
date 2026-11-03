@@ -31,6 +31,7 @@ export interface AgentMock {
   saved: Record<string, unknown>[];
   tested: Record<string, unknown>[];
   prompts: string[];
+  promptBodies: Schemas["SessionPrompt"][];
   answers: { requestId: string; optionId: string }[];
   configs: { optionId: string; value: string }[];
   closed: string[];
@@ -54,6 +55,7 @@ export function newAgentMock(overrides: Partial<AgentMock> = {}): AgentMock {
     saved: [],
     tested: [],
     prompts: [],
+    promptBodies: [],
     answers: [],
     configs: [],
     closed: [],
@@ -179,6 +181,7 @@ export async function routeAgents(page: Page, mock: AgentMock) {
       }
       case "prompt":
         mock.prompts.push(body().text as string);
+        mock.promptBodies.push(body() as unknown as Schemas["SessionPrompt"]);
         session.state = "working";
         return route.fulfill({ status: 202, body: "" });
       case "cancel":

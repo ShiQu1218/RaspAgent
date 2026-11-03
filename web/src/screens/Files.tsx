@@ -1,18 +1,16 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import type { components } from "../api/schema";
-import { ConfirmAction, ConfirmDialog } from "../app/ConfirmAction";
-import { usePcReady } from "../app/LiveStatus";
+import { ConfirmAction } from "../app/ConfirmAction";
+import { useLiveStatus } from "../app/LiveStatus";
 import { fill, useI18n } from "../i18n";
+import { Clipboard } from "./files/Clipboard";
+import { fileQuery, joinPath, parentPath, type UploadSettings } from "./files/transfer";
+import { UploadPanel } from "./files/UploadPanel";
+import { UploadLocations } from "./UploadSettings";
 
 type Entry = components["schemas"]["FileEntry"];
 type Share = components["schemas"]["Share"];
-
-type Upload =
-  | { phase: "sending"; file: File; percent: number }
-  | { phase: "conflict"; file: File }
-  | { phase: "failed"; file: File }
-  | { phase: "done"; file: File };
 
 function size(bytes: number) {
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
@@ -20,49 +18,36 @@ function size(bytes: number) {
   return `${Math.ceil(bytes / 1024)} KB`;
 }
 
-const join = (folder: string, name: string) => (folder ? `${folder}/${name}` : name);
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "short", timeStyle: "short", hourCycle: "h23" });
-
-/** XMLHttpRequest because fetch still cannot report upload progress. */
-function sendFile(url: string, file: File, onProgress: (percent: number) => void): Promise<number> {
-  return new Promise((resolve) => {
-    const request = new XMLHttpRequest();
-    request.open("PUT", url);
-    request.setRequestHeader("Content-Type", "application/octet-stream");
-    request.upload.onprogress = (event) => {
-      if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
-    };
-    request.onload = () => resolve(request.status);
-    request.onerror = () => resolve(0);
-    request.onabort = () => resolve(0);
-    request.send(file);
-  });
-}
 
 export function Files() {
   const { t } = useI18n();
   const f = t.files;
-  const pcReady = usePcReady();
+  const { status, unreachable } = useLiveStatus();
+  const pcState = status?.pc.state;
+  // Files are served by the PC service, so they work before anyone signs in.
+  const pcOnline = !unreachable && (pcState === "online-ready" || pcState === "online-no-session");
   const [shares, setShares] = useState<Share[] | null>(null);
   const [share, setShare] = useState("");
   const [folder, setFolder] = useState("");
   const [entries, setEntries] = useState<Entry[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
-  const [upload, setUpload] = useState<Upload | null>(null);
-  const picker = useRef<HTMLInputElement>(null);
+  const [settings, setSettings] = useState<UploadSettings>({});
+  const [view, setView] = useState<"files" | "locations" | "clipboard">("files");
 
   const current = share || shares?.[0]?.name || "";
 
   useEffect(() => {
-    if (!pcReady) return;
+    if (!pcOnline) return;
     api<Share[]>("/shares").then(setShares, () => setFailure(t.error.unreachable));
-  }, [pcReady, t]);
+    // Without saved settings, uploads simply go to the open folder.
+    api<UploadSettings>("/settings/uploads").then(setSettings, () => setSettings({}));
+  }, [pcOnline, t]);
 
   const load = useCallback(async () => {
     if (!current) return;
-    const query = new URLSearchParams({ share: current, ...(folder ? { path: folder } : {}) });
     try {
-      setEntries(await api<Entry[]>(`/files?${query}`));
+      setEntries(await api<Entry[]>(`/files?${fileQuery(current, folder)}`));
       setFailure(null);
     } catch (error) {
       setEntries([]);
@@ -71,10 +56,10 @@ export function Files() {
   }, [current, folder, t]);
 
   useEffect(() => {
-    if (pcReady) void load();
-  }, [load, pcReady]);
+    if (pcOnline) void load();
+  }, [load, pcOnline]);
 
-  if (!pcReady) {
+  if (!pcOnline) {
     return (
       <main className="screen">
         <h1 className="screen-title">{f.title}</h1>
@@ -84,25 +69,7 @@ export function Files() {
   }
 
   const contentUrl = (name: string, extra: Record<string, string> = {}) =>
-    `/api/v1/files/content?${new URLSearchParams({ share: current, path: join(folder, name), ...extra })}`;
-
-  const startUpload = async (file: File, overwrite: boolean) => {
-    setUpload({ phase: "sending", file, percent: 0 });
-    const extra: Record<string, string> = overwrite ? { overwrite: "true", confirmed: "true" } : {};
-    const status = await sendFile(contentUrl(file.name, extra), file, (percent) =>
-      setUpload({ phase: "sending", file, percent }),
-    );
-    if (status === 409) return setUpload({ phase: "conflict", file });
-    if (status < 200 || status >= 300) return setUpload({ phase: "failed", file });
-    setUpload({ phase: "done", file });
-    void load();
-  };
-
-  const onPick = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (picker.current) picker.current.value = "";
-    if (file) void startUpload(file, false);
-  };
+    `/api/v1/files/content?${fileQuery(current, joinPath(folder, name), extra)}`;
 
   const remove = async (name: string) => {
     try {
@@ -122,7 +89,13 @@ export function Files() {
     );
   }
 
-  const sending = upload?.phase === "sending";
+  const shareNames = shares?.map((candidate) => candidate.name) ?? [];
+  if (view === "clipboard") return <Clipboard onBack={() => setView("files")} />;
+  if (view === "locations") {
+    return <UploadLocations settings={settings} shares={shareNames} onBack={() => setView("files")} onSaved={setSettings} />;
+  }
+
+  const removedShare = [settings.defaultLocation, settings.cameraLocation].find((location) => location?.invalid)?.share;
   return (
     <main className="screen">
       <div className="screen-head">
@@ -145,39 +118,21 @@ export function Files() {
         )}
       </div>
 
-      <label className={sending ? "button primary upload is-disabled" : "button primary upload"}>
-        {f.upload}
-        <input ref={picker} type="file" className="sr-only" disabled={sending} onChange={onPick} />
-      </label>
-
-      {upload?.phase === "sending" && (
-        <p className="muted" role="status">
-          {fill(f.uploading, { name: upload.file.name, percent: String(upload.percent) })}
+      <div className="toolbar">
+        <button type="button" className="text-action" onClick={() => setView("locations")}>
+          {f.locations}
+        </button>
+        <button type="button" className="text-action" onClick={() => setView("clipboard")}>
+          {f.clipboard}
+        </button>
+      </div>
+      {removedShare && (
+        <p role="alert" className="alert">
+          {fill(f.shareRemoved, { share: removedShare })}
         </p>
       )}
-      {upload?.phase === "done" && (
-        <p className="success" role="status" data-testid="upload-status">
-          {fill(f.uploaded, { name: upload.file.name })}
-        </p>
-      )}
-      {upload?.phase === "failed" && (
-        <div role="alert" className="alert alert-action">
-          <span>{fill(f.failed, { name: upload.file.name })}</span>
-          <button type="button" className="text-action" onClick={() => void startUpload(upload.file, false)}>
-            {f.retry}
-          </button>
-        </div>
-      )}
-      {upload?.phase === "conflict" && (
-        <ConfirmDialog
-          title={fill(f.replaceTitle, { name: upload.file.name })}
-          confirmLabel={f.replace}
-          danger
-          onCancel={() => setUpload(null)}
-          onConfirm={() => void startUpload(upload.file, true)}
-        >
-          <p>{f.replaceBody}</p>
-        </ConfirmDialog>
+      {current && (
+        <UploadPanel shares={shareNames} browsing={{ share: current, folder }} settings={settings} onChanged={() => void load()} />
       )}
       {failure && (
         <p role="alert" className="alert">
@@ -189,17 +144,22 @@ export function Files() {
         <button
           type="button"
           className="text-action up-level"
-          onClick={() => setFolder(folder.includes("/") ? folder.slice(0, folder.lastIndexOf("/")) : "")}
+          onClick={() => setFolder(parentPath(folder))}
         >
           {f.up}
         </button>
+      )}
+      {current && (
+        <a className="text-action" href={`/api/v1/files/archive?${fileQuery(current, folder)}`} download>
+          {f.downloadFolder}
+        </a>
       )}
       {entries.length === 0 && !failure && <p className="empty">{f.empty}</p>}
       <ul className="rows">
         {entries.map((entry) => (
           <li key={entry.name} className="row file" data-testid="file-row">
             {entry.isDir ? (
-              <button type="button" className="file-name" onClick={() => setFolder(join(folder, entry.name))}>
+              <button type="button" className="file-name" onClick={() => setFolder(joinPath(folder, entry.name))}>
                 {entry.name}/
               </button>
             ) : (
