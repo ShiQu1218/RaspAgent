@@ -141,7 +141,7 @@ type Agent struct {
 	Host             AgentHost `json:"host"`
 	Id               string    `json:"id"`
 
-	// LocalModelEnv May use {apiBase} and {model}. Secret values read back as "[set]".
+	// LocalModelEnv May use {apiBase}, {apiRoot} and {model}. Secret values read back as "[set]".
 	LocalModelEnv *map[string]string `json:"localModelEnv,omitempty"`
 	Name          string             `json:"name"`
 
@@ -160,7 +160,7 @@ type AgentDefinition struct {
 	AttachmentFolder *string             `json:"attachmentFolder,omitempty"`
 	Host             AgentDefinitionHost `json:"host"`
 
-	// LocalModelEnv May use {apiBase} and {model}. Secret values read back as "[set]".
+	// LocalModelEnv May use {apiBase}, {apiRoot} and {model}. Secret values read back as "[set]".
 	LocalModelEnv *map[string]string `json:"localModelEnv,omitempty"`
 	Name          string             `json:"name"`
 
@@ -182,7 +182,7 @@ type AgentInput struct {
 	Confirmed bool           `json:"confirmed"`
 	Host      AgentInputHost `json:"host"`
 
-	// LocalModelEnv May use {apiBase} and {model}. Secret values read back as "[set]".
+	// LocalModelEnv May use {apiBase}, {apiRoot} and {model}. Secret values read back as "[set]".
 	LocalModelEnv *map[string]string `json:"localModelEnv,omitempty"`
 	Name          string             `json:"name"`
 

@@ -182,7 +182,7 @@ export const zhTW: Messages = {
       attachmentFolder: "附件資料夾",
       reasoningParameter: "思考深度參數",
       env: "本地模型設定",
-      envHelp: "使用本地模型時傳給 Agent。{apiBase} 和 {model} 會自動填入。",
+      envHelp: "使用本地模型時傳給 Agent。{apiBase}、{apiRoot}（不含 /v1）和 {model} 會自動填入。",
       envName: "第 {n} 個值的名稱",
       envValue: "{name} 的值",
       envValueEmpty: "第 {n} 個值",

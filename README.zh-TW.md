@@ -76,7 +76,7 @@ Windows 安裝程式由 [packaging/windows/setup.iss](packaging/windows/setup.is
 
 在「設定 → 代理」新增代理，檢查指令與主機，按下「測試」後儲存。測試會執行草稿中的指令，請只使用可信任的指令。
 
-- **Claude Code：**範本執行 `npx --yes @agentclientprotocol/claude-agent-acp@0.100.0`，該主機必須能使用 Node.js。選擇 **Claude Code + local model**，會在進階設定預填 `ANTHROPIC_BASE_URL={apiBase}`、`ANTHROPIC_AUTH_TOKEN=local` 與 `ANTHROPIC_MODEL={model}`。
+- **Claude Code：**範本執行 `npx --yes @agentclientprotocol/claude-agent-acp@0.100.0`，該主機必須能使用 Node.js。選擇 **Claude Code + local model**，會在進階設定預填 `ANTHROPIC_BASE_URL={apiRoot}`、`ANTHROPIC_AUTH_TOKEN=local` 與 `ANTHROPIC_MODEL={model}`。
 - **Hermes：**為選用元件，基本安裝不會安裝它。在 Pi 下載並檢查發行版本的 `install-hermes.sh`，將預留文字換成可信任的確切標籤或提交：
 
   ```sh

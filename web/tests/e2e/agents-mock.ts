@@ -9,7 +9,7 @@ export const claude: Schemas["Agent"] = {
   name: "Claude Code",
   host: "pc",
   start: "npx --yes @agentclientprotocol/claude-agent-acp@0.100.0",
-  localModelEnv: { ANTHROPIC_BASE_URL: "{apiBase}", ANTHROPIC_AUTH_TOKEN: "[set]", ANTHROPIC_MODEL: "{model}" },
+  localModelEnv: { ANTHROPIC_BASE_URL: "{apiRoot}", ANTHROPIC_AUTH_TOKEN: "[set]", ANTHROPIC_MODEL: "{model}" },
 };
 
 export const hermes: Schemas["Agent"] = {

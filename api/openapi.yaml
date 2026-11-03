@@ -1157,7 +1157,7 @@ components:
         attachmentFolder: { type: string, description: "Relative to the working folder." }
         localModelEnv:
           type: object
-          description: May use {apiBase} and {model}. Secret values read back as "[set]".
+          description: May use {apiBase}, {apiRoot} and {model}. Secret values read back as "[set]".
           additionalProperties: { type: string }
         reasoningParameter: { type: string, description: "Request parameter for a model that reports none." }
     AgentInput:

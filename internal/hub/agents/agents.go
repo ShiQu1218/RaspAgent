@@ -67,7 +67,7 @@ func validate(d Definition) error {
 		if !envKey.MatchString(key) || len(value) > 65536 || strings.ContainsRune(value, 0) {
 			return errors.New("invalid environment key or value")
 		}
-		if err := engines.ValidatePlaceholders(value, "apiBase", "model", "context"); err != nil {
+		if err := engines.ValidatePlaceholders(value, "apiBase", "apiRoot", "model", "context"); err != nil {
 			return err
 		}
 	}
@@ -100,7 +100,9 @@ func (d Definition) ExpandEnv(apiBase, model string, contextLength int) (map[str
 	if contextLength <= 0 {
 		contextLength = 64000
 	}
-	replace := strings.NewReplacer("{apiBase}", apiBase, "{model}", model, "{context}", strconv.Itoa(contextLength))
+	// Anthropic clients add /v1 themselves, so they need the address without it.
+	apiRoot := strings.TrimSuffix(strings.TrimRight(apiBase, "/"), "/v1")
+	replace := strings.NewReplacer("{apiBase}", apiBase, "{apiRoot}", apiRoot, "{model}", model, "{context}", strconv.Itoa(contextLength))
 	result := make(map[string]string, len(d.LocalModelEnv))
 	for key, value := range d.LocalModelEnv {
 		result[key] = replace.Replace(value)

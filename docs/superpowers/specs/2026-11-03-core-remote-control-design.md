@@ -301,7 +301,7 @@ Agents are created in the website, and templates only pre-fill the form. Every a
 | `host` | Yes | `pc` or `pi` |
 | `start` | Yes | Command that starts an ACP agent over stdio |
 | `workingDir` | No | Default working folder for sessions |
-| `localModelEnv` | No | Environment set when a local model is selected. Values may use `{apiBase}` and `{model}` |
+| `localModelEnv` | No | Environment set when a local model is selected. Values may use `{apiBase}`, `{apiRoot}` (the base without `/v1`, for Anthropic clients) and `{model}` |
 
 Saving or changing `start` or `localModelEnv` uses the `engine-config` class and needs confirmation.
 

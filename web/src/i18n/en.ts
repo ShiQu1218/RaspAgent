@@ -180,7 +180,7 @@ export const en = {
       attachmentFolder: "Attachment folder",
       reasoningParameter: "Reasoning parameter",
       env: "Settings for local models",
-      envHelp: "Passed to the agent when it uses a local model. {apiBase} and {model} are filled in.",
+      envHelp: "Passed to the agent when it uses a local model. {apiBase}, {apiRoot} (without /v1) and {model} are filled in.",
       envName: "Name of value {n}",
       envValue: "Value for {name}",
       envValueEmpty: "Value {n}",

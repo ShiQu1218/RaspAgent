@@ -260,3 +260,21 @@ func TestSecretLookingCommandIsRedactedAndListed(t *testing.T) {
 		t.Fatalf("%+v", result.ValuesToReenter)
 	}
 }
+
+// Claude Code adds /v1/messages itself, so a base ending in /v1 reaches /v1/v1/messages.
+func TestExpandEnvOffersAddressWithoutVersionPath(t *testing.T) {
+	for _, d := range agents.Templates() {
+		if d.LocalModelEnv["ANTHROPIC_BASE_URL"] == "" {
+			continue
+		}
+		env, err := d.ExpandEnv("http://127.0.0.1:1234/v1", "m", 64000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if env["ANTHROPIC_BASE_URL"] != "http://127.0.0.1:1234" {
+			t.Fatalf("%s: %q", d.Name, env["ANTHROPIC_BASE_URL"])
+		}
+		return
+	}
+	t.Fatal("no template sets ANTHROPIC_BASE_URL")
+}

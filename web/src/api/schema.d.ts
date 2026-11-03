@@ -1016,7 +1016,7 @@ export interface components {
             workingDir?: string;
             /** @description Relative to the working folder. */
             attachmentFolder?: string;
-            /** @description May use {apiBase} and {model}. Secret values read back as "[set]". */
+            /** @description May use {apiBase}, {apiRoot} and {model}. Secret values read back as "[set]". */
             localModelEnv?: {
                 [key: string]: string;
             };

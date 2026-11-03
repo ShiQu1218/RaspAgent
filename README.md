@@ -76,7 +76,7 @@ In **Setup → Engines**, add an engine and choose its host.
 
 In **Setup → Agents**, add an agent, review the command and host, press **Test**, then save. Test executes the draft command; use only commands you trust.
 
-- **Claude Code:** the template runs `npx --yes @agentclientprotocol/claude-agent-acp@0.100.0`. Node.js must be available on that host. Choose **Claude Code + local model** to pre-fill `ANTHROPIC_BASE_URL={apiBase}`, `ANTHROPIC_AUTH_TOKEN=local` and `ANTHROPIC_MODEL={model}` under Advanced.
+- **Claude Code:** the template runs `npx --yes @agentclientprotocol/claude-agent-acp@0.100.0`. Node.js must be available on that host. Choose **Claude Code + local model** to pre-fill `ANTHROPIC_BASE_URL={apiRoot}`, `ANTHROPIC_AUTH_TOKEN=local` and `ANTHROPIC_MODEL={model}` under Advanced.
 - **Hermes:** it is optional and is not installed by the base installer. On the Pi, download `install-hermes.sh` from the release, inspect it, and replace the placeholder with an exact trusted tag or commit:
 
   ```sh

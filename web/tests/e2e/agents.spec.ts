@@ -415,7 +415,7 @@ test.describe("setup area", () => {
     await expect(page.getByRole("button", { name: "Add agent" })).toBeVisible();
     expect(mock.saved[0]).toMatchObject({
       confirmed: true,
-      localModelEnv: { ANTHROPIC_BASE_URL: "{apiBase}", ANTHROPIC_AUTH_TOKEN: "[set]", MY_API_KEY: "hunter2" },
+      localModelEnv: { ANTHROPIC_BASE_URL: "{apiRoot}", ANTHROPIC_AUTH_TOKEN: "[set]", MY_API_KEY: "hunter2" },
     });
     expect(mock.saved[0].localModelEnv).not.toHaveProperty("ANTHROPIC_MODEL");
   });
