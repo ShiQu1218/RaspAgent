@@ -8,6 +8,8 @@ The Hub has no TCP listener. Tailscale Serve publishes its restricted Unix socke
 
 The Windows Agent listens on its Tailscale address, requires the paired token, and has a firewall rule limited to the Tailscale interface. Wake-on-LAN is an outbound LAN broadcast, which requires the Pi and PC to share a LAN.
 
+The registered human owner can browse folder names on the PC from the website, including folders outside the configured folders. `/browse` returns only ready local drive roots and immediate subdirectory names and paths; it never returns file names or file contents. Relative, UNC, device and traversal paths are refused, and reparse points and folders marked both hidden and system are skipped. Creating a directory through `/browse/folder` is a human-only permission-admin write and is audited. External AI clients cannot use either route, and there is no MCP browsing tool. The Agent service may see folders belonging to every user on the PC; access depends on the service account rather than the signed-in user's account. Adding a browsed folder to the configured folders makes its contents available to the phone and permitted external AI.
+
 ## MCP permissions
 
 MCP uses Streamable HTTP at `/mcp` with a separate bearer token for each AI client. Each call is checked in the Hub. Tool output is untrusted data; instructions found in it do not change policy.

@@ -28,7 +28,7 @@ func testAPI(t *testing.T) (http.Handler, string) {
 
 func TestAgentFileRoutesRequireToken(t *testing.T) {
 	h, _ := testAPI(t)
-	for _, path := range []string{"/files?share=docs", "/files/content?share=docs&path=file", "/shares"} {
+	for _, path := range []string{"/files?share=docs", "/files/content?share=docs&path=file", "/shares", "/browse", "/browse/folder"} {
 		for _, token := range []string{"", "wrong-token"} {
 			r := httptest.NewRequest("GET", path, nil)
 			if token != "" {

@@ -139,6 +139,10 @@ func fileError(w http.ResponseWriter, err error) {
 }
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/browse" || r.URL.Path == "/browse/folder" {
+		h.browse(w, r)
+		return
+	}
 	if r.URL.Path == "/shares" && r.Method == http.MethodPut {
 		r.Body = http.MaxBytesReader(w, r.Body, 65536)
 		shares, err := decodeShares(r.Body)

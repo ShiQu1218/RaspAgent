@@ -1,11 +1,14 @@
 import { SettingsHeader } from "./SettingsHeader";
-import { Button } from "../../ui/primitives";
+import { Button, Disclosure } from "../../ui/primitives";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../api/client";
 import type { components } from "../../api/schema";
 import { ConfirmAction } from "../../app/ConfirmAction";
 import { usePcReady } from "../../app/LiveStatus";
 import { fill, useI18n } from "../../i18n";
+
+import { FolderBrowser } from "./FolderBrowser";
+import { shareForPath } from "../files/transfer";
 
 type Share = components["schemas"]["Share"];
 
@@ -14,6 +17,7 @@ export function Shares() {
   const s = t.shares;
   const pcReady = usePcReady();
   const [shares, setShares] = useState<Share[] | null>(null);
+  const [picking, setPicking] = useState<Share | "add" | null>(null);
   const [name, setName] = useState("");
   const [path, setPath] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
@@ -60,6 +64,7 @@ export function Shares() {
             <li className="list-row settings-stack" key={share.name} data-testid="share-row">
               <strong>{share.name}</strong>
               <code className="mono meta">{share.path}</code>
+              <Button disabled={!pcReady} onClick={() => setPicking(share)}>{s.changeLocation}</Button>
               <ConfirmAction
                 label={t.engines.remove}
                 title={fill(t.engines.removeTitle, { name: share.name })}
@@ -69,7 +74,9 @@ export function Shares() {
             </li>
           ))}
         </ul>
-        {pcReady && (
+        {pcReady && <>
+          <Button variant="primary" disabled={shares === null} onClick={() => setPicking("add")}>{s.add}</Button>
+          <Disclosure summary={s.manual}>
           <form className="settings-stack" onSubmit={(event) => void add(event)}>
             <label className="field">
               {s.name}
@@ -79,11 +86,16 @@ export function Shares() {
               {s.path}
               <input className="input mono" placeholder="D:\Shared" required spellCheck={false} autoCapitalize="off" value={path} onChange={(e) => setPath(e.target.value)} />
             </label>
-            <Button type="submit" variant="primary" disabled={!name.trim() || !path.trim()}>
+            <Button type="submit" variant="primary" disabled={shares === null || !name.trim() || !path.trim()}>
               {s.add}
             </Button>
           </form>
-        )}
+          </Disclosure>
+        </>}
+        {picking && <FolderBrowser title={picking === "add" ? s.add : s.changeLocation} initialPath={picking === "add" ? undefined : picking.path} note={s.browserNote} onCancel={() => setPicking(null)} onPick={(path) => {
+          const next = picking === "add" ? [...(shares ?? []), shareForPath(path, shares ?? [])] : (shares ?? []).map((share) => share.name === picking.name ? { ...share, path } : share);
+          void save(next).then(() => setPicking(null), report);
+        }} />}
       </div></>
   );
 }

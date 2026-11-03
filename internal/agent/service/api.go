@@ -22,7 +22,7 @@ import (
 func NewAPI(tokenPath string, health func() (agentproto.Health, error), power func(bool) error) http.Handler {
 	mux := http.NewServeMux()
 	files := winfiles.NewHandler(filepath.Join(filepath.Dir(tokenPath), "shares.json"))
-	for _, path := range []string{"/files", "/files/content", "/files/folder", "/files/archive", "/shares"} {
+	for _, path := range []string{"/files", "/files/content", "/files/folder", "/files/archive", "/shares", "/browse", "/browse/folder"} {
 		mux.Handle(path, files)
 	}
 	mux.Handle("/clipboard", session.NewPipeClient().Relay())

@@ -7,7 +7,6 @@ import { fill, useI18n } from "../../i18n";
 import { Alert, Button, Gauge, Menu, ScreenHeader } from "../../ui/primitives";
 import { Sheet } from "../../ui/Sheet";
 import { Icon } from "../../ui/Icon";
-import { Clipboard } from "../files/Clipboard";
 import "./computer.css";
 
 type Snapshot = components["schemas"]["MetricsSnapshot"];
@@ -24,7 +23,6 @@ export function Computer() {
   const [failure, setFailure] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<"shutdown" | "reboot" | null>(null);
   const powerTrigger = useRef<HTMLElement | null>(null);
-  const [clipboard, setClipboard] = useState(false);
   useEffect(() => {
     const events = new EventSource("/api/v1/metrics");
     events.addEventListener("metrics", (event) => setSnapshot(JSON.parse((event as MessageEvent<string>).data) as Snapshot));
@@ -76,11 +74,9 @@ export function Computer() {
       <div className="computer-actions">
         {(state === "offline" || state === "wake-timeout") && <Button variant="primary" block data-testid="primary-action" disabled={busy} onClick={() => void power("wake")}><Icon name="power" />{state === "offline" ? t.action.wake : t.action.retry}</Button>}
         {online && <Button variant="primary" block data-testid="primary-action" disabled={busy} onClick={() => askPower("shutdown")}><Icon name="power" />{t.action.shutdown}</Button>}
-        <Button block disabled={!online} onClick={() => setClipboard(true)}><Icon name="clipboard" />{t.computer.clipboard}</Button>
         {state === "unpaired" && <Button href="#/settings/computer">{t.computer.pairing}</Button>}
       </div>
     </div>
-    {clipboard && <Sheet title={t.files.clipboard} onClose={() => setClipboard(false)}><Clipboard onBack={() => setClipboard(false)} /></Sheet>}
     {confirm && <Sheet title={confirm === "shutdown" ? t.confirm.shutdownTitle : t.confirm.rebootTitle} onClose={() => setConfirm(null)}>
       <p>{t.confirm.body}</p><div className="sheet-actions"><Button autoFocus onClick={() => setConfirm(null)}>{t.action.cancel}</Button><Button variant="danger" onClick={() => { void power(confirm); setConfirm(null); }}>{t.action[confirm]}</Button></div>
     </Sheet>}

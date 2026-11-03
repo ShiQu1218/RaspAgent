@@ -64,6 +64,17 @@ test("files explain why they are unavailable while PC is off", async ({ page }) 
   await expect(page.getByLabel("Upload files", { exact: true })).toHaveCount(0);
 });
 
+test("Files add sheet places clipboard after upload actions", async ({ page }) => {
+  await mockFiles(page, []);
+  await page.goto("/#/files/Shared");
+  await page.getByRole("button", { name: "Add files" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "Send clipboard" })).toBeEnabled();
+  const labels = await dialog.getByRole("button").allTextContents();
+  expect(labels.indexOf("Send clipboard")).toBeGreaterThan(labels.indexOf("Upload files"));
+  expect(labels.indexOf("Send clipboard")).toBeGreaterThan(labels.indexOf("Take a photo"));
+});
+
 test("drawer reaches files and computer", async ({ page }) => {
   await mockFiles(page, []);
   await page.goto("/#/computer");

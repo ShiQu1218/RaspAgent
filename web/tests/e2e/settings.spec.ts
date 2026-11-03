@@ -102,7 +102,7 @@ test("ending a model keeps history and moves its idle row to Recent", async ({ p
 test("Escape dismisses sheets and restores focus", async ({ page }) => {
   await setup(page); await page.goto("/#/settings/folders/uploads");
   const trigger = page.getByTestId("default-location").getByRole("button", { name: "Choose another" });
-  await trigger.click(); await expect(page.getByTestId("picker-path")).toHaveText("Shared");
+  await trigger.click(); await expect(page.getByTestId("picker-path")).toHaveText("D:\\Shared");
   await page.keyboard.press("Escape"); await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(trigger).toBeFocused();
   await page.goto("/#/settings/history");

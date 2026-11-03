@@ -3,8 +3,9 @@ import { Button } from "../../ui/primitives";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../../api/client";
 import { fill, useI18n } from "../../i18n";
-import { DestinationPicker } from "./DestinationPicker";
-import { displayLocation, type FileLocation, type UploadSettings as Settings } from "../files/transfer";
+import { FolderBrowser } from "./FolderBrowser";
+import type { components } from "../../api/schema";
+import { displayLocation, locationForPath, shareForPath, type FileLocation, type UploadSettings as Settings } from "../files/transfer";
 
 type LocationKey = "defaultLocation" | "cameraLocation";
 
@@ -13,7 +14,7 @@ const toSaved = ({ share, folder }: FileLocation): FileLocation => ({ share, fol
 
 interface Props {
   settings: Settings;
-  shares: string[];
+  shares: components["schemas"]["Share"][];
   onBack: () => void;
   onSaved: (settings: Settings) => void;
 }
@@ -22,6 +23,7 @@ export function UploadLocations({ settings, shares, onBack, onSaved }: Props) {
   const { t } = useI18n();
   const f = t.files;
   const [draft, setDraft] = useState<Settings>(settings);
+  const [folders, setFolders] = useState(shares);
   const [picking, setPicking] = useState<LocationKey | null>(null);
   const [saved, setSaved] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -48,6 +50,27 @@ export function UploadLocations({ settings, shares, onBack, onSaved }: Props) {
       if (error instanceof ApiError && error.code === "invalid_upload_location") setFailure(f.locationOutside);
       else setFailure(error instanceof ApiError ? error.message : fill(t.error.failed, { code: "network" }));
     }
+  };
+
+  const pick = async (path: string) => {
+    if (!picking) return;
+    try {
+      let location = locationForPath(path, folders);
+      if (!location) {
+        const added = shareForPath(path, folders);
+        setFolders(await api<components["schemas"]["Share"][]>("/shares", { method: "PUT", body: [...folders, added] }));
+        location = { share: added.name, folder: "" };
+      }
+      change({ [picking]: location });
+      setPicking(null);
+    } catch (error) { setFailure(error instanceof ApiError ? error.message : t.error.unreachable); }
+  };
+
+  const realPath = (key: LocationKey) => {
+    const location = draft[key];
+    const share = folders.find((item) => item.name === location?.share);
+    if (!share) return undefined;
+    return location?.folder ? share.path.replace(/[\\/]+$/, "") + "\\" + location.folder.replace(/\//g, "\\") : share.path;
   };
 
   const row = (key: LocationKey, label: string, testId: string) => {
@@ -93,15 +116,12 @@ export function UploadLocations({ settings, shares, onBack, onSaved }: Props) {
           {t.save}
         </Button>
         {picking && (
-          <DestinationPicker
+          <FolderBrowser
             title={picking === "defaultLocation" ? f.defaultLocation : f.cameraLocation}
-            shares={shares}
-            initial={draft[picking] ?? { share: shares[0] ?? "", folder: "" }}
+            initialPath={realPath(picking)}
+            note={t.shares.browserNote}
             onCancel={() => setPicking(null)}
-            onPick={(location) => {
-              change({ [picking]: location });
-              setPicking(null);
-            }}
+            onPick={(path) => void pick(path)}
           />
         )}
       </div></>
@@ -111,11 +131,11 @@ export function UploadLocations({ settings, shares, onBack, onSaved }: Props) {
 export function UploadSettings() {
   const { t } = useI18n();
   const [settings, setSettings] = useState<Settings | null>(null);
-  const [shares, setShares] = useState<string[]>([]);
+  const [shares, setShares] = useState<components["schemas"]["Share"][]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   useEffect(() => {
-    Promise.all([api<Settings>("/settings/uploads"), api<{ name: string }[]>("/shares")]).then(([settings, folders]) => {
-      setSettings(settings); setShares(folders.map((item) => item.name));
+    Promise.all([api<Settings>("/settings/uploads"), api<components["schemas"]["Share"][]>("/shares")]).then(([settings, folders]) => {
+      setSettings(settings); setShares(folders);
     }, () => setFailure(t.error.unreachable));
   }, [t]);
   if (settings) return <UploadLocations settings={settings} shares={shares} onSaved={setSettings} onBack={() => { location.hash = "#/settings/folders"; }} />;

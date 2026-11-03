@@ -77,7 +77,7 @@ func New(deps Deps) http.Handler {
 		registerAI(mux, deps.Store, policy, approvals, runner)
 		registerUpdates(mux, deps, runner)
 		fileHandler := fileproxy.New(func(ctx context.Context) (string, string, error) { return pairedCredentials(ctx, deps) }, runner, deps.Store.DB)
-		for _, path := range []string{"/api/v1/files", "/api/v1/files/content", "/api/v1/files/folder", "/api/v1/files/archive", "/api/v1/shares", "/api/v1/settings/uploads"} {
+		for _, path := range []string{"/api/v1/files", "/api/v1/files/content", "/api/v1/files/folder", "/api/v1/files/archive", "/api/v1/shares", "/api/v1/settings/uploads", "/api/v1/browse", "/api/v1/browse/folder"} {
 			mux.Handle(path, fileHandler)
 		}
 		registerClipboard(mux, func(ctx context.Context) (string, string, error) { return pairedCredentials(ctx, deps) }, runner)
@@ -190,6 +190,10 @@ func New(deps Deps) http.Handler {
 				identity.Error(w, 403, "owner_required", "Only the recorded human owner can access task history")
 				return
 			}
+		}
+		if (r.URL.Path == "/api/v1/browse" || r.URL.Path == "/api/v1/browse/folder") && owner == "" {
+			identity.Error(w, 403, "owner_required", "A registered human owner is required")
+			return
 		}
 		identity.Middleware(owner, deps.HubURL, deps.IdentityMode)(mux).ServeHTTP(w, r)
 	})

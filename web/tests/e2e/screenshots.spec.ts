@@ -56,11 +56,22 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     await page.goto("/#/work/ended1"); await expect(page.getByText(t.session.ended, { exact: true })).toBeVisible(); await capture("conversation-ended");
     await page.goto("/#/computer"); await expect(page.getByTestId("pc-state")).toBeVisible(); await capture("computer");
     await page.goto("/#/files/Shared"); await expect(page.getByText("report.md", { exact: true })).toBeVisible(); await capture("files");
-    await page.getByRole("button", { name: t.files.add, exact: true }).click(); await expect(page.getByRole("dialog")).toBeVisible(); await capture("upload-sheet"); await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: t.files.add, exact: true }).click(); await expect(page.getByRole("dialog")).toBeVisible(); await capture("upload-sheet");
+    await page.getByRole("button", { name: t.files.sendClipboard, exact: true }).click();
+    await expect(page.getByLabel(t.files.textToSend)).toBeVisible(); await capture("clipboard-sheet"); await page.keyboard.press("Escape");
     await page.goto("/#/settings"); await expect(page.getByRole("link", { name: new RegExp(t.settings.sections.history) })).toContainText("90"); await capture("settings-index");
     for (const section of ["assistants", "models", "folders", "folders/uploads", "language", "computer", "updates", "history", "external-ai", "activity", "backup"]) {
       await page.goto(`/#/settings/${section}`); await expect(page.locator(".page")).toBeVisible();
       await capture(`settings-${section.replaceAll("/", "-")}`);
+      if (section === "folders") {
+        await page.getByRole("button", { name: t.shares.add, exact: true }).click();
+        await expect(page.getByRole("button", { name: "D:\\", exact: true })).toBeVisible(); await capture("folder-browser-drives");
+        await page.getByRole("button", { name: "D:\\", exact: true }).click();
+        await expect(page.getByRole("button", { name: "Shared", exact: true })).toBeVisible(); await capture("folder-browser-folders");
+        await page.getByRole("dialog").getByRole("button", { name: t.files.newFolder, exact: true }).click();
+        await expect(page.getByRole("textbox", { name: t.files.newFolder, exact: true })).toBeVisible(); await capture("folder-browser-create");
+        await page.keyboard.press("Escape");
+      }
     }
     for (const section of ["assistants", "models"]) {
       await page.goto(`/#/settings/${section}/new`); await expect(page.getByLabel(t.agents.form.name, { exact: true })).toBeVisible();

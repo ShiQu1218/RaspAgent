@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { components } from "../../src/api/schema";
-import { mockMetrics } from "./features";
+import { mockBrowse, mockMetrics } from "./features";
 import { mockHub } from "./mock";
 
 type Schemas = components["schemas"];
@@ -38,6 +38,7 @@ interface Mock {
 async function setup(page: Page, overrides: Partial<Mock> = {}) {
   const hub = await mockHub(page, "online-ready");
   await mockMetrics(page);
+  await mockBrowse(page);
   const mock: Mock = {
     approvals: [],
     decisions: [],
@@ -175,9 +176,10 @@ test("token appears once with a copy action and an MCP setup snippet", async ({ 
 test("shared folders can be added and removed", async ({ page }) => {
   const { mock } = await setup(page);
   await page.goto("/#/shares");
+  await page.getByText("Enter a path manually", { exact: true }).click();
   await page.getByLabel("Folder name").fill("Photos");
   await page.getByLabel("Folder path on the computer").fill("D:\\Photos");
-  await page.getByRole("button", { name: "Add folder" }).click();
+  await page.locator("form").getByRole("button", { name: "Add folder" }).click();
   await expect(page.getByTestId("share-row")).toHaveCount(2);
   expect(mock.savedShares.at(-1)).toEqual([
     { name: "Shared", path: "D:\\Shared" },
@@ -209,4 +211,84 @@ test("activity lists entries and loads older ones", async ({ page }) => {
   await page.getByRole("button", { name: "Load older" }).click();
   await expect(rows).toHaveCount(2);
   await expect(page.getByRole("button", { name: "Load older" })).toHaveCount(0);
+});
+
+test("changing a folder location keeps its name", async ({ page }) => {
+  const { mock } = await setup(page);
+  await page.goto("/#/settings/folders");
+  await page.getByTestId("share-row").getByRole("button", { name: "Change location" }).click();
+  await expect(page.getByTestId("picker-path")).toHaveText("D:\\Shared");
+  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await page.getByRole("button", { name: "Use this folder" }).click();
+  await expect(page.getByTestId("share-row")).toContainText("D:\\Shared\\Reports");
+  expect(mock.savedShares.at(-1)).toEqual([{ name: "Shared", path: "D:\\Shared\\Reports" }]);
+});
+
+test("adding a folder from the browser makes its name unique", async ({ page }) => {
+  const { mock } = await setup(page);
+  await page.goto("/#/settings/folders");
+  await expect(page.getByLabel("Folder name")).toBeHidden();
+  await page.getByRole("button", { name: "Add folder", exact: true }).click();
+  await expect(page.getByTestId("picker-path")).toHaveText("This computer");
+  await expect(page.getByRole("button", { name: "Use this folder" })).toBeDisabled();
+  await page.getByRole("button", { name: "D:\\", exact: true }).click();
+  await page.getByRole("button", { name: "Shared", exact: true }).click();
+  await page.getByRole("button", { name: "Use this folder" }).click();
+  await expect(page.getByTestId("share-row")).toHaveCount(2);
+  expect(mock.savedShares.at(-1)?.at(-1)).toEqual({ name: "Shared 2", path: "D:\\Shared" });
+});
+
+test("creating a folder in the browser opens it and shows plain errors", async ({ page }) => {
+  const { mock } = await setup(page);
+  const browser = await mockBrowse(page);
+  await page.goto("/#/settings/folders");
+  await page.getByRole("button", { name: "Add folder", exact: true }).click();
+  await expect(page.getByRole("button", { name: "New folder", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "D:\\", exact: true }).click();
+  await page.getByRole("button", { name: "New folder", exact: true }).click();
+  await page.getByLabel("New folder", { exact: true }).fill("CON");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText("Windows does not allow that name.");
+  await page.getByLabel("New folder", { exact: true }).fill("Photos");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText("A folder with this name already exists.");
+  await page.getByLabel("New folder", { exact: true }).fill("New photos");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page.getByTestId("picker-path")).toHaveText("D:\\New photos");
+  await expect(page.getByText("No folders here", { exact: true })).toBeVisible();
+  expect(browser.created).toEqual(["D:\\New photos"]);
+  await page.getByRole("button", { name: "Use this folder" }).click();
+  await expect(page.getByTestId("share-row")).toHaveCount(2);
+  expect(mock.savedShares.at(-1)?.at(-1)).toEqual({ name: "New photos", path: "D:\\New photos" });
+});
+
+test("an older computer app explains how to enable folder browsing", async ({ page }) => {
+  await setup(page);
+  await page.route("**/api/v1/browse?*", (route) => route.fulfill({ status: 404, contentType: "text/plain", body: "404 page not found" }));
+  await page.goto("/#/settings/folders");
+  await page.getByRole("button", { name: "Add folder", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText("Update the app on your computer to browse folders.");
+  await expect(page.getByRole("button", { name: "Use this folder" })).toBeDisabled();
+});
+
+test("folder browsing explains access denied", async ({ page }) => {
+  await setup(page);
+  await page.route("**/api/v1/browse?*", (route) => route.fulfill({ status: 403, json: { error: { code: "access_denied", message: "access_denied" } } }));
+  await page.goto("/#/settings/folders");
+  await page.getByRole("button", { name: "Change location" }).click();
+  await expect(page.getByRole("alert")).toHaveText("You cannot open this folder.");
+});
+
+test("adding a folder waits for existing folder settings", async ({ page }) => {
+  await setup(page);
+  let release = () => {};
+  const ready = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/v1/shares", async (route) => {
+    await ready;
+    return route.fulfill({ json: [{ name: "Shared", path: "D:\\Shared" }] });
+  });
+  await page.goto("/#/settings/folders");
+  try { await expect(page.getByRole("button", { name: "Add folder", exact: true })).toBeDisabled(); }
+  finally { release(); }
+  await expect(page.getByRole("button", { name: "Add folder", exact: true })).toBeEnabled();
 });

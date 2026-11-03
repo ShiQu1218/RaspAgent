@@ -29,7 +29,6 @@ export function FilesScreen() {
   const deleteTrigger = useRef<HTMLElement | null>(null);
   const [removing, setRemoving] = useState<(Entry & { share: string; path: string }) | null>(null);
   const uploadTrigger = useRef<HTMLElement | null>(null);
-  const [uploading, setUploading] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -86,7 +85,7 @@ export function FilesScreen() {
             <Button variant="ghost" onClick={() => browse()}>{f.title}</Button>
             {parts.map((part, index) => <Button key={index} variant="ghost" onClick={() => browse(parts[0], parts.slice(1, index + 1).join("/"))}>{part}</Button>)}
           </nav>
-          <IconButton icon="plus" label={f.add} disabled={!folders.length || uploading || (!share && (!settings || !!invalidDefault))} onClick={() => { uploadTrigger.current = document.activeElement as HTMLElement; setUploadOpen(true); }} />
+          <IconButton icon="plus" label={f.add} disabled={!online} onClick={() => { uploadTrigger.current = document.activeElement as HTMLElement; setUploadOpen(true); }} />
           {share && <Menu label={f.folderActions} items={[{ label: f.downloadFolder, href: `/api/v1/files/archive?${fileQuery(share, path)}` }]} />}
         </div>
         {!share && invalidDefault && <Alert tone="warn">{fill(f.shareRemoved, { share: settings!.defaultLocation!.share })}</Alert>}
@@ -126,7 +125,7 @@ export function FilesScreen() {
             ))}
           </ListGroup>
         </>}
-        <UploadSheet focusTarget={uploadTrigger.current} open={uploadOpen} onClose={() => setUploadOpen(false)} browsing={share ? { share, folder: path } : defaultLocation} onActive={setUploading} onChanged={() => refresh((n) => n + 1)} />
+        <UploadSheet uploadsDisabled={!folders.length || (!share && (!settings || !!invalidDefault))} focusTarget={uploadTrigger.current} open={uploadOpen} onClose={() => setUploadOpen(false)} browsing={share ? { share, folder: path } : defaultLocation} onChanged={() => refresh((n) => n + 1)} />
       </>}
     </div>
     {removing && <Sheet title={fill(f.removeTitle, { name: removing.name })} onClose={() => { if (!busy) setRemoving(null); }}><p>{f.removeBody}</p><div className="sheet-actions"><Button autoFocus disabled={busy} onClick={() => setRemoving(null)}>{t.action.cancel}</Button><Button variant="danger" disabled={busy} onClick={() => void remove()}>{f.remove}</Button></div></Sheet>}

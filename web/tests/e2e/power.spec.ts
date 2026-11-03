@@ -19,6 +19,7 @@ test("shows every PC state with a next action", async ({ page }) => {
     await page.goto("/#/computer");
     await expect(page.getByTestId("pc-state")).toHaveText(label);
     await expect(page.getByTestId("pc-next")).not.toBeEmpty();
+    await expect(page.getByRole("button", { name: "Send clipboard" })).toHaveCount(0);
     if (action) await expect(page.getByRole("button", { name: action, exact: true })).toBeVisible();
     else await expect(page.getByTestId("primary-action")).toHaveCount(0);
   }

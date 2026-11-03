@@ -10,6 +10,35 @@ info:
 servers:
   - url: /api/v1
 paths:
+  /browse:
+    get:
+      operationId: browseFolders
+      x-op-class: permission-admin
+      description: Human owner only. Lists ready local drives or immediate folder names, never files or contents. Not available through MCP.
+      parameters:
+        - { name: path, in: query, schema: { type: string }, description: Local absolute directory path; omitted for the drive list. }
+      responses:
+        "200":
+          description: Folders on the computer
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BrowseResult" }
+        default: { $ref: "#/components/responses/Error" }
+  /browse/folder:
+    post:
+      operationId: createBrowseFolder
+      x-op-class: permission-admin
+      description: Human owner only. Creates one directory in a local absolute parent. Audited; not available through MCP.
+      parameters:
+        - { name: path, in: query, required: true, schema: { type: string } }
+        - { name: name, in: query, required: true, schema: { type: string } }
+      responses:
+        "201":
+          description: Created folder
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BrowseFolder" }
+        default: { $ref: "#/components/responses/Error" }
   /status:
     get:
       operationId: getStatus
@@ -1033,6 +1062,21 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    BrowseFolder:
+      type: object
+      required: [name, path]
+      properties:
+        name: { type: string }
+        path: { type: string }
+    BrowseResult:
+      type: object
+      required: [path, parent, folders]
+      properties:
+        path: { type: string }
+        parent: { type: string }
+        folders:
+          type: array
+          items: { $ref: "#/components/schemas/BrowseFolder" }
     Error:
       type: object
       required: [error]

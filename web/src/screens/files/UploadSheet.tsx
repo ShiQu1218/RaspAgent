@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode, type ChangeEvent } from "react";
 import { Sheet } from "../../ui/Sheet";
-import { Button } from "../../ui/primitives";
+import { Button, ListGroup, ListRow } from "../../ui/primitives";
 import { Icon } from "../../ui/Icon";
 import { TransferTray } from "./TransferTray";
 import { fill, useI18n } from "../../i18n";
 import { CameraInput } from "./Camera";
+import { Clipboard } from "./Clipboard";
 
 import {
   canPickFolders,
@@ -49,13 +50,14 @@ interface Props {
   onChanged: () => void;
   open: boolean;
   onClose: () => void;
-  onActive: (active: boolean) => void;
+  uploadsDisabled: boolean;
   focusTarget: HTMLElement | null;
 }
 
-export function UploadSheet({ browsing, onChanged, open, onClose, onActive, focusTarget }: Props) {
+export function UploadSheet({ browsing, onChanged, open, onClose, uploadsDisabled, focusTarget }: Props) {
   const { t } = useI18n();
   const f = t.files;
+  const [clipboard, setClipboard] = useState(false);
   const [status, setStatus] = useState<Status>({ phase: "idle" });
   const controller = useRef<AbortController | null>(null);
   const queue = useRef<File[]>([]);
@@ -72,7 +74,6 @@ export function UploadSheet({ browsing, onChanged, open, onClose, onActive, focu
   }, [status.phase, focusTarget]);
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
-  useEffect(() => { onActive(status.phase !== "idle" && status.phase !== "done" && status.phase !== "failed"); }, [status.phase, onActive]);
 
   const send = async (url: string, file: File, contentType: string, onProgress: (percent: number) => void) => {
     controller.current = new AbortController();
@@ -180,17 +181,20 @@ export function UploadSheet({ browsing, onChanged, open, onClose, onActive, focu
     void sendFolder(files, fileTo);
   };
 
+  const uploadDisabled = uploadsDisabled || status.phase === "sending";
   const dismiss = () => { queue.current = []; setStatus({ phase: "idle" }); };
   return (
     <>
       {open && <Sheet title={f.add} onClose={onClose}>
         <p className="meta mono" data-testid="file-destination">{fill(f.goesTo, { to: displayLocation(fileTo) })}</p>
-        <Button block onClick={() => fileInput.current?.click()}><Icon name="upload" />{f.upload}</Button>
-        <input ref={fileInput} aria-label={f.upload} type="file" hidden multiple onChange={onFile} />
-        <CameraInput className="btn btn-block" onPhoto={(file) => void sendPhoto(file)} />
-        {canPickFolders() ? <><Button block onClick={() => folderInput.current?.click()}><Icon name="folder" />{f.uploadFolder}</Button><input ref={folderInput} aria-label={f.uploadFolder} type="file" hidden multiple {...{ webkitdirectory: "" }} onChange={onFolder} /></> : <p className="meta" data-testid="folder-fallback">{f.folderFallback}</p>}
+        <Button block disabled={uploadDisabled} onClick={() => fileInput.current?.click()}><Icon name="upload" />{f.upload}</Button>
+        <input ref={fileInput} aria-label={f.upload} type="file" disabled={uploadDisabled} hidden multiple onChange={onFile} />
+        <CameraInput disabled={uploadDisabled} className="btn btn-block" onPhoto={(file) => void sendPhoto(file)} />
+        {canPickFolders() ? <><Button block disabled={uploadDisabled} onClick={() => folderInput.current?.click()}><Icon name="folder" />{f.uploadFolder}</Button><input ref={folderInput} aria-label={f.uploadFolder} type="file" disabled={uploadDisabled} hidden multiple {...{ webkitdirectory: "" }} onChange={onFolder} /></> : <p className="meta" data-testid="folder-fallback">{f.folderFallback}</p>}
+        <ListGroup><ListRow label={f.sendClipboard} leading={<Icon name="clipboard" />} onClick={() => { onClose(); setClipboard(true); }} /></ListGroup>
         <Button block onClick={onClose}>{t.action.cancel}</Button>
       </Sheet>}
+      {clipboard && <Sheet title={f.clipboard} onClose={() => setClipboard(false)}><Clipboard onBack={() => setClipboard(false)} /></Sheet>}
       <TransferTray status={status} onCancel={cancel} />
       {status.phase === "replace" && (
         <ConfirmDialog

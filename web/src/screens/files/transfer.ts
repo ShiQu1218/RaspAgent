@@ -6,7 +6,29 @@ export type UploadSettings = components["schemas"]["UploadSettings"];
 
 export const joinPath = (folder: string, name: string) => (folder ? `${folder}/${name}` : name);
 
-export const parentPath = (folder: string) => (folder.includes("/") ? folder.slice(0, folder.lastIndexOf("/")) : "");
+type Share = components["schemas"]["Share"];
+
+export function locationForPath(path: string, shares: Share[]): FileLocation | null {
+  const normalized = path.replace(/\\/g, "/").replace(/\/+$/, "");
+  const candidates = shares.map((share) => ({ share, root: share.path.replace(/\\/g, "/").replace(/\/+$/, "") }))
+    .sort((a, b) => b.root.length - a.root.length);
+  for (const { share, root } of candidates) {
+    if (normalized.toLowerCase() === root.toLowerCase() || normalized.toLowerCase().startsWith(`${root.toLowerCase()}/`)) {
+      return { share: share.name, folder: normalized.slice(root.length).replace(/^\//, "") };
+    }
+  }
+  return null;
+}
+
+export function shareForPath(path: string, shares: Share[]): Share {
+  const base = path.replace(/[\\/]+$/, "").split(/[\\/]/).at(-1)!.replace(/:$/, "").slice(0, 64);
+  let name = base;
+  for (let suffix = 2; shares.some((share) => share.name.toLowerCase() === name.toLowerCase()); suffix++) {
+    const ending = ` ${suffix}`;
+    name = base.slice(0, 64 - ending.length) + ending;
+  }
+  return { name, path };
+}
 
 export const displayLocation = ({ share, folder }: FileLocation) => [share, ...folder.split("/").filter(Boolean)].join(" / ");
 

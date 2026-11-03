@@ -75,11 +75,11 @@ One conversation component for assistants and local models.
 
 ### Computer
 
-State headline first ("Computer is on"), since-duration in a muted line, four thin gauges (CPU, memory, GPU, VRAM) with mono values, then actions at the bottom in thumb reach: the primary action for the state (Wake when off, Shut down when on) and Send clipboard, which opens a sheet. Restart sits in the overflow menu. Versions, update status and pairing move to `settings/computer` and `settings/updates`. All power confirmations stay.
+State headline first ("Computer is on"), since-duration in a muted line, four thin gauges (CPU, memory, GPU, VRAM) with mono values, then actions at the bottom in thumb reach: the primary action for the state (Wake when off, Shut down when on) with clipboard actions on Files. Restart sits in the overflow menu. Versions, update status and pairing move to `settings/computer` and `settings/updates`. All power confirmations stay.
 
 ### Files
 
-Breadcrumb plus list. One `+` button opens a sheet: Upload files, Upload folder, Take photo. Uploads go to the folder being viewed; at the root they go to the configured default. The one-shot destination picker is removed. Transfers appear in a bottom tray with progress and cancel. Row overflow: download, delete. Folder overflow: download zip. Confirmation on delete stays.
+Breadcrumb plus list. One `+` button opens a sheet: Upload files, Take photo, Upload folder, then Send clipboard (傳送剪貼簿), which opens the clipboard sheet. The `+` button is usable whenever the computer is online; without a valid upload destination the upload actions are disabled but clipboard remains usable. Clipboard read/write still requires someone signed in on the computer. Uploads go to the folder being viewed; at the root they go to the configured default. The one-shot destination picker is removed. Transfers appear in a bottom tray with progress and cancel. Row overflow: download, delete. Folder overflow: download zip. Confirmation on delete stays.
 
 ### Settings
 
@@ -89,7 +89,9 @@ Index of three grouped lists showing current values on the right:
 2. Language, Computer and pairing, Updates, Task history.
 3. External AI access, Activity log, Backup and restore, each tagged Advanced.
 
-Forms start from a template card, then show only name, computer-or-Pi location and the template's editable values. Commands, URLs, working folders and environment rows stay inside a closed "Advanced" disclosure. Assistant forms keep Test. Folder paths stay typed, with an example placeholder, because no remote directory listing exists for arbitrary paths.
+Forms start from a template card, then show only name, computer-or-Pi location and the template's editable values. Commands, URLs, working folders and environment rows stay inside a closed "Advanced" disclosure. Assistant forms keep Test. Folders use a sheet browser that lists ready local drives, then immediate subdirectories with an Up one level row. It shows the current path (or This computer), can create and enter one new folder, and confirms with Use this folder. It never lists files. An older computer app returning 404 shows an update message. New folders are saved immediately with their base name (the drive letter for a root), appending 2 and so on for a unique name. Each configured folder has Change location, preserving its name and other fields, and Delete. Typed name and path fields remain in a closed Enter a path manually disclosure.
+
+Upload locations use the same browser, starting at their real path when known. Picking a path within an existing folder maps it to that folder and its relative subpath, case-insensitively at path-separator boundaries, including drive-root folders. Picking elsewhere first adds a configured folder and then selects it as the upload location. Both browser flows show: "This folder becomes available to your phone and to external AI you have allowed." Only the registered human owner can browse or create directories through these routes; external AI and MCP cannot.
 
 ### First run
 

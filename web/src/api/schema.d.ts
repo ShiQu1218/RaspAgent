@@ -4,6 +4,40 @@
  */
 
 export interface paths {
+    "/browse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Human owner only. Lists ready local drives or immediate folder names, never files or contents. Not available through MCP. */
+        get: operations["browseFolders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/browse/folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Human owner only. Creates one directory in a local absolute parent. Audited; not available through MCP. */
+        post: operations["createBrowseFolder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/status": {
         parameters: {
             query?: never;
@@ -922,6 +956,15 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        BrowseFolder: {
+            name: string;
+            path: string;
+        };
+        BrowseResult: {
+            path: string;
+            parent: string;
+            folders: components["schemas"]["BrowseFolder"][];
+        };
         Error: {
             error: {
                 /** @description Stable machine-readable code, such as confirm_required, denied, conflict, pc_offline, no_user_session, invalid_name, outside_share, audit_unavailable or incompatible_version. */
@@ -1303,6 +1346,54 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    browseFolders: {
+        parameters: {
+            query?: {
+                /** @description Local absolute directory path; omitted for the drive list. */
+                path?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Folders on the computer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowseResult"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createBrowseFolder: {
+        parameters: {
+            query: {
+                path: string;
+                name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created folder */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowseFolder"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     getStatus: {
         parameters: {
             query?: never;

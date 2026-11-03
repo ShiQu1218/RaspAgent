@@ -28,6 +28,11 @@ func New(credentials func(context.Context) (string, string, error), runner *ops.
 	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/api/v1")
+		browsing := path == "/browse" || path == "/browse/folder"
+		if _, human := identity.HumanFrom(r.Context()); browsing && !human {
+			identity.Error(w, 403, "human_required", "Only the human owner can browse folders")
+			return
+		}
 		if path == "/settings/uploads" {
 			uploadSettings(w, r, db, runner)
 			return
@@ -39,13 +44,18 @@ func New(credentials func(context.Context) (string, string, error), runner *ops.
 			identity.Error(w, 400, "invalid_query", "Invalid file parameters")
 			return
 		}
-		for _, key := range []string{"share", "path", "overwrite", "confirmed"} {
+		for _, key := range []string{"share", "path", "name", "overwrite", "confirmed"} {
 			if len(q[key]) > 1 || (key == "overwrite" || key == "confirmed") && q.Has(key) && q.Get(key) != "true" && q.Get(key) != "false" {
 				identity.Error(w, 400, "invalid_query", "Invalid file parameters")
 				return
 			}
 		}
 		switch {
+		case path == "/browse" && r.Method == http.MethodGet:
+			class, op = ops.PermissionAdmin, "browse_folders"
+		case path == "/browse/folder" && r.Method == http.MethodPost:
+			class, op = ops.PermissionAdmin, "browse_create_folder"
+			params["name"] = q.Get("name")
 		case path == "/shares" && r.Method == http.MethodGet:
 			op = "shares_list"
 		case path == "/shares" && r.Method == http.MethodPut:
@@ -93,7 +103,7 @@ func New(credentials func(context.Context) (string, string, error), runner *ops.
 			identity.Error(w, 405, "method_not_allowed", "Unsupported file operation")
 			return
 		}
-		if path != "/shares" && (q.Get("share") == "" || (path == "/files/content" || path == "/files/folder") && q.Get("path") == "") {
+		if !browsing && path != "/shares" && (q.Get("share") == "" || (path == "/files/content" || path == "/files/folder") && q.Get("path") == "") {
 			identity.Error(w, 400, "invalid_query", "Share and file path are required")
 			return
 		}

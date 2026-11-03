@@ -1,3 +1,4 @@
+import { win32 } from "node:path";
 import type { Page } from "@playwright/test";
 import type { components } from "../../src/api/schema";
 
@@ -91,6 +92,7 @@ export interface FileMock {
 }
 
 export async function mockFiles(page: Page, names: string[]): Promise<FileMock> {
+  await mockBrowse(page);
   const mock: FileMock = { uploads: [], uploadStatus: [] };
   await page.route("**/api/v1/shares", (route) => route.fulfill({ json: [{ name: "Shared", path: "D:\\Shared" }] }));
   await page.route("**/api/v1/files?*", (route) =>
@@ -108,6 +110,35 @@ export async function mockFiles(page: Page, names: string[]): Promise<FileMock> 
       });
     }
     return route.fulfill({ status, json: { error: { code: status === 409 ? "conflict" : "failed", message: "no" } } });
+  });
+  return mock;
+}
+
+export async function mockBrowse(page: Page) {
+  const mock = {
+    folders: {
+      "": ["D:\\"],
+      "D:\\": ["Shared", "Photos", "Work", "Outside"],
+      "D:\\Shared": ["Inbox", "Reports"],
+      "D:\\Work": ["Reports"],
+    } as Record<string, string[]>,
+    created: [] as string[],
+  };
+  await page.route("**/api/v1/browse?*", (route) => {
+    const path = new URL(route.request().url()).searchParams.get("path") ?? "";
+    const parent = path ? win32.dirname(path) : "";
+    return route.fulfill({ json: { path, parent: parent === path ? "" : parent, folders: (mock.folders[path] ?? []).map((name) => ({ name, path: path ? win32.join(path, name) : name })) } });
+  });
+  await page.route("**/api/v1/browse/folder?*", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const path = query.get("path")!;
+    const name = query.get("name")!;
+    const code = name === "CON" ? "invalid_name" : mock.folders[path]?.includes(name) ? "file_exists" : null;
+    if (code) return route.fulfill({ status: code === "file_exists" ? 409 : 400, json: { error: { code, message: code } } });
+    mock.folders[path] = [...(mock.folders[path] ?? []), name];
+    const full = win32.join(path, name);
+    mock.created.push(full);
+    return route.fulfill({ status: 201, json: { name, path: full } });
   });
   return mock;
 }
