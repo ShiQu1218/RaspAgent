@@ -285,6 +285,31 @@ func (h *testHost) Stop(context.Context, string) error { return nil }
 
 func (h handlerHost) AgentHandler() http.Handler { return h.handler }
 
+// The helper answers these routes without reading a body and then closes its pipe,
+// which fails a request still writing one.
+func TestCallSendsNoBodyWithoutInput(t *testing.T) {
+	var length int64 = -1
+	var body string
+	s := &Session{info: api.AgentSession{Id: "a"}, handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		length, body = r.ContentLength, string(data)
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte("null"))
+	})}
+	if err := s.call(context.Background(), "DELETE", "", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if length != 0 || body != "" {
+		t.Fatalf("request carried length %d body %q", length, body)
+	}
+	if err := s.call(context.Background(), "POST", "/config", map[string]string{"optionId": "m"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if body != `{"optionId":"m"}` {
+		t.Fatalf("input was not sent: %q", body)
+	}
+}
+
 func TestCreateValidationAndModelConflicts(t *testing.T) {
 	m, h := fixture(t)
 	if _, err := m.Get("missing"); err == nil {

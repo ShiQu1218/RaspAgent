@@ -120,6 +120,24 @@ func TestReadinessAndProxyStayLocal(t *testing.T) {
 		t.Fatalf("%d", w.Code)
 	}
 }
+func TestClientSendsNoBodyWithoutInput(t *testing.T) {
+	var length int64 = -1
+	var body string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		length, body = r.ContentLength, string(data)
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte("[]"))
+	}))
+	defer server.Close()
+	if _, err := NewClient(server.URL, "", nil).Logs(context.Background(), "engine"); err != nil {
+		t.Fatal(err)
+	}
+	if length != 0 || body != "" {
+		t.Fatalf("request carried length %d body %q", length, body)
+	}
+}
+
 func TestHelperRejectsUnsafeInput(t *testing.T) {
 	h := NewHelper(nil)
 	defer h.Close()

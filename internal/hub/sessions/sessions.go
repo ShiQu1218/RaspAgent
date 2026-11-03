@@ -225,15 +225,20 @@ func (m *Manager) Close() error {
 }
 func (s *Session) Snapshot() api.AgentSession { s.mu.Lock(); defer s.mu.Unlock(); return s.info }
 func (s *Session) call(ctx context.Context, method, suffix string, input, output any) error {
-	raw, err := json.Marshal(input)
-	if err != nil {
-		return err
+	// The helper answers bodiless routes without reading and closes its pipe, failing a request still writing.
+	var body io.Reader = http.NoBody
+	if input != nil {
+		raw, err := json.Marshal(input)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(raw)
 	}
 	path := "/engine-host/agents/" + url.PathEscape(s.info.Id) + suffix
 	if suffix == "/start" {
 		path = "/engine-host/agents/start"
 	}
-	res, err := chat.Proxy(ctx, s.handler, method, path, bytes.NewReader(raw))
+	res, err := chat.Proxy(ctx, s.handler, method, path, body)
 	if err != nil {
 		return err
 	}

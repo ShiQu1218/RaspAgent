@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -40,13 +41,18 @@ func NewClient(base, token string, transport http.RoundTripper) *Client {
 }
 func NewPipeClient() *Client { return NewClient("http://pipe", "", pipeTransport()) }
 func (c *Client) call(ctx context.Context, method, path string, input, output any) error {
-	data, err := json.Marshal(input)
-	if err != nil {
-		return err
+	// The helper answers bodiless routes without reading and closes its pipe, failing a request still writing.
+	var body io.Reader = http.NoBody
+	if input != nil {
+		data, err := json.Marshal(input)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(data)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 125*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, method, c.base+"/engine-host"+path, bytes.NewReader(data))
+	req, err := http.NewRequestWithContext(ctx, method, c.base+"/engine-host"+path, body)
 	if err != nil {
 		return err
 	}
@@ -134,7 +140,8 @@ func (c *Client) Proxy(id string) http.Handler {
 		proxy.ServeHTTP(w, r)
 	})
 }
-func hostProxyError(w http.ResponseWriter, _ *http.Request, err error) {
+func hostProxyError(w http.ResponseWriter, r *http.Request, err error) {
+	log.Printf("Engine host proxy: %s %s: %v", r.Method, r.URL.Path, err)
 	if errors.Is(err, ErrNoUserSession) {
 		writeHostError(w, 503, "no_user_session", err)
 	} else {
