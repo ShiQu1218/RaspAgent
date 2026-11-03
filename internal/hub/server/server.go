@@ -22,12 +22,14 @@ import (
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/ops"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/pairing"
 	"github.com/ShiQu1218/raspberry-agent/internal/hub/store"
+	"github.com/ShiQu1218/raspberry-agent/internal/hub/update"
 )
 
 //go:embed dist
 var web embed.FS
 
 type Deps struct {
+	Updates      *update.Updater
 	Store        *store.Store
 	Policy       *ops.PolicyDecider
 	Approvals    *ops.Approvals
@@ -71,6 +73,7 @@ func New(deps Deps) http.Handler {
 	registerPower(mux, deps)
 	if deps.Store != nil {
 		registerAI(mux, deps.Store, policy, approvals, runner)
+		registerUpdates(mux, deps, runner)
 		fileHandler := fileproxy.New(func(ctx context.Context) (string, string, error) { return pairedCredentials(ctx, deps) }, runner, deps.Store.DB)
 		for _, path := range []string{"/api/v1/files", "/api/v1/files/content", "/api/v1/shares"} {
 			mux.Handle(path, fileHandler)
