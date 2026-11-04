@@ -37,6 +37,7 @@ func decodeCustomization(w http.ResponseWriter, r *http.Request, value any) bool
 func registerAgents(mux *http.ServeMux, deps Deps, runner *ops.Runner) *sessions.Manager {
 	repo := agents.Repository{DB: deps.Store.DB}
 	a := &engineAPI{deps: deps, repo: engines.Repository{DB: deps.Store.DB}, runner: runner}
+	registerClaudeAuth(mux, a)
 	var mu sync.Mutex
 	manager := models.New(a.repo, func(ctx context.Context, target string) (enginehost.Host, error) {
 		a.mu.Lock()
@@ -143,7 +144,8 @@ func registerAgents(mux *http.ServeMux, deps Deps, runner *ops.Runner) *sessions
 	mux.HandleFunc("POST /api/v1/agents/test", func(w http.ResponseWriter, r *http.Request) {
 		var input struct {
 			api.AgentInput
-			Confirmed *bool `json:"confirmed"`
+			Confirmed   *bool `json:"confirmed"`
+			AutoInstall *bool `json:"autoInstall"`
 		}
 		if !decodeCustomization(w, r, &input) {
 			return
@@ -161,8 +163,9 @@ func registerAgents(mux *http.ServeMux, deps Deps, runner *ops.Runner) *sessions
 			identity.Error(w, 503, "tester_unavailable", "Agent tester is unavailable")
 			return
 		}
-		value, err := a.run(r, "agent_test", ops.EngineConfig, d.Host, map[string]any{"start": d.Start, "localModelEnv": d.LocalModelEnv}, *input.Confirmed, func(ctx context.Context) (any, error) {
-			result, err := deps.AgentTester.TestAgent(ctx, d)
+		autoInstall := input.AutoInstall == nil || *input.AutoInstall
+		value, err := a.run(r, "agent_test", ops.EngineConfig, d.Host, map[string]any{"start": d.Start, "localModelEnv": d.LocalModelEnv, "autoInstall": autoInstall}, *input.Confirmed, func(ctx context.Context) (any, error) {
+			result, err := deps.AgentTester.TestAgent(ctx, d, autoInstall)
 			if err != nil {
 				result.Ok = false
 				message := err.Error()

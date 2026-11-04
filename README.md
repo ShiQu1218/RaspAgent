@@ -14,8 +14,8 @@ Windows keeps the original `RaspberryAgent` service, task, pipe and directory id
 - A Windows x64 PC and a phone with a browser.
 - Tailscale installed and signed in on every device, on the same tailnet (your private Tailscale network).
 - The Pi and PC on the same LAN. The PC needs wired Ethernet and BIOS/UEFI support for Wake-on-LAN; Wi-Fi wake is not supported.
-- Node.js, including `npx`, on whichever machine runs the Claude Code ACP adapter. Install and sign in to Claude Code there when using its own service.
-- Install any model server or agent you want to use separately. None is required for power, monitoring or file transfer.
+- Node.js, including `npx`, on whichever machine runs the Claude Code ACP adapter. A missing Claude Code CLI is installed automatically on first use; sign in there when using its own service.
+- Install other model servers or agents you want to use separately. None is required for power, monitoring or file transfer.
 
 ## Install the Pi Hub
 
@@ -65,7 +65,7 @@ Pairing codes last 10 minutes, work once, and are invalidated after five failed 
 
 ## Add engines and agents on the website
 
-An **engine** serves a model through an OpenAI-compatible API. An **agent** uses ACP over standard input/output to carry out work. Nothing is hardcoded to LM Studio, Claude Code or Hermes: templates only pre-fill editable fields. Commands execute on the selected PC or Pi; saving a template does not install its software.
+An **engine** serves a model through an OpenAI-compatible API. An **agent** uses ACP over standard input/output to carry out work. Templates pre-fill editable fields. Commands execute on the selected PC or Pi; saving a template does not install its software. Claude Code sign-in, explicit testing and task startup check for its CLI and install it automatically when missing. Selecting an assistant or browsing its model options never installs a missing CLI.
 
 ### Local models
 
@@ -78,7 +78,12 @@ In **Settings → Local models**, add a local model and choose where it runs. Co
 
 In **Settings → AI assistants**, choose a template, review the command under **Advanced** and where it runs, press **Test**, then save. Test executes the draft command; use only commands you trust.
 
-- **Claude Code:** the template runs `npx --yes @agentclientprotocol/claude-agent-acp@0.100.0`. Node.js must be available on that host. Choose **Claude Code + local model** to pre-fill `ANTHROPIC_BASE_URL={apiRoot}`, `ANTHROPIC_AUTH_TOKEN=local` and `ANTHROPIC_MODEL={model}` under Advanced.
+- **Claude Code:** add or edit an assistant in **Settings → AI assistants**, choose **Raspberry Pi** or **Computer** under **Runs on**, then test and save. Templates preserve a manually selected host. Create one assistant per host to choose between them for new tasks. The template runs `npx --yes @agentclientprotocol/claude-agent-acp@0.100.0`. Node.js must be available to the selected host's execution account; when using Claude's own service, sign in to Claude Code under that account after installation (`raspagent-exec` on the Pi). Choose **Claude Code + local model** to pre-fill `ANTHROPIC_BASE_URL={apiRoot}`, `ANTHROPIC_AUTH_TOKEN=local` and `ANTHROPIC_MODEL={model}` under Advanced.
+
+  Phone sign-in: select the host, press **Sign in to Claude Code → Open official sign-in page**, authorize on the official website, then paste the complete code (including the text after `#`) into **Sign-in code** and press **Complete sign-in**. After success, test and save the assistant. Missing Claude Code is installed using the [official native installer](https://code.claude.com/docs/en/setup) on the stable channel, under the execution account without administrator/root installation. Existing installations are kept. The login screen shows installation progress and supports cancellation and retry. Node.js/npx is still a separate prerequisite for the ACP adapter. PC sign-in also requires an active Windows user session and an updated Agent supporting this feature.
+
+  Login flows expire after five minutes; changing hosts or leaving the settings page cancels a pending flow. Cancellation does not log out a completed login. Claude Code stores credentials on the execution host, not in browser storage or the Hub. Claude assistants sharing the execution account share its login. Sign-in uses that account's default/inherited config directory; a custom start command selecting a different directory needs its own login. Assistant permissions remain governed by user settings and the existing approval flow.
+
 - **Hermes:** it is optional and is not installed by the base installer. On the Pi, download `install-hermes.sh` from the release, inspect it, and replace the placeholder with an exact trusted tag or commit:
 
   ```sh

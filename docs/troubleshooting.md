@@ -60,7 +60,11 @@ Test runs the draft command before saving and displays its error and captured ou
 
 ## Node.js or npx is missing
 
+If Pi installation fails before downloading Claude Code, confirm `id raspagent-exec` succeeds and `systemctl show -p NoNewPrivileges --value raspagent-hub` reports `no`. A missing execution account or an old service/drop-in setting `NoNewPrivileges=yes` prevents the Hub's restricted `sudo -u raspagent-exec` command from running. Repair these installation prerequisites as an administrator; do not run Claude Code as root or give the Hub unrestricted sudo. Run `packaging/pi/verify.sh` as root to check the account separation and service configuration.
+
 Install Node.js with `npx` on the host selected for the Claude Code ACP adapter. Make it available to the account running the agent, then restart that account's helper/session and retry Test. Installing Node.js only on the Pi will not fix a PC-hosted adapter, or vice versa. The template is `npx --yes @agentclientprotocol/claude-agent-acp@0.100.0`; its first run also needs access to the package registry. The project installers do not install Node.js.
+
+Claude Code itself is installed automatically when missing, on first login, test or startup of its ACP adapter. It uses the official native stable installer under the execution account, including `raspagent-exec` on the Pi. Installation failures report a controlled reason or exit code; check outbound HTTPS to the official installer/download service, free disk space and write access to that account's home. The install subprocess times out after two minutes. Retry after fixing the cause. Cancellation stops a pending operation; it does not uninstall a completed installation. Installations in another user's home are not shared automatically.
 
 ## iPhone does not offer folder upload
 

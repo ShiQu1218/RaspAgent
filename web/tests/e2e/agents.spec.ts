@@ -98,6 +98,7 @@ test.describe("assistant's own models", () => {
     expect(mock.prompts).toEqual(["First task"]);
     expect(mock.tested[0]).not.toHaveProperty("id");
     expect(mock.tested[0]).not.toHaveProperty("localModelEnv");
+    expect(mock.tested[0]).toHaveProperty("autoInstall", false);
   });
 
   test("the chosen thinking depth applies after the model, before the first message", async ({ page }) => {
@@ -539,6 +540,45 @@ test.describe("chat flow", () => {
 });
 
 test.describe("setup area", () => {
+  for (const template of ["Claude Code", "Claude Code + local model"]) {
+    for (const host of ["pi", "pc"] as const) {
+      test(`${template} preserves the selected ${host} host for testing and saving`, async ({ page }) => {
+        const mock = newAgentMock({ agents: [] });
+        await setup(page, mock);
+        await page.goto("/#/settings/assistants/new");
+        const runsOn = page.getByLabel("Runs on");
+        await runsOn.selectOption("pi");
+        await runsOn.selectOption(host);
+        await page.getByRole("button", { name: template, exact: true }).click();
+        await expect(runsOn).toHaveValue(host);
+        await page.getByRole("button", { name: "Test", exact: true }).click();
+        await expect(page.getByTestId("test-result")).toBeVisible();
+        expect(mock.tested[0]).toMatchObject({ name: template, host, start: claude.start });
+        await page.getByRole("button", { name: "Save", exact: true }).click();
+        await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
+        await expect(page.getByTestId("agent-row")).toContainText(host === "pc" ? "Computer" : "Raspberry Pi");
+        expect(mock.saved[0]).toMatchObject({ name: template, host, confirmed: true });
+        await page.getByRole("button", { name: "Edit", exact: true }).click();
+        await expect(runsOn).toHaveValue(host);
+        const otherHost = host === "pi" ? "pc" : "pi";
+        await runsOn.selectOption(otherHost);
+        await page.getByRole("button", { name: "Save", exact: true }).click();
+        await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
+        await expect(page.getByTestId("agent-row")).toContainText(otherHost === "pc" ? "Computer" : "Raspberry Pi");
+        expect(mock.saved[1]).toMatchObject({ host: otherHost, confirmed: true });
+      });
+    }
+  }
+
+  test("templates keep their default host until a host is explicitly selected", async ({ page }) => {
+    await setup(page, newAgentMock({ agents: [] }));
+    await page.goto("/#/settings/assistants/new");
+    await page.getByRole("button", { name: "Hermes", exact: true }).click();
+    await expect(page.getByLabel("Runs on")).toHaveValue("pi");
+    await page.getByRole("button", { name: "Claude Code", exact: true }).click();
+    await expect(page.getByLabel("Runs on")).toHaveValue("pc");
+  });
+
   test("drawer navigation and old setup links use the new product", async ({ page }) => {
     await setup(page, newAgentMock());
     await page.goto("/#/engines");

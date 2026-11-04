@@ -14,7 +14,8 @@ StateDirectory=raspagent
 StateDirectoryMode=0700
 RuntimeDirectory=raspagent
 RuntimeDirectoryMode=0750
-# NoNewPrivileges is deliberately not set: the Hub runs commands through sudo -u raspagent-exec.
+# The Hub must be able to switch to raspagent-exec through its restricted sudo rule.
+NoNewPrivileges=false
 PrivateTmp=yes
 ProtectSystem=full
 

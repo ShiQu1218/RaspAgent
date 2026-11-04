@@ -101,7 +101,7 @@ func (s *Session) Upload(ctx context.Context, name string, body io.Reader) (api.
 	s.mu.Unlock()
 	return a, nil
 }
-func (m *Manager) TestAgent(ctx context.Context, d agents.Definition) (result api.AgentTestResult, err error) {
+func (m *Manager) TestAgent(ctx context.Context, d agents.Definition, autoInstall bool) (result api.AgentTestResult, err error) {
 	if err = agents.Validate(d); err != nil {
 		return result, err
 	}
@@ -117,7 +117,7 @@ func (m *Manager) TestAgent(ctx context.Context, d agents.Definition) (result ap
 	var out struct {
 		Test acp.Metadata `json:"test"`
 	}
-	if err = s.call(ctx, "POST", "/start", session.AgentCommand{ID: s.info.Id, Command: d.Start, WorkingDir: d.WorkingDir, AttachmentFolder: d.AttachmentFolder}, &out); err != nil {
+	if err = s.call(ctx, "POST", "/start", session.AgentCommand{ID: s.info.Id, Command: d.Start, WorkingDir: d.WorkingDir, AttachmentFolder: d.AttachmentFolder, SkipInstall: !autoInstall}, &out); err != nil {
 		message := err.Error()
 		result.Output = &message
 		return result, err

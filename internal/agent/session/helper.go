@@ -32,13 +32,15 @@ type CommandResult struct {
 }
 type CommandFactory func(command, dir string) *exec.Cmd
 type Helper struct {
-	mu        sync.Mutex
-	engines   map[string]*engine
-	command   CommandFactory
-	closed    bool
-	agents    map[string]*managedAgent
-	agentNow  func() time.Time
-	agentStop chan struct{}
+	mu              sync.Mutex
+	engines         map[string]*engine
+	command         CommandFactory
+	closed          bool
+	agents          map[string]*managedAgent
+	agentNow        func() time.Time
+	agentStop       chan struct{}
+	claudeLogin     *claudeLogin
+	claudeInstallMu sync.Mutex
 }
 
 var healthWatchInterval = 5 * time.Second
@@ -314,6 +316,7 @@ func (h *Helper) Close() error {
 		close(h.agentStop)
 	}
 	h.closed = true
+	login := h.claudeLogin
 	agents := h.agents
 	h.agents = nil
 	entries := make([]*engine, 0, len(h.engines))
@@ -321,6 +324,9 @@ func (h *Helper) Close() error {
 		entries = append(entries, e)
 	}
 	h.mu.Unlock()
+	if login != nil {
+		login.stop("cancelled")
+	}
 	var errs []error
 	for _, a := range agents {
 		a.cancel()

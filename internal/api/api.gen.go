@@ -36,6 +36,12 @@ const (
 	AgentSessionStateWorking      AgentSessionState = "working"
 )
 
+// Defines values for AgentTestInputHost.
+const (
+	AgentTestInputHostPc AgentTestInputHost = "pc"
+	AgentTestInputHostPi AgentTestInputHost = "pi"
+)
+
 // Defines values for ApprovalTarget.
 const (
 	ApprovalTargetHub ApprovalTarget = "hub"
@@ -54,6 +60,32 @@ const (
 	Assistant ChatRequestMessagesRole = "assistant"
 	System    ChatRequestMessagesRole = "system"
 	User      ChatRequestMessagesRole = "user"
+)
+
+// Defines values for ClaudeAuthInputAction.
+const (
+	ClaudeAuthInputActionCancel ClaudeAuthInputAction = "cancel"
+	ClaudeAuthInputActionCode   ClaudeAuthInputAction = "code"
+	ClaudeAuthInputActionStart  ClaudeAuthInputAction = "start"
+	ClaudeAuthInputActionStatus ClaudeAuthInputAction = "status"
+)
+
+// Defines values for ClaudeAuthInputHost.
+const (
+	ClaudeAuthInputHostPc ClaudeAuthInputHost = "pc"
+	ClaudeAuthInputHostPi ClaudeAuthInputHost = "pi"
+)
+
+// Defines values for ClaudeAuthStatusState.
+const (
+	ClaudeAuthStatusStateAwaitingCode ClaudeAuthStatusState = "awaiting-code"
+	ClaudeAuthStatusStateCancelled    ClaudeAuthStatusState = "cancelled"
+	ClaudeAuthStatusStateExpired      ClaudeAuthStatusState = "expired"
+	ClaudeAuthStatusStateFailed       ClaudeAuthStatusState = "failed"
+	ClaudeAuthStatusStateInstalling   ClaudeAuthStatusState = "installing"
+	ClaudeAuthStatusStateStarting     ClaudeAuthStatusState = "starting"
+	ClaudeAuthStatusStateSuccess      ClaudeAuthStatusState = "success"
+	ClaudeAuthStatusStateVerifying    ClaudeAuthStatusState = "verifying"
 )
 
 // Defines values for EngineHost.
@@ -247,6 +279,31 @@ type AgentSession struct {
 // AgentSessionState defines model for AgentSession.State.
 type AgentSessionState string
 
+// AgentTestInput defines model for AgentTestInput.
+type AgentTestInput struct {
+	// AttachmentFolder Relative to the working folder.
+	AttachmentFolder *string `json:"attachmentFolder,omitempty"`
+
+	// AutoInstall Set false for background option discovery so missing Claude Code is never installed.
+	AutoInstall *bool `json:"autoInstall,omitempty"`
+
+	// Confirmed Required as true when start or localModelEnv changes.
+	Confirmed bool               `json:"confirmed"`
+	Host      AgentTestInputHost `json:"host"`
+
+	// LocalModelEnv May use {apiBase}, {apiRoot} and {model}. Secret values read back as "[set]".
+	LocalModelEnv *map[string]string `json:"localModelEnv,omitempty"`
+	Name          string             `json:"name"`
+
+	// ReasoningParameter Request parameter for a model that reports none.
+	ReasoningParameter *string `json:"reasoningParameter,omitempty"`
+	Start              string  `json:"start"`
+	WorkingDir         *string `json:"workingDir,omitempty"`
+}
+
+// AgentTestInputHost defines model for AgentTestInput.Host.
+type AgentTestInputHost string
+
 // AgentTestResult defines model for AgentTestResult.
 type AgentTestResult struct {
 	AgentName     *string         `json:"agentName,omitempty"`
@@ -367,6 +424,33 @@ type ChatRequest struct {
 
 // ChatRequestMessagesRole defines model for ChatRequest.Messages.Role.
 type ChatRequestMessagesRole string
+
+// ClaudeAuthInput defines model for ClaudeAuthInput.
+type ClaudeAuthInput struct {
+	Action ClaudeAuthInputAction `json:"action"`
+	Code   *string               `json:"code,omitempty"`
+	Host   ClaudeAuthInputHost   `json:"host"`
+	Id     *string               `json:"id,omitempty"`
+}
+
+// ClaudeAuthInputAction defines model for ClaudeAuthInput.Action.
+type ClaudeAuthInputAction string
+
+// ClaudeAuthInputHost defines model for ClaudeAuthInput.Host.
+type ClaudeAuthInputHost string
+
+// ClaudeAuthStatus defines model for ClaudeAuthStatus.
+type ClaudeAuthStatus struct {
+	// Error Controlled failure reason without raw CLI or installer output.
+	Error     *string               `json:"error,omitempty"`
+	ExpiresAt time.Time             `json:"expiresAt"`
+	Id        string                `json:"id"`
+	State     ClaudeAuthStatusState `json:"state"`
+	Url       *string               `json:"url,omitempty"`
+}
+
+// ClaudeAuthStatusState defines model for ClaudeAuthStatus.State.
+type ClaudeAuthStatusState string
 
 // ClipboardText defines model for ClipboardText.
 type ClipboardText struct {
@@ -840,8 +924,11 @@ type ListWorkEventsParams struct {
 // CreateAgentJSONRequestBody defines body for CreateAgent for application/json ContentType.
 type CreateAgentJSONRequestBody = AgentInput
 
+// ClaudeAuthJSONRequestBody defines body for ClaudeAuth for application/json ContentType.
+type ClaudeAuthJSONRequestBody = ClaudeAuthInput
+
 // TestAgentJSONRequestBody defines body for TestAgent for application/json ContentType.
-type TestAgentJSONRequestBody = AgentInput
+type TestAgentJSONRequestBody = AgentTestInput
 
 // UpdateAgentJSONRequestBody defines body for UpdateAgent for application/json ContentType.
 type UpdateAgentJSONRequestBody = AgentInput

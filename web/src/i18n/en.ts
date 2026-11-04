@@ -163,6 +163,26 @@ export const en = {
     }
 },
   agents: {
+    login: {
+      title: "Claude Code sign-in",
+      help: "Sign in on {host} using the official authorization page. Missing Claude Code is installed automatically for the execution account. Credentials stay with that account and are shared by its assistants. Assistant permissions remain under your control.",
+      start: "Sign in to Claude Code",
+      open: "Open official sign-in page",
+      code: "Sign-in code",
+      codeHelp: "Paste the complete code, including # and the text after it. This login expires after five minutes. Your password is entered only on the official website.",
+      complete: "Complete sign-in",
+      failed: "Could not continue sign-in. Check the complete code and host connection, then retry. Update the Hub and PC agent if needed.",
+      state: {
+        starting: "Preparing sign-in…",
+        installing: "Installing Claude Code on the selected host…",
+        "awaiting-code": "Open the official page, authorize, then paste the code here.",
+        verifying: "Completing sign-in…",
+        success: "Signed in on this host.",
+        failed: "Sign-in failed. Check the details and network access on the host, then try again.",
+        cancelled: "Sign-in cancelled.",
+        expired: "Sign-in expired. Start again.",
+      },
+    },
     title: "AI assistants",
     add: "Add AI assistant",
     empty: "No AI assistants yet. Add the one you use.",

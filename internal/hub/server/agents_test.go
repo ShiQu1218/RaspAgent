@@ -17,10 +17,11 @@ import (
 	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
 )
 
-type brokenTester struct{ called bool }
+type brokenTester struct{ called, autoInstall bool }
 
-func (b *brokenTester) TestAgent(_ context.Context, d agents.Definition) (api.AgentTestResult, error) {
+func (b *brokenTester) TestAgent(_ context.Context, d agents.Definition, autoInstall bool) (api.AgentTestResult, error) {
 	b.called = true
+	b.autoInstall = autoInstall
 	output := "broken command stderr"
 	return api.AgentTestResult{Ok: false, Output: &output}, errors.New("exit status 1")
 }
@@ -44,12 +45,16 @@ func TestAgentTestReportsBrokenCommand(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
 		t.Fatal(err)
 	}
-	if w.Code != 200 || result.Ok || result.Output == nil || *result.Output != "broken command stderr" || !tester.called {
+	if w.Code != 200 || result.Ok || result.Output == nil || *result.Output != "broken command stderr" || !tester.called || !tester.autoInstall {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 	var count int
 	if err := s.DB.QueryRow("SELECT count(*) FROM agents").Scan(&count); err != nil || count != 0 {
 		t.Fatalf("draft saved: %d %v", count, err)
+	}
+	w = customizationRequest(h, "POST", "/agents/test", `{"name":"Broken","host":"pc","start":"broken","confirmed":true,"autoInstall":false}`)
+	if w.Code != 200 || tester.autoInstall {
+		t.Fatalf("discovery did not disable installation: %d %s", w.Code, w.Body)
 	}
 }
 

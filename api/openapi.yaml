@@ -712,16 +712,36 @@ paths:
                 type: array
                 items: { $ref: "#/components/schemas/AgentDefinition" }
         default: { $ref: "#/components/responses/Error" }
-  /agents/test:
+  /agents/claude-auth:
     post:
-      operationId: testAgent
+      operationId: claudeAuth
       x-op-class: engine-config
-      description: Runs a draft agent through ACP initialize and session/new without saving it.
+      description: Starts, polls, completes or cancels a five-minute official Claude Code login on the selected host. A missing CLI is installed using the official stable native installer under the execution account. Status polling is read-only. Login codes are transient and excluded from audit logs. Credentials stay with the host execution account and are shared by assistants using that account.
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/AgentInput" }
+            schema: { $ref: "#/components/schemas/ClaudeAuthInput" }
+      responses:
+        "200":
+          description: Login progress without credentials or CLI output
+          headers:
+            Cache-Control:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClaudeAuthStatus" }
+        default: { $ref: "#/components/responses/Error" }
+  /agents/test:
+    post:
+      operationId: testAgent
+      x-op-class: engine-config
+      description: Runs a draft agent through ACP initialize and session/new without saving it. Background option discovery disables automatic installation; explicit testing permits it by default.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AgentTestInput" }
       responses:
         "200":
           description: Result, including a failed agent
@@ -1380,6 +1400,30 @@ components:
           required: [id]
           properties:
             id: { type: string }
+    AgentTestInput:
+      allOf:
+        - { $ref: "#/components/schemas/AgentInput" }
+        - type: object
+          properties:
+            autoInstall: { type: boolean, default: true, description: Set false for background option discovery so missing Claude Code is never installed. }
+    ClaudeAuthInput:
+      type: object
+      additionalProperties: false
+      required: [host, action]
+      properties:
+        host: { type: string, enum: [pc, pi] }
+        action: { type: string, enum: [start, status, code, cancel] }
+        id: { type: string, maxLength: 256 }
+        code: { type: string, maxLength: 4096, writeOnly: true }
+    ClaudeAuthStatus:
+      type: object
+      required: [id, state, expiresAt]
+      properties:
+        id: { type: string }
+        state: { type: string, enum: [starting, installing, awaiting-code, verifying, success, failed, cancelled, expired] }
+        url: { type: string, format: uri }
+        expiresAt: { type: string, format: date-time }
+        error: { type: string, description: Controlled failure reason without raw CLI or installer output. }
     AgentTestResult:
       type: object
       required: [ok]

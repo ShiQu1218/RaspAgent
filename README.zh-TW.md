@@ -14,8 +14,8 @@ Windows 保留原有 `RaspberryAgent` 服務、排程、管線與目錄識別碼
 - Windows x64 電腦，以及具備瀏覽器的手機。
 - 每台裝置都安裝並登入 Tailscale，加入同一個 tailnet（Tailscale 私人網路）。
 - Pi 與電腦位於同一個區域網路。電腦必須使用有線乙太網路，且 BIOS/UEFI 支援 Wake-on-LAN；不支援透過 Wi-Fi 喚醒。
-- 執行 Claude Code ACP 轉接器的機器必須安裝 Node.js，包含 `npx`。使用 Claude Code 自有服務時，也要在該機器安裝並登入 Claude Code。
-- 想使用的模型伺服器與AI 助手須另行安裝。電源控制、監控與檔案傳輸不需要它們。
+- 執行 Claude Code ACP 轉接器的機器必須安裝 Node.js，包含 `npx`。Claude Code CLI 若未安裝，首次使用時會自動安裝；使用自有服務時仍須登入。
+- 其他想使用的模型伺服器與 AI 助手須另行安裝。電源控制、監控與檔案傳輸不需要它們。
 
 ## 安裝 Pi Hub
 
@@ -65,7 +65,7 @@ Windows 安裝程式由 [packaging/windows/setup.iss](packaging/windows/setup.is
 
 ## 從網站新增本機模型與AI 助手
 
-**本機模型**透過 OpenAI 相容 API 提供模型。**AI 助手**透過標準輸入／輸出的 ACP 協定執行工作。系統沒有寫死 LM Studio、Claude Code 或 Hermes：範本只會預填可編輯欄位。指令在選定的電腦或 Pi 執行；儲存範本不會安裝軟體。
+**本機模型**透過 OpenAI 相容 API 提供模型。**AI 助手**透過標準輸入／輸出的 ACP 協定執行工作。範本會預填可編輯欄位，指令在選定的電腦或 Pi 執行；儲存範本不會安裝軟體。Claude Code 會在按下「登入」、「測試」或送出任務時檢查 CLI，缺少才自動安裝。僅選取助手或瀏覽模型選項不會安裝。
 
 ### 本機模型
 
@@ -78,7 +78,12 @@ Windows 安裝程式由 [packaging/windows/setup.iss](packaging/windows/setup.is
 
 在「設定 → AI 助手」新增AI 助手，檢查指令與主機，按下「測試」後儲存。測試會執行草稿中的指令，請只使用可信任的指令。
 
-- **Claude Code：**範本執行 `npx --yes @agentclientprotocol/claude-agent-acp@0.100.0`，該主機必須能使用 Node.js。選擇 **Claude Code + local model**，會在進階設定預填 `ANTHROPIC_BASE_URL={apiRoot}`、`ANTHROPIC_AUTH_TOKEN=local` 與 `ANTHROPIC_MODEL={model}`。
+- **Claude Code：**在「設定 → AI 助手」新增或編輯助手，將「執行位置」選為 **Raspberry Pi** 或**電腦**，測試後儲存。範本會保留你手動選擇的位置。若想在新任務中選擇兩端，可各建立一個助手。範本執行 `npx --yes @agentclientprotocol/claude-agent-acp@0.100.0`，所選主機的執行帳號必須能使用 Node.js；使用 Claude 自有服務時，安裝後仍須在該帳號下登入 Claude Code（Pi 為 `raspagent-exec`）。選擇 **Claude Code + local model**，會在進階設定預填 `ANTHROPIC_BASE_URL={apiRoot}`、`ANTHROPIC_AUTH_TOKEN=local` 與 `ANTHROPIC_MODEL={model}`。
+
+  手機登入：選定執行位置後，按「登入 Claude Code」→「開啟官方登入頁」，在官方網站完成授權，再將完整驗證碼（包含 `#` 後的文字）貼回「登入驗證碼」，按「完成登入」。看到登入成功後再測試、儲存助手。若缺少 Claude Code，會使用[官方原生安裝程式](https://code.claude.com/docs/en/setup)的 stable 通道，安裝到執行帳號，不使用系統管理員／root 安裝。已安裝的版本會保留；登入畫面會顯示安裝進度，支援取消與重試。ACP 轉接器所需的 Node.js／npx 仍須另行安裝。電腦端也須有已登入的 Windows 使用者工作階段，並更新 Agent 以支援此功能。
+
+  登入流程五分鐘後逾時，切換主機或離開設定頁會取消尚未完成的登入。取消流程不會登出已完成的登入。憑證由執行端 Claude Code 儲存，不會存入手機瀏覽器或 Hub；相同執行帳號的 Claude 助手共用登入。這個功能使用執行帳號的預設／繼承設定目錄，若自訂啟動指令另外指定設定目錄，須在相同目錄另行登入。助手權限仍由使用者透過原有設定與核准流程決定。
+
 - **Hermes：**為選用元件，基本安裝不會安裝它。在 Pi 下載並檢查發行版本的 `install-hermes.sh`，將預留文字換成可信任的確切標籤或提交：
 
   ```sh

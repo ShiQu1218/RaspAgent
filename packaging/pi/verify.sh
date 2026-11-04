@@ -26,6 +26,7 @@ for f in "$DB" "$DB-wal" "$DB-shm" "$TOKEN"; do
 done
 check "state directory is 0700 owned by raspagent" test "$(stat -c '%a %U' "$(dirname "$DB")")" = "700 raspagent"
 check "service sets UMask=0077" test "$(systemctl show -p UMask --value raspagent-hub 2>/dev/null)" = "0077"
+check "service permits switching to the execution account" test "$(systemctl show -p NoNewPrivileges --value raspagent-hub 2>/dev/null)" = "no"
 
 refuse "raspagent-exec cannot read the database" sudo -n -u raspagent-exec cat "$DB"
 [ ! -e "$TOKEN" ] || refuse "raspagent-exec cannot read the Agent token" sudo -n -u raspagent-exec cat "$TOKEN"

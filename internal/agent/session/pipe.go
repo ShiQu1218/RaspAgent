@@ -208,6 +208,18 @@ func Handler(h Host) http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(v)
 	}
+	if auth, ok := h.(interface {
+		ClaudeAuth(context.Context, ClaudeAuthRequest) (ClaudeAuthStatus, error)
+	}); ok {
+		mux.HandleFunc("POST /engine-host/claude-auth", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "no-store")
+			var input ClaudeAuthRequest
+			if decode(w, r, &input) {
+				result, err := auth.ClaudeAuth(r.Context(), input)
+				respond(w, result, err)
+			}
+		})
+	}
 	mux.HandleFunc("POST /engine-host/start", func(w http.ResponseWriter, r *http.Request) {
 		var e engines.Definition
 		if decode(w, r, &e) {

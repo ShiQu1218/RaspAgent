@@ -381,7 +381,7 @@ func TestAgentTestMetadataAndCleanup(t *testing.T) {
 					fmt.Fprint(w, tc.body)
 				})}, nil
 			}
-			result, err := m.TestAgent(context.Background(), agents.Definition{Name: "Test", Host: "pi", Start: "fake"})
+			result, err := m.TestAgent(context.Background(), agents.Definition{Name: "Test", Host: "pi", Start: "fake"}, true)
 			if (err == nil) != tc.ok || result.Ok != tc.ok || !closed {
 				t.Fatalf("test = %+v, %v; closed = %v", result, err, closed)
 			}
@@ -389,6 +389,28 @@ func TestAgentTestMetadataAndCleanup(t *testing.T) {
 				t.Fatalf("metadata = %+v", result)
 			}
 		})
+	}
+}
+
+func TestAgentDiscoveryForwardsInstallationRestriction(t *testing.T) {
+	m, _ := fixture(t)
+	m.host = func(context.Context, string) (enginehost.Host, error) {
+		return handlerHost{handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == "DELETE" {
+				fmt.Fprint(w, "null")
+				return
+			}
+			var input struct {
+				SkipInstall bool `json:"skipInstall"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&input); err != nil || !input.SkipInstall {
+				t.Errorf("discovery may install software: %+v, %v", input, err)
+			}
+			fmt.Fprint(w, `{"test":{"agentName":"Existing"}}`)
+		})}, nil
+	}
+	if _, err := m.TestAgent(context.Background(), agents.Definition{Name: "Test", Host: "pi", Start: "fake"}, false); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -414,18 +436,18 @@ func TestCreateRejectsUnavailableHandlersAndUpstreamFailures(t *testing.T) {
 				t.Fatal("failed session was registered")
 			}
 			d := agents.Definition{Name: "Test", Host: "pi", Start: "fake"}
-			result, err := m.TestAgent(context.Background(), d)
+			result, err := m.TestAgent(context.Background(), d, true)
 			if err == nil || result.Ok {
 				t.Fatalf("test = %+v, %v", result, err)
 			}
 		})
 	}
 	m, _ := fixture(t)
-	if _, err := m.TestAgent(context.Background(), agents.Definition{}); err == nil {
+	if _, err := m.TestAgent(context.Background(), agents.Definition{}, true); err == nil {
 		t.Fatal("invalid agent tested")
 	}
 	m.host = func(context.Context, string) (enginehost.Host, error) { return nil, ErrPCOffline }
-	if _, err := m.TestAgent(context.Background(), agents.Definition{Name: "Test", Host: "pi", Start: "fake"}); !errors.Is(err, ErrPCOffline) {
+	if _, err := m.TestAgent(context.Background(), agents.Definition{Name: "Test", Host: "pi", Start: "fake"}, true); !errors.Is(err, ErrPCOffline) {
 		t.Fatalf("offline test = %v", err)
 	}
 }

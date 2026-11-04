@@ -126,7 +126,11 @@ export async function routeAgents(page: Page, mock: AgentMock) {
     }
     if (path === "/models") return route.fulfill({ json: mock.models });
     if (path === "/agents/templates") {
-      return route.fulfill({ json: [{ name: "Hermes", host: "pi", start: "hermes acp" }] });
+      return route.fulfill({ json: [
+        { name: "Claude Code", host: "pc", start: claude.start },
+        { name: "Claude Code + local model", host: "pc", start: claude.start, localModelEnv: claude.localModelEnv },
+        { name: "Hermes", host: "pi", start: "hermes acp" },
+      ] });
     }
     if (path === "/agents/test") {
       mock.tested.push(body());

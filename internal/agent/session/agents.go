@@ -24,6 +24,7 @@ type AgentCommand struct {
 	WorkingDir       string            `json:"workingDir"`
 	Env              map[string]string `json:"env,omitempty"`
 	AttachmentFolder string            `json:"attachmentFolder,omitempty"`
+	SkipInstall      bool              `json:"skipInstall,omitempty"`
 }
 type managedAgent struct {
 	session          *acp.Session
@@ -82,6 +83,15 @@ func (h *Helper) StartAgent(ctx context.Context, input AgentCommand) (*acp.Sessi
 	entry := &managedAgent{clients: 1, cancel: cancel}
 	h.agents[input.ID] = entry
 	h.mu.Unlock()
+	if strings.Contains(input.Command, "@agentclientprotocol/claude-agent-acp") {
+		if err := h.ensureClaude(ctx, !input.SkipInstall, nil); err != nil {
+			h.mu.Lock()
+			delete(h.agents, input.ID)
+			h.mu.Unlock()
+			return nil, err
+		}
+		input.Command = claudePath(input.Command)
+	}
 	cmd := h.command(input.Command, input.WorkingDir)
 	if len(input.Env) > 0 && len(cmd.Args) >= 5 && cmd.Args[0] == "sudo" && cmd.Args[1] == "-n" && cmd.Args[2] == "-u" && cmd.Args[3] == "raspagent-exec" && cmd.Args[4] == "--" {
 		// sudo resets the environment, so apply overrides inside the existing Pi wrapper.

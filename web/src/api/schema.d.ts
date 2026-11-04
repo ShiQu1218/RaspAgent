@@ -652,6 +652,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agents/claude-auth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Starts, polls, completes or cancels a five-minute official Claude Code login on the selected host. A missing CLI is installed using the official stable native installer under the execution account. Status polling is read-only. Login codes are transient and excluded from audit logs. Credentials stay with the host execution account and are shared by assistants using that account. */
+        post: operations["claudeAuth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agents/test": {
         parameters: {
             query?: never;
@@ -661,7 +678,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Runs a draft agent through ACP initialize and session/new without saving it. */
+        /** @description Runs a draft agent through ACP initialize and session/new without saving it. Background option discovery disables automatic installation; explicit testing permits it by default. */
         post: operations["testAgent"];
         delete?: never;
         options?: never;
@@ -1230,6 +1247,32 @@ export interface components {
         };
         Agent: components["schemas"]["AgentDefinition"] & {
             id: string;
+        };
+        AgentTestInput: components["schemas"]["AgentInput"] & {
+            /**
+             * @description Set false for background option discovery so missing Claude Code is never installed.
+             * @default true
+             */
+            autoInstall: boolean;
+        };
+        ClaudeAuthInput: {
+            /** @enum {string} */
+            host: "pc" | "pi";
+            /** @enum {string} */
+            action: "start" | "status" | "code" | "cancel";
+            id?: string;
+            code?: string;
+        };
+        ClaudeAuthStatus: {
+            id: string;
+            /** @enum {string} */
+            state: "starting" | "installing" | "awaiting-code" | "verifying" | "success" | "failed" | "cancelled" | "expired";
+            /** Format: uri */
+            url?: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** @description Controlled failure reason without raw CLI or installer output. */
+            error?: string;
         };
         AgentTestResult: {
             ok: boolean;
@@ -2508,6 +2551,32 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    claudeAuth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaudeAuthInput"];
+            };
+        };
+        responses: {
+            /** @description Login progress without credentials or CLI output */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaudeAuthStatus"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     testAgent: {
         parameters: {
             query?: never;
@@ -2517,7 +2586,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AgentInput"];
+                "application/json": components["schemas"]["AgentTestInput"];
             };
         };
         responses: {

@@ -31,10 +31,10 @@ export function rememberOptions(agentId: string, options: ConfigOption[]): Assis
 
 export const forgetOptions = (agentId: string) => localStorage.removeItem(storageKey(agentId));
 
-/** Starts the assistant briefly without sending any prompt; it only reports its options. */
+/** Discovers options without installing a missing Claude Code CLI. */
 export async function fetchOptions(agent: Schemas["Agent"]): Promise<AssistantOptions> {
   const { id: _id, localModelEnv: _localModelEnv, ...definition } = agent;
-  const result = await api<Schemas["AgentTestResult"]>("/agents/test", { method: "POST", body: { ...definition, confirmed: true } });
+  const result = await api<Schemas["AgentTestResult"]>("/agents/test", { method: "POST", body: { ...definition, confirmed: true, autoInstall: false } });
   const options = (result.configOptions ?? []) as ConfigOption[];
   if (!usable(options, "model") && !usable(options, "thought_level") && result.error) throw new Error(result.error);
   return rememberOptions(agent.id, options);

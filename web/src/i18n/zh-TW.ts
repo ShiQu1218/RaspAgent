@@ -165,6 +165,26 @@ export const zhTW: Messages = {
     }
 },
   agents: {
+    login: {
+      title: "Claude Code 登入",
+      help: "透過官方授權頁登入{host}。若缺少 Claude Code，會自動安裝到執行帳號。憑證留在該帳號，同帳號下的助手共用登入。助手權限仍由你設定。",
+      start: "登入 Claude Code",
+      open: "開啟官方登入頁",
+      code: "登入驗證碼",
+      codeHelp: "貼上完整驗證碼，包含 # 與後面的文字。登入流程五分鐘後逾時，密碼只需輸入官方網站。",
+      complete: "完成登入",
+      failed: "無法繼續登入，請確認完整驗證碼與主機連線後重試；必要時請更新 Hub 與電腦端 Agent。",
+      state: {
+        starting: "正在準備登入…",
+        installing: "正在選定的裝置安裝 Claude Code…",
+        "awaiting-code": "開啟官方頁面完成授權，再將驗證碼貼回此處。",
+        verifying: "正在完成登入…",
+        success: "已在此主機登入。",
+        failed: "登入失敗，請查看錯誤原因並確認主機網路連線後重試。",
+        cancelled: "已取消登入。",
+        expired: "登入已逾時，請重新開始。",
+      },
+    },
     title: "AI 助手",
     add: "新增 AI 助手",
     empty: "還沒有 AI 助手，新增你在用的那個。",

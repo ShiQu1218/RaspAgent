@@ -30,7 +30,7 @@ type Definition struct {
 
 // Tester initializes ACP and creates a session, selecting the strictest offered approval mode.
 type Tester interface {
-	TestAgent(context.Context, Definition) (api.AgentTestResult, error)
+	TestAgent(context.Context, Definition, bool) (api.AgentTestResult, error)
 }
 
 var envKey = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)

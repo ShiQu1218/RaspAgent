@@ -5,6 +5,7 @@ import { api, ApiError } from "../../api/client";
 import type { components } from "../../api/schema";
 import { ConfirmDialog } from "../../app/ConfirmAction";
 import { fill, useI18n } from "../../i18n";
+import { ClaudeLogin } from "./ClaudeLogin";
 
 type Schemas = components["schemas"];
 type Definition = Schemas["AgentDefinition"];
@@ -101,6 +102,7 @@ export function AgentForm({ agent, onDone, embedded = false }: { agent: Agent | 
   const f = t.agents.form;
   const optional = <span className="meta">({t.engines.form.optional})</span>;
   const [draft, setDraft] = useState<Definition>(agent ?? BLANK);
+  const [selectedHost, setSelectedHost] = useState<Definition["host"] | null>(null);
   const [rows, setRows] = useState<EnvRow[]>(() => toRows(agent?.localModelEnv));
   const [templates, setTemplates] = useState<Definition[]>([]);
   const [confirming, setConfirming] = useState(false);
@@ -172,7 +174,7 @@ export function AgentForm({ agent, onDone, embedded = false }: { agent: Agent | 
                 key={template.name}
                 type="button"
                 onClick={() => {
-                  setDraft(template);
+                  setDraft({ ...template, host: selectedHost ?? template.host });
                   setRows(toRows(template.localModelEnv));
                 }}
               >
@@ -188,7 +190,11 @@ export function AgentForm({ agent, onDone, embedded = false }: { agent: Agent | 
           </label>
           <label className="field">
             {f.host}
-            <select className="input" value={draft.host} onChange={(e) => set({ host: e.target.value as Definition["host"] })}>
+            <select className="input" value={draft.host} onChange={(e) => {
+              const host = e.target.value as Definition["host"];
+              setSelectedHost(host);
+              set({ host });
+            }}>
               <option value="pc">{t.pc}</option>
               <option value="pi">{t.pi}</option>
             </select>
@@ -197,6 +203,7 @@ export function AgentForm({ agent, onDone, embedded = false }: { agent: Agent | 
             <p>{f.noAsking}</p>
             <p>{draft.host === "pc" ? f.rightsPc : f.rightsPi}</p>
           </div>
+          {draft.start.includes("claude") && <ClaudeLogin key={draft.host} host={draft.host} />}
           <Disclosure summary={t.agents.form.advanced}>
             <label className="field">
               {f.command}
