@@ -21,7 +21,7 @@ func Start(cmd *exec.Cmd) (func() error, error) {
 		windows.CloseHandle(job)
 		return nil, err
 	}
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_SUSPENDED, HideWindow: true}
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_SUSPENDED | windows.CREATE_NO_WINDOW, HideWindow: true}
 	if err := cmd.Start(); err != nil {
 		windows.CloseHandle(job)
 		return nil, err

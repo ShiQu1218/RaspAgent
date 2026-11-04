@@ -6,13 +6,38 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/Microsoft/go-winio"
 	"golang.org/x/sys/windows"
 )
+
+func TestDetachHelperConsole(t *testing.T) {
+	if os.Getenv("RASPBERRY_DETACH_CONSOLE_TEST") != "1" {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestDetachHelperConsole$")
+		cmd.Env = append(os.Environ(), "RASPBERRY_DETACH_CONSOLE_TEST=1")
+		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NEW_CONSOLE, HideWindow: true}
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("child: %v\n%s", err, output)
+		}
+		return
+	}
+	if cp, _ := windows.GetConsoleCP(); cp == 0 {
+		t.Fatal("test child must start with a console")
+	}
+	for i := 0; i < 2; i++ {
+		if err := detachConsole(); err != nil {
+			t.Fatal(err)
+		}
+		if cp, _ := windows.GetConsoleCP(); cp != 0 {
+			t.Fatal("helper is still attached to a console")
+		}
+	}
+}
 
 func TestWindowsHelperPipe(t *testing.T) {
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()

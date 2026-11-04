@@ -99,11 +99,23 @@ func RunHelper(ctx context.Context) error {
 	if sid == "S-1-5-18" {
 		return errors.New("helper must run in the user session")
 	}
+	if err := detachConsole(); err != nil {
+		return err
+	}
 	listener, err := winio.ListenPipe(pipeName(sid), &winio.PipeConfig{SecurityDescriptor: pipeACL(sid)})
 	if err != nil {
 		return err
 	}
 	return serveHelper(ctx, listener)
+}
+
+func detachConsole() error {
+	// The logon helper must not keep a terminal and its input context alive.
+	ok, _, err := windows.NewLazySystemDLL("kernel32.dll").NewProc("FreeConsole").Call()
+	if ok == 0 {
+		return fmt.Errorf("detach helper console: %w", err)
+	}
+	return nil
 }
 func serveHelper(ctx context.Context, listener net.Listener) error {
 	h := NewHelper(nil)
