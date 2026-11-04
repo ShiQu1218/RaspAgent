@@ -15,7 +15,7 @@ import (
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
 )
 
-func uploadSettings(w http.ResponseWriter, r *http.Request, db *sql.DB, runner *ops.Runner) {
+func uploadSettings(w http.ResponseWriter, r *http.Request, db *sql.DB, runner *ops.Runner, id int64) {
 	if r.Method != "GET" && r.Method != "PUT" {
 		w.WriteHeader(405)
 		return
@@ -56,7 +56,7 @@ func uploadSettings(w http.ResponseWriter, r *http.Request, db *sql.DB, runner *
 		}
 		defer tx.Rollback()
 		var shareData string
-		err = tx.QueryRowContext(ctx, "SELECT settings FROM file_shares WHERE id=1").Scan(&shareData)
+		err = tx.QueryRowContext(ctx, "SELECT settings FROM file_shares WHERE id=?", id).Scan(&shareData)
 		if errors.Is(err, sql.ErrNoRows) {
 			shareData = "[]"
 		} else if err != nil {
@@ -68,7 +68,7 @@ func uploadSettings(w http.ResponseWriter, r *http.Request, db *sql.DB, runner *
 		}
 		if r.Method == "GET" {
 			var data string
-			err = tx.QueryRowContext(ctx, "SELECT settings FROM upload_settings WHERE id=1").Scan(&data)
+			err = tx.QueryRowContext(ctx, "SELECT settings FROM upload_settings WHERE id=?", id).Scan(&data)
 			if err == nil {
 				if err = json.Unmarshal([]byte(data), &settings); err != nil {
 					return nil, err
@@ -107,7 +107,7 @@ func uploadSettings(w http.ResponseWriter, r *http.Request, db *sql.DB, runner *
 			if err != nil {
 				return nil, err
 			}
-			if _, err = tx.ExecContext(ctx, "INSERT INTO upload_settings(id,settings) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET settings=excluded.settings", string(data)); err != nil {
+			if _, err = tx.ExecContext(ctx, "INSERT INTO upload_settings(id,settings) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET settings=excluded.settings", id, string(data)); err != nil {
 				return nil, err
 			}
 		}

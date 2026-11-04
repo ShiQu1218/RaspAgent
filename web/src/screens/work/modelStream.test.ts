@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { sendModel } from "./modelStream";
 
-beforeEach(() => vi.stubGlobal("window", new EventTarget()));
+beforeEach(() => { vi.stubGlobal("window", new EventTarget()); vi.stubGlobal("location", { search: "" }); });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it("reads fragmented CRLF events and identifies the task before its response", async () => {

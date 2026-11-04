@@ -1,6 +1,7 @@
 import type { Messages } from "./en";
 
 export const zhTW: Messages = {
+  computers: { select: "選擇電腦", addHint: "在下方配對另一台電腦，既有的配對會保留。" },
   product: "RaspAgent",
   shell: { newTask: "新工作", files: "傳送檔案", computer: "電腦", needsApproval: "待核准", inProgress: "進行中", recent: "最近", settings: "設定", openMenu: "開啟選單" },
   pi: "Raspberry Pi",
@@ -122,6 +123,13 @@ export const zhTW: Messages = {
     "toolFailed": "失敗",
     "toolRunning": "執行中"
 },
+  history: {
+    title: "歷史對話",
+    empty: "尚無對話紀錄。",
+    ended: "已結束",
+    delete: "刪除對話",
+    deleteBody: "要永久刪除「{title}」及所有訊息嗎？此操作無法復原。",
+  },
   work: {
     modelChangeHint: "更換模型會開始新工作，並使用目前對話作為上下文。",
     waitingForReply: "本機模型正在另一個連線中回覆，完成後會顯示在這裡。",

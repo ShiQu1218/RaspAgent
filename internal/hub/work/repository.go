@@ -11,7 +11,18 @@ import (
 	"time"
 )
 
-type Repository struct{ DB *sql.DB }
+type Repository struct {
+	DB       *sql.DB
+	Computer int64
+}
+
+func (r Repository) computer() int64 {
+	if r.Computer > 0 {
+		return r.Computer
+	}
+	return 1
+}
+
 type Record struct {
 	ID        string     `json:"id"`
 	Kind      string     `json:"kind"`
@@ -35,7 +46,7 @@ type Settings struct {
 }
 
 func (r Repository) Create(ctx context.Context, v Record) error {
-	_, err := r.DB.ExecContext(ctx, `INSERT INTO work_records(id,kind,agent_id,agent_name,model_id,title,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)`, v.ID, v.Kind, v.AgentID, v.AgentName, v.ModelID, v.Title, v.CreatedAt.UnixMilli(), v.CreatedAt.UnixMilli())
+	_, err := r.DB.ExecContext(ctx, `INSERT INTO work_records(id,kind,agent_id,agent_name,model_id,title,created_at,updated_at,computer_id) VALUES(?,?,?,?,?,?,?,?,?)`, v.ID, v.Kind, v.AgentID, v.AgentName, v.ModelID, v.Title, v.CreatedAt.UnixMilli(), v.CreatedAt.UnixMilli(), r.computer())
 	return err
 }
 
@@ -54,7 +65,7 @@ func scan(row interface{ Scan(...any) error }) (v Record, err error) {
 	return
 }
 func (r Repository) Get(ctx context.Context, id string) (Record, error) {
-	return scan(r.DB.QueryRowContext(ctx, "SELECT "+columns+" FROM work_records WHERE id=?", id))
+	return scan(r.DB.QueryRowContext(ctx, "SELECT "+columns+" FROM work_records WHERE id=? AND computer_id=?", id, r.computer()))
 }
 func Cursor(v Record) string {
 	raw, _ := json.Marshal([]any{v.CreatedAt.UnixMilli(), v.ID})
@@ -80,14 +91,14 @@ func ParseCursor(cursor string) (int64, string, error) {
 	return at, id, nil
 }
 func (r Repository) List(ctx context.Context, before string, limit int) ([]Record, error) {
-	query := "SELECT " + columns + " FROM work_records"
-	args := []any{}
+	query := "SELECT " + columns + " FROM work_records WHERE computer_id=?"
+	args := []any{r.computer()}
 	if before != "" {
 		at, id, err := ParseCursor(before)
 		if err != nil {
 			return nil, err
 		}
-		query += " WHERE (created_at,id)<(?,?)"
+		query += " AND (created_at,id)<(?,?)"
 		args = append(args, at, id)
 	}
 	query += " ORDER BY created_at DESC,id DESC LIMIT ?"
@@ -108,7 +119,7 @@ func (r Repository) List(ctx context.Context, before string, limit int) ([]Recor
 	return out, rows.Err()
 }
 func (r Repository) Events(ctx context.Context, id string, after int64, limit int) ([]Event, error) {
-	rows, err := r.DB.QueryContext(ctx, "SELECT seq,kind,payload,at FROM work_events WHERE work_id=? AND seq>? ORDER BY seq LIMIT ?", id, after, limit)
+	rows, err := r.DB.QueryContext(ctx, "SELECT seq,kind,payload,at FROM work_events WHERE work_id=? AND work_id IN (SELECT id FROM work_records WHERE computer_id=?) AND seq>? ORDER BY seq LIMIT ?", id, r.computer(), after, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +145,7 @@ func (r Repository) Append(ctx context.Context, id, kind string, data json.RawMe
 	}
 	defer tx.Rollback()
 	now := time.Now().UTC().UnixMilli()
-	result, err := tx.ExecContext(ctx, `INSERT INTO work_events(work_id,seq,kind,payload,at) SELECT id,(SELECT COALESCE(MAX(seq),0)+1 FROM work_events WHERE work_id=?),?,?,? FROM work_records WHERE id=? AND ended_at IS NULL`, id, kind, string(data), now, id)
+	result, err := tx.ExecContext(ctx, `INSERT INTO work_events(work_id,seq,kind,payload,at) SELECT id,(SELECT COALESCE(MAX(seq),0)+1 FROM work_events WHERE work_id=?),?,?,? FROM work_records WHERE id=? AND computer_id=? AND ended_at IS NULL`, id, kind, string(data), now, id, r.computer())
 	if err != nil {
 		return err
 	}
@@ -160,15 +171,15 @@ func (r Repository) Append(ctx context.Context, id, kind string, data json.RawMe
 	return tx.Commit()
 }
 func (r Repository) End(ctx context.Context, id string) error {
-	_, err := r.DB.ExecContext(ctx, "UPDATE work_records SET state='ended',ended_at=?,updated_at=? WHERE id=? AND ended_at IS NULL", time.Now().UnixMilli(), time.Now().UnixMilli(), id)
+	_, err := r.DB.ExecContext(ctx, "UPDATE work_records SET state='ended',ended_at=?,updated_at=? WHERE id=? AND computer_id=? AND ended_at IS NULL", time.Now().UnixMilli(), time.Now().UnixMilli(), id, r.computer())
 	return err
 }
 func (r Repository) Delete(ctx context.Context, id string) error {
-	_, err := r.DB.ExecContext(ctx, "DELETE FROM work_records WHERE id=?", id)
+	_, err := r.DB.ExecContext(ctx, "DELETE FROM work_records WHERE id=? AND computer_id=?", id, r.computer())
 	return err
 }
 func (r Repository) DeleteEnded(ctx context.Context) error {
-	_, err := r.DB.ExecContext(ctx, "DELETE FROM work_records WHERE ended_at IS NOT NULL")
+	_, err := r.DB.ExecContext(ctx, "DELETE FROM work_records WHERE ended_at IS NOT NULL AND computer_id=?", r.computer())
 	return err
 }
 func (r Repository) Interrupt(ctx context.Context) error {

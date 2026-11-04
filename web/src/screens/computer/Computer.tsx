@@ -1,3 +1,5 @@
+import { ComputerPicker } from "../../app/ComputerPicker";
+import { apiUrl } from "../../api/client";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, type PcStatus } from "../../api/client";
 import type { components } from "../../api/schema";
@@ -24,7 +26,7 @@ export function Computer() {
   const [confirm, setConfirm] = useState<"shutdown" | "reboot" | null>(null);
   const powerTrigger = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    const events = new EventSource("/api/v1/metrics");
+    const events = new EventSource(apiUrl("/metrics"));
     events.addEventListener("metrics", (event) => setSnapshot(JSON.parse((event as MessageEvent<string>).data) as Snapshot));
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => { events.close(); clearInterval(timer); };
@@ -57,6 +59,7 @@ export function Computer() {
   return <>
     <ScreenHeader menuButton={useDrawerButton()} title={t.shell.computer} actions={online && <Menu label={t.computer.actions} items={[{ label: t.action.reboot, onSelect: () => askPower("reboot") }]} />} />
     <div className="page computer-page">
+      <ComputerPicker />
       <div>
         <h1 className="headline" data-testid="pc-state">{t.state[state]}</h1>
         {pc && !unreachable && <p className="meta mono" data-testid="elapsed">{fill(t.computer.since, { elapsed: duration(elapsed) })}</p>}

@@ -115,3 +115,11 @@ The drawer contains **New task**, **Send files**, **Computer**, **Needs approval
 Settings (`#/settings`) groups AI assistants, local models, folders and uploads, language, computer and pairing, updates, and task history. External AI access, activity log, and backup and restore are marked Advanced. Use Backup and restore to export or import configuration; secret values must be entered again. Language is changed in Settings, and update apply and rollback remain confirmed actions.
 
 Task history is stored on the Raspberry Pi, by default for 90 days. Choose 30, 90, 365 days or forever in **Settings → Task history**; deleting all removes ended tasks only, after confirmation. Transcripts are plain text in the database; see [security](docs/security.md).
+
+## Multiple computers
+
+One Raspberry Pi can pair with multiple Windows computers. Generate a fresh code in Settings → Computer and run the installer on each additional PC. Existing pairings remain intact; pairing the same MAC again updates its endpoint and credential.
+
+Use the computer selector in the navigation to choose a target independently in each browser tab. Switching reloads the page and returns to a new task; assistant sessions remain bound to their original PC. Shared folders, upload destinations, and task history are per computer. Assistant and engine definitions remain shared. Finish file transfers before switching; a page reload interrupts an active model-response stream.
+
+REST/SSE requests accept `?computer=<id>`; `GET /api/v1/computers` lists paired computers. MCP clients can connect to `/mcp?computer=<id>`. Omitting the selector preserves the first PC (ID 1). Existing pairings and `agent-token.json` are retained; additional PCs use separate `agent-token-<id>.json` files. Schema version 11 cannot be opened by an older Hub; restore a backup before downgrading.

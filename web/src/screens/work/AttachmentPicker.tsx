@@ -1,3 +1,4 @@
+import { apiUrl } from "../../api/client";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import type { components } from "../../api/schema";
 import { fill, useI18n } from "../../i18n";
@@ -25,7 +26,7 @@ interface Props {
 
 export async function uploadAttachment(sessionId: string, name: string, file: File): Promise<Attachment> {
   const query = new URLSearchParams({ name });
-  const response = await fetch(`/api/v1/sessions/${encodeURIComponent(sessionId)}/attachments?${query}`, {
+  const response = await fetch(apiUrl(`/sessions/${encodeURIComponent(sessionId)}/attachments?${query}`), {
     method: "POST",
     headers: { "Content-Type": "application/octet-stream" },
     body: file,

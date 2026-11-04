@@ -205,7 +205,7 @@ var mcpFileHTTP = &http.Client{
 func (e *mcpExecutor) file(ctx context.Context, r ops.Request) (any, error) {
 	if r.Op == "files_list" && arg(r, "share") == "" {
 		var raw string
-		err := e.deps.Store.DB.QueryRowContext(ctx, "SELECT settings FROM file_shares WHERE id=1").Scan(&raw)
+		err := e.deps.Store.DB.QueryRowContext(ctx, "SELECT settings FROM file_shares WHERE id=?", computerID(e.deps)).Scan(&raw)
 		if errors.Is(err, sql.ErrNoRows) {
 			return []api.Share{}, nil
 		}

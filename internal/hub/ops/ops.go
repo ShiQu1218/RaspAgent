@@ -100,6 +100,14 @@ func (runner *Runner) Run(ctx context.Context, r Request, fn func(context.Contex
 	if runner.audit == nil {
 		return nil, ErrAuditUnavailable
 	}
+	if id := store.ComputerID(ctx); id > 1 {
+		params := make(map[string]any, len(r.Params)+1)
+		for key, value := range r.Params {
+			params[key] = value
+		}
+		params["computerId"] = id
+		r.Params = params
+	}
 	params, err := operationParams(r)
 	if err != nil {
 		return nil, fmt.Errorf("%w: encode parameters: %w", ErrAuditUnavailable, err)

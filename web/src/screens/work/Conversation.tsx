@@ -1,3 +1,4 @@
+import { computerStorageKey } from "../../api/client";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../../api/client";
 import { useRoute } from "../../app/routes";
@@ -136,7 +137,7 @@ function ConversationView({ work, state, ended, error, progress, answering, onAn
   const options = state.config.filter((option) => ["model", "thought_level"].includes(option.category ?? ""));
   const targetLabel = [work.agentName, ...options.map((option) => option.options.find((choice) => choice.value === option.currentValue && choice.value)?.name)].filter(Boolean).join(" · ");
   const openOptions = options.length || efforts.length ? () => setSettings(true) : undefined;
-  const startSame = () => { localStorage.setItem("work:target", JSON.stringify({ kind: work.kind, id: work.agentId })); location.hash = "#/"; };
+  const startSame = () => { localStorage.setItem(computerStorageKey("work:target"), JSON.stringify({ kind: work.kind, id: work.agentId })); location.hash = "#/"; };
   return <><ScreenHeader menuButton={useDrawerButton()} title={title} testId="session-header" subtitle={`${work.agentName}${work.modelId ? ` · ${work.modelId}` : ""} · ${t.pc}`} actions={!ended && <Menu label={t.work.actions} items={[
     ...(openOptions ? [{ label: t.work.options, onSelect: openOptions }] : []),
     { label: t.work.endTask, danger: true, onSelect: () => setConfirmEnd(true) },

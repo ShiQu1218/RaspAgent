@@ -13,8 +13,20 @@ export class ApiError extends Error {
   }
 }
 
+export const selectedComputer = () => new URLSearchParams(location.search).get("computer") ?? "1";
+
+export function computerStorageKey(key: string): string {
+  const id = selectedComputer();
+  return id === "1" ? key : `computer:${id}:${key}`;
+}
+
+export function apiUrl(path: string): string {
+  const id = selectedComputer();
+  return `/api/v1${path}${id === "1" ? "" : `${path.includes("?") ? "&" : "?"}computer=${encodeURIComponent(id)}`}`;
+}
+
 export async function api<T>(path: string, init?: { method: string; body?: unknown }): Promise<T> {
-  const response = await fetch(`/api/v1${path}`, {
+  const response = await fetch(apiUrl(path), {
     method: init?.method ?? "GET",
     headers: init?.body === undefined ? undefined : { "Content-Type": "application/json" },
     body: init?.body === undefined ? undefined : JSON.stringify(init.body),

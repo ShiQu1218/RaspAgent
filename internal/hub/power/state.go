@@ -50,6 +50,9 @@ func WithRequest(ctx context.Context, request ops.Request) context.Context {
 }
 
 type Manager struct {
+	childrenMu  sync.Mutex
+	children    map[int64]*Manager
+	newChild    func(int64) *Manager
 	opMu        sync.Mutex
 	mu          sync.Mutex
 	runner      *ops.Runner
@@ -71,10 +74,20 @@ func newManager(runner *ops.Runner, source func(context.Context) (Agent, string,
 }
 
 func New(ctx context.Context, s *store.Store, runner *ops.Runner, lanInterface string) *Manager {
+	return newComputer(ctx, s, runner, lanInterface, 1)
+}
+
+func newComputer(ctx context.Context, s *store.Store, runner *ops.Runner, lanInterface string, id int64) *Manager {
 	ctx, cancel := context.WithCancel(ctx)
-	m := newManager(runner, pairedAgent(s),
+	m := newManager(runner, pairedAgent(s, id),
 		func(ctx context.Context, mac string) error { return sendMagicPacket(ctx, lanInterface, mac) }, time.Now)
+	m.children = make(map[int64]*Manager)
+	m.newChild = func(id int64) *Manager { return newComputer(ctx, s, runner, lanInterface, id) }
 	m.status.State = api.Unpaired
+	var paired int
+	if s != nil && s.DB.QueryRowContext(ctx, "SELECT 1 FROM agent_pairing WHERE id=?", id).Scan(&paired) == nil {
+		m.status.State = api.Offline
+	}
 	m.cancel, m.done = cancel, make(chan struct{})
 	go func() {
 		defer close(m.done)
@@ -85,7 +98,24 @@ func New(ctx context.Context, s *store.Store, runner *ops.Runner, lanInterface s
 	return m
 }
 
+func (m *Manager) ForComputer(id int64) *Manager {
+	if id == 1 {
+		return m
+	}
+	m.childrenMu.Lock()
+	defer m.childrenMu.Unlock()
+	if m.children[id] == nil {
+		m.children[id] = m.newChild(id)
+	}
+	return m.children[id]
+}
+
 func (m *Manager) Close() {
+	m.childrenMu.Lock()
+	defer m.childrenMu.Unlock()
+	for _, child := range m.children {
+		child.Close()
+	}
 	m.cancel()
 	<-m.done
 }

@@ -13,12 +13,16 @@ import (
 	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
 )
 
-func pairedAgent(s *store.Store) func(context.Context) (Agent, string, error) {
+func pairedAgent(s *store.Store, computer ...int64) func(context.Context) (Agent, string, error) {
+	id := int64(1)
+	if len(computer) > 0 {
+		id = computer[0]
+	}
 	var previousURL, previousToken string
 	var client *agentclient.Client
 	return func(ctx context.Context) (Agent, string, error) {
 		var mac, url string
-		err := s.DB.QueryRowContext(ctx, "SELECT mac,agent_url FROM agent_pairing WHERE id=1").Scan(&mac, &url)
+		err := s.DB.QueryRowContext(ctx, "SELECT mac,agent_url FROM agent_pairing WHERE id=?", id).Scan(&mac, &url)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, "", ErrUnpaired
 		}
@@ -31,7 +35,7 @@ func pairedAgent(s *store.Store) func(context.Context) (Agent, string, error) {
 		if err := agentproto.ValidateURL(url); err != nil {
 			return nil, "", err
 		}
-		data, err := os.ReadFile(s.AgentTokenPath())
+		data, err := os.ReadFile(s.AgentTokenPath(id))
 		if err != nil {
 			return nil, "", fmt.Errorf("read Agent token: %w", err)
 		}

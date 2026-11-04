@@ -11,6 +11,8 @@ import (
 	"github.com/ShiQu1218/RaspAgent/internal/api"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/power"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/update"
 )
 
@@ -30,8 +32,15 @@ func registerUpdates(mux *http.ServeMux, deps Deps, runner *ops.Runner) {
 		if release.Version != "" {
 			info.LatestVersion = &release.Version
 		}
-		if deps.Power != nil {
-			info.AgentVersion = deps.Power.Status().AgentVersion
+		manager := deps.Power
+		if id := store.ComputerID(r.Context()); id > 1 {
+			manager = nil
+			if fleet, ok := deps.Power.(interface{ ForComputer(int64) *power.Manager }); ok {
+				manager = fleet.ForComputer(id)
+			}
+		}
+		if manager != nil {
+			info.AgentVersion = manager.Status().AgentVersion
 		}
 		pairingJSON(w, http.StatusOK, info)
 	})

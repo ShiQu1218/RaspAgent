@@ -16,10 +16,7 @@ import (
 	"github.com/ShiQu1218/RaspAgent/internal/api"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/agents"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/enginehost"
-	"github.com/ShiQu1218/RaspAgent/internal/hub/engines"
-	fileproxy "github.com/ShiQu1218/RaspAgent/internal/hub/files"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
-	"github.com/ShiQu1218/RaspAgent/internal/hub/mcpserver"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/pairing"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
@@ -30,6 +27,7 @@ import (
 var web embed.FS
 
 type Deps struct {
+	computer     int64
 	Updates      *update.Updater
 	Store        *store.Store
 	Policy       *ops.PolicyDecider
@@ -60,32 +58,19 @@ func New(deps Deps) http.Handler {
 	if policy == nil {
 		policy = ops.NewPolicyDecider(deps.Store, approvals)
 	}
+	deps.Policy = policy
 	runner := ops.NewRunner(deps.Store, policy)
 	var startupErr error
 	if deps.Store != nil {
 		startupErr = approvals.DenyAllPending()
 	}
-	var mcpHandler http.Handler
-	if deps.Store != nil {
-		executor := &mcpExecutor{deps: deps, repo: engines.Repository{DB: deps.Store.DB}}
-		mcpHandler = mcpserver.New(mcpserver.Deps{Policy: policy, Runner: runner, Prepare: executor.prepare, Execute: executor.execute, RunPower: executor.runPower})
-	}
 	mux := http.NewServeMux()
 	registerPairing(mux, pairing.New(deps.Store, time.Now), runner)
-	registerPower(mux, deps, approvals)
+	var routes http.Handler = mux
 	if deps.Store != nil {
 		registerAI(mux, deps.Store, policy, approvals, runner)
 		registerUpdates(mux, deps, runner)
-		fileHandler := fileproxy.New(func(ctx context.Context) (string, string, error) { return pairedCredentials(ctx, deps) }, runner, deps.Store.DB)
-		for _, path := range []string{"/api/v1/files", "/api/v1/files/content", "/api/v1/files/folder", "/api/v1/files/archive", "/api/v1/shares", "/api/v1/settings/uploads", "/api/v1/browse", "/api/v1/browse/folder"} {
-			mux.Handle(path, fileHandler)
-		}
-		registerClipboard(mux, func(ctx context.Context) (string, string, error) { return pairedCredentials(ctx, deps) }, runner)
-		registerEngines(mux, deps, runner)
-		sessions := registerAgents(mux, deps, runner)
-		history := registerWork(mux, deps, sessions, runner)
-		registerChat(mux, &engineAPI{deps: deps, repo: engines.Repository{DB: deps.Store.DB}, runner: runner}, history)
-		registerMetrics(mux, deps, runner)
+		routes = registerComputers(mux, deps, runner, approvals)
 	}
 	mux.HandleFunc("GET /api/v1/setup", func(w http.ResponseWriter, r *http.Request) {
 		owner, err := deps.Store.Owner(r.Context())
@@ -162,7 +147,7 @@ func New(deps Deps) http.Handler {
 			serverError(w, startupErr)
 			return
 		}
-		if r.URL.Path == "/mcp" && mcpHandler != nil {
+		if r.URL.Path == "/mcp" && deps.Store != nil {
 			if deps.IdentityMode != identity.ModeServeSocket || r.Host != "localhost" {
 				identity.Error(w, 403, "invalid_host", "Unexpected request host")
 				return
@@ -172,7 +157,7 @@ func New(deps Deps) http.Handler {
 				identity.Error(w, 403, "invalid_origin", "Unexpected Origin")
 				return
 			}
-			mcpHandler.ServeHTTP(w, r)
+			routes.ServeHTTP(w, r)
 			return
 		}
 		if deps.Store == nil {
@@ -195,7 +180,7 @@ func New(deps Deps) http.Handler {
 			identity.Error(w, 403, "owner_required", "A registered human owner is required")
 			return
 		}
-		identity.Middleware(owner, deps.HubURL, deps.IdentityMode)(mux).ServeHTTP(w, r)
+		identity.Middleware(owner, deps.HubURL, deps.IdentityMode)(routes).ServeHTTP(w, r)
 	})
 }
 

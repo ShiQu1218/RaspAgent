@@ -36,7 +36,7 @@ type engineAPI struct {
 
 func pairedCredentials(ctx context.Context, deps Deps) (string, string, error) {
 	var base string
-	if err := deps.Store.DB.QueryRowContext(ctx, "SELECT agent_url FROM agent_pairing WHERE id=1").Scan(&base); err != nil {
+	if err := deps.Store.DB.QueryRowContext(ctx, "SELECT agent_url FROM agent_pairing WHERE id=?", computerID(deps)).Scan(&base); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return "", "", power.ErrUnpaired
 		}
@@ -45,7 +45,7 @@ func pairedCredentials(ctx context.Context, deps Deps) (string, string, error) {
 	if err := agentproto.ValidateURL(base); err != nil {
 		return "", "", err
 	}
-	raw, err := os.ReadFile(deps.Store.AgentTokenPath())
+	raw, err := os.ReadFile(deps.Store.AgentTokenPath(computerID(deps)))
 	if err != nil {
 		return "", "", err
 	}

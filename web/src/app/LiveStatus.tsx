@@ -1,3 +1,4 @@
+import { apiUrl } from "../api/client";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { api, type PcStatus, type Status } from "../api/client";
 
@@ -26,7 +27,7 @@ export function LiveStatusProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void refresh();
-    const events = new EventSource("/api/v1/status/events");
+    const events = new EventSource(apiUrl("/status/events"));
     events.addEventListener("status", (event) => {
       setStatus(JSON.parse((event as MessageEvent<string>).data) as Status);
       setUnreachable(false);

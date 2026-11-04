@@ -1,4 +1,5 @@
 export const en = {
+  computers: { select: "Computer", addHint: "Pair another computer below. Existing computers stay paired." },
   product: "RaspAgent",
   shell: { newTask: "New task", files: "Send files", computer: "Computer", needsApproval: "Needs approval", inProgress: "In progress", recent: "Recent", settings: "Settings", openMenu: "Open menu" },
   pi: "Raspberry Pi",
@@ -120,6 +121,13 @@ export const en = {
     "toolFailed": "Failed",
     "toolRunning": "Running"
 },
+  history: {
+    title: "Conversations",
+    empty: "No conversations yet.",
+    ended: "Ended",
+    delete: "Delete conversation",
+    deleteBody: "Permanently delete “{title}” and all its messages? This cannot be undone.",
+  },
   work: {
     modelChangeHint: "Changing the model starts a new task with the current conversation as context.",
     waitingForReply: "This local model is replying in another connection. Its completed reply will appear here.",

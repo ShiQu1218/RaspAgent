@@ -1,3 +1,4 @@
+import { apiUrl } from "../../api/client";
 import { SettingsHeader } from "./SettingsHeader";
 import { useState, type ChangeEvent } from "react";
 import { api, ApiError } from "../../api/client";
@@ -39,7 +40,7 @@ export function Backup() {
   const download = () =>
     act(async () => {
       setExporting(false);
-      const response = await fetch("/api/v1/settings/export");
+      const response = await fetch(apiUrl("/settings/export"));
       if (!response.ok) throw new ApiError(`http_${response.status}`, fill(t.error.failed, { code: String(response.status) }));
       saveFile(await response.blob(), "raspagent-setup.json");
     });

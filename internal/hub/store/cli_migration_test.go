@@ -11,7 +11,7 @@ func TestRemovingCliEnginesMigrates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = s.DB.Exec(`INSERT INTO engines(id,definition) VALUES('old','{"id":"old","type":"cli"}'),('keep','{"id":"keep","type":"openai-api"}'); PRAGMA user_version=7;`)
+	_, err = s.DB.Exec(`INSERT INTO engines(id,definition) VALUES('old','{"id":"old","type":"cli"}'),('keep','{"id":"keep","type":"openai-api"}'); DROP INDEX work_computer; ALTER TABLE work_records DROP COLUMN computer_id; PRAGMA user_version=7;`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,7 @@ func TestRemovingCliEnginesMigrates(t *testing.T) {
 	if err = s.DB.QueryRow(`SELECT count(*) FROM engines WHERE id='keep'`).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("API engine lost=%d err=%v", count, err)
 	}
-	if err = s.DB.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != 10 {
+	if err = s.DB.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != 11 {
 		t.Fatalf("version=%d err=%v", version, err)
 	}
 }

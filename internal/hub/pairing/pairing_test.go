@@ -234,3 +234,53 @@ func TestPairingStoresConfigurationWithoutTokenInDatabase(t *testing.T) {
 		t.Fatal("missing token")
 	}
 }
+
+func TestMultipleComputersAndRepairKeepOtherCredentials(t *testing.T) {
+	p, _, _ := fixture(t)
+	ctx := context.Background()
+	first, err := complete(p, issue(t, p))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := p.Complete(ctx, issue(t, p), "02:00:00:00:00:02", "http://100.64.0.2:8765")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second == first {
+		t.Fatal("computers share a credential")
+	}
+	for id, token := range map[int64]string{1: first, 2: second} {
+		raw, err := os.ReadFile(p.s.AgentTokenPath(id))
+		var secret struct{ Token string }
+		if err != nil || json.Unmarshal(raw, &secret) != nil || secret.Token != token {
+			t.Fatalf("computer %d token: %s %v", id, raw, err)
+		}
+	}
+	replacement, err := p.Complete(ctx, issue(t, p), "02:00:00:00:00:02", "http://100.64.0.3:8765")
+	if err != nil || replacement == second {
+		t.Fatalf("repair: %v", err)
+	}
+	var count int
+	var url string
+	if err := p.s.DB.QueryRow("SELECT COUNT(*) FROM agent_pairing").Scan(&count); err != nil || count != 2 {
+		t.Fatalf("pairings: %d %v", count, err)
+	}
+	if err := p.s.DB.QueryRow("SELECT agent_url FROM agent_pairing WHERE id=2").Scan(&url); err != nil || url != "http://100.64.0.3:8765" {
+		t.Fatalf("endpoint: %s %v", url, err)
+	}
+	raw, err := os.ReadFile(p.s.AgentTokenPath())
+	var secret struct{ Token string }
+	if err != nil || json.Unmarshal(raw, &secret) != nil || secret.Token != first {
+		t.Fatalf("first credential changed: %s %v", raw, err)
+	}
+	// Reopening the store must preserve IDs and independently stored credentials.
+	path := filepath.Join(filepath.Dir(p.s.AgentTokenPath()), "hub.db")
+	reopened, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	if err := reopened.DB.QueryRow("SELECT COUNT(*) FROM agent_pairing").Scan(&count); err != nil || count != 2 {
+		t.Fatalf("restart: %d %v", count, err)
+	}
+}

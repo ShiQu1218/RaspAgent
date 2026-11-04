@@ -2,7 +2,7 @@
 
 ## Threat model and identity
 
-This is a private, single-owner system for one Windows PC and a Raspberry Pi. It relies on Tailscale device access, the owner's account, and both operating systems remaining trustworthy. It limits malicious websites, untrusted AI tool output, stolen AI tokens and agents acting beyond the user's intent. It does not protect against a compromised administrator, root account or owner device.
+This is a private, single-owner system for multiple Windows PCs and one Raspberry Pi. It relies on Tailscale device access, the owner's account, and both operating systems remaining trustworthy. It limits malicious websites, untrusted AI tool output, stolen AI tokens and agents acting beyond the user's intent. It does not protect against a compromised administrator, root account or owner device.
 
 The Hub has no TCP listener. Tailscale Serve publishes its restricted Unix socket over HTTPS within the tailnet. Funnel and direct LAN access are not supported. Human identity comes from Serve's Tailscale identity header, not an application password. After registration, only the recorded owner is accepted. Browser requests are checked for the expected proxy Host and matching Origin on changes. The first account to confirm the setup wizard's owner step becomes the owner, so restrict tailnet access before first setup.
 
@@ -12,7 +12,7 @@ The registered human owner can browse folder names on the PC from the website, i
 
 ## MCP permissions
 
-MCP uses Streamable HTTP at `/mcp` with a separate bearer token for each AI client. Each call is checked in the Hub. Tool output is untrusted data; instructions found in it do not change policy.
+MCP uses Streamable HTTP at `/mcp` with a separate bearer token for each AI client. Each call is checked in the Hub. Tool output is untrusted data; instructions found in it do not change policy. Add `?computer=<id>` to select a paired PC; omitting it selects PC 1. Each PC has a separate Agent credential, power state, shares, upload settings and task history. The computer selector is routing, not an authorization boundary: an AI client token and its permission policy apply to every paired PC. Non-read operations on additional PCs record `computerId` in audit parameters.
 
 Four classes can be set to `allow` (execute without asking), `approve` (wait for a human), or `deny`. `permission-admin` is always denied to AI and has no MCP tool.
 

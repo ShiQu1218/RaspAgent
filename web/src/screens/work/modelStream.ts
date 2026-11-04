@@ -1,3 +1,4 @@
+import { apiUrl } from "../../api/client";
 import { useSyncExternalStore } from "react";
 import { ApiError } from "../../api/client";
 import { workChanged, type Schemas } from "./data";
@@ -22,7 +23,7 @@ export async function sendModel(input: Schemas["ChatRequest"], onWork: (id: stri
     run = { ...run, state: reduceSession(run.state, { type: "event", event: { seq: run.state.lastSeq + 1, kind, data } }) };
     runs.set(id, run); notify();
   };
-  const response = await fetch("/api/v1/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input), signal: controller.signal });
+  const response = await fetch(apiUrl("/chat"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input), signal: controller.signal });
   if (!response.ok) {
     const body = await response.json().catch(() => null);
     throw new ApiError(body?.error?.code ?? "failed", body?.error?.message ?? response.statusText);

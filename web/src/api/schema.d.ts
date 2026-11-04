@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/computers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Paired computers in ID order; credentials are never returned. */
+        get: operations["listComputers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/browse": {
         parameters: {
             query?: never;
@@ -973,6 +990,12 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Computer: {
+            /** Format: int64 */
+            id: number;
+            mac: string;
+            agentUrl: string;
+        };
         BrowseFolder: {
             name: string;
             path: string;
@@ -1389,6 +1412,27 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listComputers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paired computers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Computer"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     browseFolders: {
         parameters: {
             query?: {

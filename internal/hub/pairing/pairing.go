@@ -93,13 +93,21 @@ func (p *Pairing) Complete(ctx context.Context, code, mac, agentURL string) (str
 	if _, err := tx.ExecContext(ctx, "DELETE FROM pairing_code WHERE id=1"); err != nil {
 		return "", err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO agent_pairing(id,mac,agent_url) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET mac=excluded.mac,agent_url=excluded.agent_url`, hardware.String(), agentURL); err != nil {
+	var id int64
+	err = tx.QueryRowContext(ctx, "SELECT id FROM agent_pairing WHERE mac=?", hardware.String()).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(id),0)+1 FROM agent_pairing").Scan(&id)
+	}
+	if err != nil {
+		return "", err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO agent_pairing(id,mac,agent_url) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET agent_url=excluded.agent_url`, id, hardware.String(), agentURL); err != nil {
 		return "", err
 	}
 	if err := tx.Commit(); err != nil {
 		return "", err
 	}
-	if err := writeToken(p.s.AgentTokenPath(), data); err != nil {
+	if err := writeToken(p.s.AgentTokenPath(id), data); err != nil {
 		return "", fmt.Errorf("store Agent token: %w", err)
 	}
 	return token, nil

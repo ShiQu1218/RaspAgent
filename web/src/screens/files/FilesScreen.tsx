@@ -1,3 +1,4 @@
+import { apiUrl } from "../../api/client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../../api/client";
 import type { components } from "../../api/schema";
@@ -71,7 +72,7 @@ export function FilesScreen() {
     if (online) void load();
     return () => { requestId.current++; };
   }, [online, load, revision]);
-  const content = (entry: Entry) => `/api/v1/files/${entry.isDir ? "archive" : "content"}?${fileQuery(share, joinPath(path, entry.name))}`;
+  const content = (entry: Entry) => apiUrl(`/files/${entry.isDir ? "archive" : "content"}?${fileQuery(share, joinPath(path, entry.name))}`);
   const remove = async () => {
     if (!removing || busy) return;
     setBusy(true);
@@ -93,7 +94,7 @@ export function FilesScreen() {
             {parts.map((part, index) => <Button key={index} variant="ghost" onClick={() => browse(parts[0], parts.slice(1, index + 1).join("/"))}>{part}</Button>)}
           </nav>
 
-          {share && <Menu label={f.folderActions} items={[{ label: f.downloadFolder, href: `/api/v1/files/archive?${fileQuery(share, path)}` }]} />}
+          {share && <Menu label={f.folderActions} items={[{ label: f.downloadFolder, href: apiUrl(`/files/archive?${fileQuery(share, path)}`) }]} />}
         </div>
         {!share && invalidDefault && <Alert tone="warn">{fill(f.shareRemoved, { share: settings!.defaultLocation!.share })}</Alert>}
         {failure && <Alert tone="danger">{failure}</Alert>}

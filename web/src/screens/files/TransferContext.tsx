@@ -1,3 +1,4 @@
+import { apiUrl } from "../../api/client";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { fill, useI18n } from "../../i18n";
 import { Button } from "../../ui/primitives";
@@ -9,7 +10,7 @@ type Decision = { kind: "zip" | "replace" | "zip-conflict"; name: string; to: Fi
 type Transfers = { items: TransferItem[]; running: boolean; add: (kind: TransferItem["kind"], files: File[]) => void; remove: (id: number) => void; clear: () => void; cancel: () => void; start: (settings: UploadSettings, ids?: number[]) => void };
 const Context = createContext<Transfers | null>(null);
 const success = (status: number) => status >= 200 && status < 300;
-const contentUrl = (to: FileLocation, name: string, overwrite: boolean) => `/api/v1/files/content?${fileQuery(to.share, joinPath(to.folder, name), overwrite ? { overwrite: "true", confirmed: "true" } : {})}`;
+const contentUrl = (to: FileLocation, name: string, overwrite: boolean) => apiUrl(`/files/content?${fileQuery(to.share, joinPath(to.folder, name), overwrite ? { overwrite: "true", confirmed: "true" } : {})}`);
 
 export function TransferProvider({ children }: { children: ReactNode }) {
   const { t } = useI18n();
@@ -83,7 +84,7 @@ export function TransferProvider({ children }: { children: ReactNode }) {
               if (choice === "skip" || signal.aborted) { skipped++; continue; }
               if (choice === "extract") {
                 extracted = true;
-                const extract = (overwrite: boolean) => sendFile(`/api/v1/files/archive?${fileQuery(to.share, to.folder, overwrite ? { overwrite: "true", confirmed: "true" } : {})}`, file, "application/zip", progress, signal);
+                const extract = (overwrite: boolean) => sendFile(apiUrl(`/files/archive?${fileQuery(to.share, to.folder, overwrite ? { overwrite: "true", confirmed: "true" } : {})}`), file, "application/zip", progress, signal);
                 result = await extract(false);
                 if (result.status === 409 && !signal.aborted) {
                   let conflicts: string[] = [];

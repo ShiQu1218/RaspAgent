@@ -1,3 +1,4 @@
+import { ComputerPicker } from "./ComputerPicker";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { api } from "../api/client";
 import type { components } from "../api/schema";
@@ -106,6 +107,7 @@ export function DrawerContent({ route, onNavigate }: { route: Route; onNavigate:
         <span className="drawer-brand-name">{t.product}</span>
         <StatusDot tone={computerTone(status?.pc.state)} />
       </div>
+      <ComputerPicker />
       <a className="drawer-link primary" href="#/" data-testid="nav-new">
         <Icon name="plus" />
         <span className="drawer-link-label">{t.shell.newTask}</span>

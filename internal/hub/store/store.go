@@ -47,6 +47,9 @@ var uploadSettingsMigration string
 //go:embed migrations/0010_work_history.sql
 var workHistoryMigration string
 
+//go:embed migrations/0011_computers.sql
+var computersMigration string
+
 type Store struct {
 	DB     *sql.DB
 	path   string
@@ -136,6 +139,7 @@ func (s *Store) initialize() error {
 	case 8:
 	case 9:
 	case 10:
+	case 11:
 	default:
 		return fmt.Errorf("unsupported schema version: %d", version)
 	}
@@ -207,6 +211,14 @@ func (s *Store) initialize() error {
 			return err
 		}
 	}
+	if version < 11 {
+		if _, err := tx.Exec(computersMigration); err != nil {
+			return fmt.Errorf("apply computers migration: %w", err)
+		}
+		if _, err := tx.Exec("PRAGMA user_version = 11"); err != nil {
+			return err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit migration: %w", err)
 	}
@@ -217,7 +229,10 @@ func (s *Store) initialize() error {
 	return s.pruneAudit(ctx, time.Now())
 }
 
-func (s *Store) AgentTokenPath() string {
+func (s *Store) AgentTokenPath(computer ...int64) string {
+	if len(computer) > 0 && computer[0] > 1 {
+		return filepath.Join(filepath.Dir(s.path), fmt.Sprintf("agent-token-%d.json", computer[0]))
+	}
 	return filepath.Join(filepath.Dir(s.path), "agent-token.json")
 }
 

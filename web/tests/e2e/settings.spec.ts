@@ -63,6 +63,59 @@ test("retention saves and deleting ended history requires confirmation", async (
   await page.getByRole("dialog").getByRole("button", { name: "Delete all ended tasks" }).click();
   await expect.poll(() => state.deleted).toBe(1);
 });
+
+test("history pages open saved conversations and delete only ended ones after confirmation", async ({ page }) => {
+  await setup(page);
+  const mock = newAgentMock({ work: Array.from({ length: 31 }, (_, index) => ({
+    id: `history-${index}`, kind: "assistant", agentId: "a1", agentName: "Claude Code", modelId: "",
+    title: `Conversation ${index}`, state: index === 0 ? "ready" : "ended",
+    createdAt: "2026-11-03T09:00:00Z", updatedAt: "2026-11-03T09:00:00Z",
+    endedAt: index === 0 ? null : "2026-11-03T10:00:00Z",
+  })) });
+  mock.events["history-30"] = [{ seq: 1, kind: "prompt", data: { text: "Saved message" } }];
+  await routeAgents(page, mock);
+  await page.route("**/api/v1/settings/history", (route) => route.fulfill({ json: { retentionDays: 90 } }));
+  let failDelete = true;
+  await page.route("**/api/v1/work/history-1", (route) => failDelete
+    ? route.fulfill({ status: 500, json: { error: { code: "failed", message: "Delete failed" } } })
+    : route.fallback());
+  await page.goto("/#/settings/history");
+  const rows = page.getByTestId("history-row");
+  await expect(rows).toHaveCount(30);
+  await expect(rows.first().getByRole("button", { name: "Delete conversation" })).toHaveCount(0);
+  await page.locator(".page").getByRole("button", { name: "Show more" }).click();
+  await expect(rows).toHaveCount(31);
+  await rows.last().getByRole("link").click();
+  await expect(page.getByTestId("message-user")).toHaveText("Saved message");
+  await page.goto("/#/settings/history");
+  const remove = rows.filter({ has: page.getByRole("link", { name: "Conversation 1", exact: true }) }).getByRole("button", { name: "Delete conversation" });
+  await remove.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  expect(mock.work).toHaveLength(31);
+  await remove.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete conversation" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Delete failed");
+  expect(mock.work).toHaveLength(31);
+  failDelete = false;
+  await remove.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete conversation" }).click();
+  await expect(rows.getByRole("link", { name: "Conversation 1", exact: true })).toHaveCount(0);
+  expect(mock.work).toHaveLength(30);
+});
+
+test("history retries a failed load and shows the empty state", async ({ page }) => {
+  await setup(page);
+  let fail = true;
+  await page.route(/\/api\/v1\/work\?/, (route) => fail
+    ? route.fulfill({ status: 503 })
+    : route.fulfill({ json: { items: [], nextBefore: null } }));
+  await page.goto("/#/settings/history");
+  await expect(page.getByRole("alert")).toBeVisible();
+  fail = false;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("No conversations yet.")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
 test("updates and rollback keep explicit confirmation", async ({ page }) => {
   const state = await setup(page); await page.goto("/#/settings/updates");
   for (const label of ["Apply update", "Roll back update"]) {

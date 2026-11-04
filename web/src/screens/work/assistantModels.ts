@@ -1,11 +1,11 @@
-import { api } from "../../api/client";
+import { api, computerStorageKey } from "../../api/client";
 import type { Schemas } from "./data";
 import type { ConfigOption } from "./sessionState";
 
 /** What an assistant offers before it starts. Either part may be missing. */
 export interface AssistantOptions { model?: ConfigOption; thinking?: ConfigOption }
 
-const storageKey = (agentId: string) => `work:options:${agentId}`;
+const storageKey = (agentId: string) => computerStorageKey(`work:options:${agentId}`);
 const usable = (options: ConfigOption[], category: string) => options.find((option) => option.category === category && option.options?.length);
 
 /** Offered choices. "default" is left out because not choosing already means the assistant's default. */

@@ -24,7 +24,11 @@ var errOffline = errors.New("PC file service is unavailable")
 var errAgentResponse = errors.New("Agent rejected file operation")
 var errSettings = errors.New("shared folder storage is unavailable")
 
-func New(credentials func(context.Context) (string, string, error), runner *ops.Runner, db *sql.DB) http.Handler {
+func New(credentials func(context.Context) (string, string, error), runner *ops.Runner, db *sql.DB, computer ...int64) http.Handler {
+	id := int64(1)
+	if len(computer) > 0 {
+		id = computer[0]
+	}
 	transport := &http.Transport{DialContext: (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext, ResponseHeaderTimeout: 15 * time.Second, IdleConnTimeout: 60 * time.Second, MaxResponseHeaderBytes: 65536}
 	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -35,7 +39,7 @@ func New(credentials func(context.Context) (string, string, error), runner *ops.
 			return
 		}
 		if path == "/settings/uploads" {
-			uploadSettings(w, r, db, runner)
+			uploadSettings(w, r, db, runner, id)
 			return
 		}
 		class, op := ops.Read, "files_list"
@@ -130,7 +134,7 @@ func New(credentials func(context.Context) (string, string, error), runner *ops.
 					return nil, errSettings
 				}
 				var data string
-				err := db.QueryRowContext(ctx, "SELECT settings FROM file_shares WHERE id=1").Scan(&data)
+				err := db.QueryRowContext(ctx, "SELECT settings FROM file_shares WHERE id=?", id).Scan(&data)
 				if errors.Is(err, sql.ErrNoRows) {
 					data = "[]"
 				} else if err != nil {
@@ -172,7 +176,7 @@ func New(credentials func(context.Context) (string, string, error), runner *ops.
 				}
 				saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 				defer cancel()
-				if _, err := db.ExecContext(saveCtx, "INSERT INTO file_shares(id,settings) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET settings=excluded.settings", string(data)); err != nil {
+				if _, err := db.ExecContext(saveCtx, "INSERT INTO file_shares(id,settings) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET settings=excluded.settings", id, string(data)); err != nil {
 					log.Printf("Save shared folders: %v", err)
 					return nil, errSettings
 				}

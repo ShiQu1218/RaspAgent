@@ -6,10 +6,26 @@ info:
     Public REST contract between the Web UI and the Hub. Human identity comes from Tailscale,
     not from this API, so operations declare no security scheme. Every operation declares its
     permission class in x-op-class. Operations with x-auth use the stated credential instead of
-    human identity.
+    human identity. The optional positive integer query parameter computer selects a paired PC
+    for REST and SSE requests (default 1). MCP uses /mcp?computer=ID. Unknown IDs return 404;
+    invalid or repeated IDs return 400. Pairing, AI/engine definitions and Hub settings remain global.
 servers:
   - url: /api/v1
 paths:
+  /computers:
+    get:
+      operationId: listComputers
+      x-op-class: read
+      description: Paired computers in ID order; credentials are never returned.
+      responses:
+        "200":
+          description: Paired computers
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Computer" }
+        default: { $ref: "#/components/responses/Error" }
   /browse:
     get:
       operationId: browseFolders
@@ -1082,6 +1098,13 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    Computer:
+      type: object
+      required: [id, mac, agentUrl]
+      properties:
+        id: { type: integer, format: int64, minimum: 1 }
+        mac: { type: string }
+        agentUrl: { type: string }
     BrowseFolder:
       type: object
       required: [name, path]

@@ -51,7 +51,7 @@ func historyError(w http.ResponseWriter, err error) {
 	}
 }
 func registerWork(mux *http.ServeMux, deps Deps, manager *sessions.Manager, runner *ops.Runner) *historyAPI {
-	h := &historyAPI{repo: work.Repository{DB: deps.Store.DB}, models: make(map[string]context.CancelFunc)}
+	h := &historyAPI{repo: work.Repository{DB: deps.Store.DB, Computer: computerID(deps)}, models: make(map[string]context.CancelFunc)}
 	mux.HandleFunc("GET /api/v1/work", func(w http.ResponseWriter, r *http.Request) {
 		if !historyHuman(w, r) {
 			return

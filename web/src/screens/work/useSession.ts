@@ -1,3 +1,4 @@
+import { apiUrl } from "../../api/client";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { api } from "../../api/client";
 import { workChanged, type Schemas } from "./data";
@@ -14,7 +15,7 @@ export function useSession(session: Schemas["AgentSession"]) {
     let stopped = false;
     const connect = () => {
       if (stopped) return;
-      stream = new EventSource(`/api/v1/sessions/${encodeURIComponent(session.id)}/events?after=${lastSeq.current}`);
+      stream = new EventSource(apiUrl(`/sessions/${encodeURIComponent(session.id)}/events?after=${lastSeq.current}`));
       for (const kind of EVENT_KINDS) stream.addEventListener(kind, (message) => {
         const event = JSON.parse((message as MessageEvent<string>).data) as SessionEvent;
         lastSeq.current = Math.max(lastSeq.current, event.seq);

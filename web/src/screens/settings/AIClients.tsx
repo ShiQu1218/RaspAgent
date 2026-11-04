@@ -1,7 +1,7 @@
 import { SettingsHeader } from "./SettingsHeader";
 import { Button } from "../../ui/primitives";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { api, ApiError } from "../../api/client";
+import { api, ApiError, selectedComputer } from "../../api/client";
 import type { components } from "../../api/schema";
 import { ConfirmAction } from "../../app/ConfirmAction";
 import { fill, useI18n } from "../../i18n";
@@ -11,7 +11,7 @@ type Schemas = components["schemas"];
 type AiClient = Schemas["AiClient"];
 
 const setupCommand = (token: string) =>
-  `claude mcp add --transport http raspagent ${location.origin}/mcp --header "Authorization: Bearer ${token}"`;
+  `claude mcp add --transport http raspagent ${location.origin}/mcp${selectedComputer() === "1" ? "" : `?computer=${encodeURIComponent(selectedComputer())}`} --header "Authorization: Bearer ${token}"`;
 
 export function NewToken({ created, onDone }: { created: Schemas["AiClientCreated"]; onDone: () => void }) {
   const { t } = useI18n();

@@ -1,3 +1,4 @@
+import { computerStorageKey } from "../../api/client";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { useDrawerButton } from "../../app/Shell";
@@ -24,7 +25,7 @@ export function NewTask() {
       setData({ agents, engines, models }); setFailure(null);
       setTarget((current) => {
         let saved = current;
-        if (!saved) { try { saved = JSON.parse(localStorage.getItem("work:target") ?? "null") as Target | null; } catch { /* A stale preference falls back to the first available target. */ } }
+        if (!saved) { try { saved = JSON.parse(localStorage.getItem(computerStorageKey("work:target")) ?? "null") as Target | null; } catch { /* A stale preference falls back to the first available target. */ } }
         if (saved && (saved.kind === "assistant" ? agents : engines).some((item) => item.id === saved.id)) return saved;
         return agents[0] ? { kind: "assistant", id: agents[0].id } : engines[0] ? { kind: "model", id: engines[0].id } : null;
       });
@@ -41,7 +42,7 @@ export function NewTask() {
       {logs && <Disclosure summary={t.work.details}><pre className="mono" data-testid="engine-logs">{logs.join("\n")}</pre><p className="meta">{t.chat.contextHint}</p></Disclosure>}
     </div>
     {data && !target ? <div className="work-first"><p className="meta">{t.work.firstAssistantBody}</p><Button variant="primary" block href="#/settings/assistants/new">{t.work.firstAssistant}</Button></div> : target && <Composer model={target.kind === "model"} disabled={!!progress} target={name} onTarget={() => setPicking(true)} onSend={(text, attachments) => send(text, target, attachments)} />}
-    {picking && data && <TargetSheet {...data} current={target} onRefresh={() => void load()} onClose={() => setPicking(false)} onPick={(next) => { localStorage.setItem("work:target", JSON.stringify(next)); setTarget(next); setPicking(false); }} />}
+    {picking && data && <TargetSheet {...data} current={target} onRefresh={() => void load()} onClose={() => setPicking(false)} onPick={(next) => { localStorage.setItem(computerStorageKey("work:target"), JSON.stringify(next)); setTarget(next); setPicking(false); }} />}
     {conflict && <Sheet title={t.chat.conflictTitle} onClose={() => resolveConflict(false)}><p>{fill(t.chat.conflictBody, { agent: conflict.agentName, model: conflict.modelId ?? "" })}</p><div className="sheet-actions"><Button onClick={() => resolveConflict(false)}>{t.action.cancel}</Button><Button variant="danger" onClick={() => resolveConflict(true)}>{t.chat.conflictConfirm}</Button></div></Sheet>}
   </div></>;
 }

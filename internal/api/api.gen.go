@@ -457,6 +457,13 @@ type ClipboardText struct {
 	Text string `json:"text"`
 }
 
+// Computer defines model for Computer.
+type Computer struct {
+	AgentUrl string `json:"agentUrl"`
+	Id       int64  `json:"id"`
+	Mac      string `json:"mac"`
+}
+
 // ConfigOption defines model for ConfigOption.
 type ConfigOption struct {
 	Category     *string `json:"category,omitempty"`
