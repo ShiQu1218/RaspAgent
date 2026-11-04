@@ -50,6 +50,9 @@ var workHistoryMigration string
 //go:embed migrations/0011_computers.sql
 var computersMigration string
 
+//go:embed migrations/0012_capture_settings.sql
+var captureSettingsMigration string
+
 type Store struct {
 	DB     *sql.DB
 	path   string
@@ -139,7 +142,7 @@ func (s *Store) initialize() error {
 	case 8:
 	case 9:
 	case 10:
-	case 11:
+	case 11, 12:
 	default:
 		return fmt.Errorf("unsupported schema version: %d", version)
 	}
@@ -216,6 +219,14 @@ func (s *Store) initialize() error {
 			return fmt.Errorf("apply computers migration: %w", err)
 		}
 		if _, err := tx.Exec("PRAGMA user_version = 11"); err != nil {
+			return err
+		}
+	}
+	if version < 12 {
+		if _, err := tx.Exec(captureSettingsMigration); err != nil {
+			return fmt.Errorf("apply capture settings migration: %w", err)
+		}
+		if _, err := tx.Exec("PRAGMA user_version = 12"); err != nil {
 			return err
 		}
 	}

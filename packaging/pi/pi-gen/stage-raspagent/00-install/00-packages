@@ -4,3 +4,4 @@ sudo
 python3
 ca-certificates
 xz-utils
+ffmpeg

@@ -1,0 +1,15 @@
+.capture-image { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; }
+.capture-open { display: block; width: 100%; min-height: var(--touch); padding: 0; border: 0; color: var(--text); background: var(--inset); cursor: pointer; }
+.capture-open:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--space-1); }
+.capture-view:fullscreen { display: grid; align-content: center; background: var(--bg); }
+.capture-expanded .capture-image { max-height: 80dvh; }
+.capture-switch { display: flex; align-items: center; gap: var(--space-3); min-height: var(--touch); }
+.capture-switch input { appearance: none; position: relative; flex: none; width: var(--touch); height: 26px; margin: 0; border-radius: var(--radius-pill); background: var(--line); cursor: pointer; transition: background .15s; }
+.capture-switch input::before { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--text); transition: transform .15s; }
+.capture-switch input:checked { background: var(--accent); }
+.capture-switch input:checked::before { transform: translateX(18px); }
+.capture-switch input:disabled { opacity: .5; }
+.capture-switch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .capture-switch input, .capture-switch input::before { transition: none; } }
+
+.sheet-dialog:has(.capture-expanded) { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; border-radius: 0; }

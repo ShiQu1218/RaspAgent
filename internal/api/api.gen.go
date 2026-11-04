@@ -55,6 +55,16 @@ const (
 	Human AuditEntryActorKind = "human"
 )
 
+// Defines values for CaptureStatusState.
+const (
+	Disabled     CaptureStatusState = "disabled"
+	NoDevice     CaptureStatusState = "no_device"
+	NoSignal     CaptureStatusState = "no_signal"
+	Signal       CaptureStatusState = "signal"
+	StreamFailed CaptureStatusState = "stream_failed"
+	Unverified   CaptureStatusState = "unverified"
+)
+
 // Defines values for ChatRequestMessagesRole.
 const (
 	Assistant ChatRequestMessagesRole = "assistant"
@@ -405,6 +415,22 @@ type BrowseResult struct {
 	Parent  string         `json:"parent"`
 	Path    string         `json:"path"`
 }
+
+// CaptureSettings defines model for CaptureSettings.
+type CaptureSettings struct {
+	ComputerId *int64 `json:"computerId,omitempty"`
+	Enabled    bool   `json:"enabled"`
+}
+
+// CaptureStatus defines model for CaptureStatus.
+type CaptureStatus struct {
+	Height *int               `json:"height,omitempty"`
+	State  CaptureStatusState `json:"state"`
+	Width  *int               `json:"width,omitempty"`
+}
+
+// CaptureStatusState defines model for CaptureStatus.State.
+type CaptureStatusState string
 
 // ChatRequest defines model for ChatRequest.
 type ChatRequest struct {
@@ -981,6 +1007,9 @@ type AnswerSessionPermissionJSONRequestBody AnswerSessionPermissionJSONBody
 
 // SendSessionPromptJSONRequestBody defines body for SendSessionPrompt for application/json ContentType.
 type SendSessionPromptJSONRequestBody = SessionPrompt
+
+// SetCaptureSettingsJSONRequestBody defines body for SetCaptureSettings for application/json ContentType.
+type SetCaptureSettingsJSONRequestBody = CaptureSettings
 
 // SetHistorySettingsJSONRequestBody defines body for SetHistorySettings for application/json ContentType.
 type SetHistorySettingsJSONRequestBody = HistorySettings

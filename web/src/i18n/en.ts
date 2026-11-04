@@ -1,4 +1,10 @@
 export const en = {
+  capture: {
+    label: "PC screen capture", screen: "Screen", fullscreen: "Open screen full screen", close: "Close", check: "Check again",
+    warning: "AI assistants and this website can see everything shown on that PC's screen, including passwords and private content.",
+    states: { disabled: "Capture is off", no_device: "No capture device", stream_failed: "Capture stream failed", no_signal: "No signal", signal: "HDMI signal detected", unverified: "Frame available; signal unverified" },
+    next: { no_device: "Check the USB cable.", stream_failed: "Run the installer's capture step, then replug the USB cable.", no_signal: "Check the HDMI cable and that the PC is on." },
+  },
   computers: { select: "Computer", addHint: "Pair another computer below. Existing computers stay paired." },
   product: "RaspAgent",
   shell: { newTask: "New task", files: "Send files", computer: "Computer", needsApproval: "Needs approval", inProgress: "In progress", recent: "Recent", settings: "Settings", openMenu: "Open menu" },
@@ -402,6 +408,7 @@ export const en = {
   },
   settings: {
     "sections": {
+      "capture": "Screen capture",
         "assistants": "AI assistants",
         "models": "Local models",
         "folders": "Folders and uploads",

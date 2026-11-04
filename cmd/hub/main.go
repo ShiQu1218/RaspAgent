@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/ShiQu1218/RaspAgent/internal/agent/session"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/capture"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/enginehost"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
@@ -73,7 +74,9 @@ func run() error {
 			log.Printf("Close Pi engines: %v", err)
 		}
 	}()
-	return server.ListenUnix(c.SocketPath, server.New(server.Deps{Store: s, Policy: policy, Approvals: approvals, HubURL: c.HubURL, IdentityMode: c.IdentityMode, Power: manager, Version: version, EngineHosts: map[string]enginehost.Host{"pi": piHost}}))
+	captureService := capture.New(capture.Options{})
+	defer captureService.Close()
+	return server.ListenUnix(c.SocketPath, server.New(server.Deps{Capture: captureService, Store: s, Policy: policy, Approvals: approvals, HubURL: c.HubURL, IdentityMode: c.IdentityMode, Power: manager, Version: version, EngineHosts: map[string]enginehost.Host{"pi": piHost}}))
 }
 
 func readConfig(r io.Reader) (config, error) {

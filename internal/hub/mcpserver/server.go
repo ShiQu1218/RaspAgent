@@ -33,6 +33,9 @@ func New(d Deps) http.Handler {
 			if err != nil {
 				return nil, nil, err
 			}
+			if result, ok := value.(*mcp.CallToolResult); ok {
+				return result, nil, nil
+			}
 			return nil, value, nil
 		})
 	}

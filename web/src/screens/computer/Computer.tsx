@@ -1,3 +1,4 @@
+import { ComputerCapture } from "../../capture/CapturePreview";
 import { ComputerPicker } from "../../app/ComputerPicker";
 import { apiUrl } from "../../api/client";
 import { useEffect, useRef, useState } from "react";
@@ -67,6 +68,7 @@ export function Computer() {
       </div>
       {unreachable && <Alert tone="danger">{t.error.unreachable}</Alert>}
       {failure && <Alert tone="danger">{failure}</Alert>}
+      <ComputerCapture />
       {online && host && <section data-testid="pc-metrics">
         {snapshot?.stale && <p className="meta" data-testid="metrics-stale">{t.metrics.stale}</p>}
         <div data-testid="metric-cpu"><Gauge label={t.metrics.cpu} percent={host.cpuPercent ?? 0} value={host.cpuPercent == null ? t.metrics.notSupported : `${Math.round(host.cpuPercent)}%`} /></div>

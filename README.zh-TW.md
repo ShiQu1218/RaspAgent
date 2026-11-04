@@ -123,3 +123,7 @@ Pi 上的AI 助手與指令以無特權的 `raspagent-exec` 帳號執行，與 H
 使用選單中的「選擇電腦」切換目標；每個分頁可選不同電腦。切換會回到新工作頁面，既有助理工作階段仍綁定原電腦。共用資料夾、上傳目的地與工作紀錄依電腦分開，助理與引擎範本設定則共用。切換電腦會重新載入頁面，因此進行中的模型回覆串流會中止；請先完成檔案傳輸。
 
 REST 與 SSE 可加上 `?computer=<id>`；`GET /api/v1/computers` 列出配對電腦。MCP 用戶端可使用 `/mcp?computer=<id>`。未指定時保留第一台電腦（ID 1）的相容行為。舊配對與 `agent-token.json` 保留，新增電腦使用獨立的 `agent-token-<id>.json`。升級資料庫至版本 11 後，舊版 Hub 無法直接開啟，降版前須還原備份。
+
+### HDMI screen capture
+
+Screen capture is available in **Settings > Screen capture** and is off by default. An HDMI capture card on the Pi lets the website and authorized external AI MCP clients view the selected PC's screen even when its Agent is offline. All visible private content is exposed when enabled. Replug the GC553 or reboot after the installer configures ffmpeg and USB quirks. See [troubleshooting](docs/troubleshooting.md#hdmi-capture-states) and [security](docs/security.md#hdmi-screen-capture). Website-started ACP agents do not automatically receive MCP tools.

@@ -21,6 +21,13 @@ check "user raspagent-exec exists" id raspagent-exec
 check "execution account can run bundled Node.js 22+ and npx" \
   sudo -n -u raspagent-exec -- /bin/sh -c 'PATH="/usr/local/lib/raspagent/node/bin:$PATH"; export PATH; node -e "process.exit(parseInt(process.versions.node) >= 22 ? 0 : 1)" && npx --version'
 
+check "raspagent belongs to video" bash -c 'id -nG raspagent | tr " " "\n" | grep -qx video'
+refuse "raspagent-exec does not belong to video" bash -c 'id -nG raspagent-exec | tr " " "\n" | grep -qx video'
+for device in /dev/v4l/by-id/usb-*-video-index0; do
+  [ -e "$device" ] || continue
+  refuse "raspagent-exec cannot open $device" sudo -n -u raspagent-exec python3 -c 'import os,sys; fd=os.open(sys.argv[1], os.O_RDONLY | os.O_NONBLOCK); os.close(fd)' "$device"
+done
+
 # Hub data files must be 0600 owned by raspagent (the 0644 database finding).
 for f in "$DB" "$DB-wal" "$DB-shm" "$TOKEN"; do
   [ -e "$f" ] || { echo "SKIP  $f does not exist yet"; continue; }

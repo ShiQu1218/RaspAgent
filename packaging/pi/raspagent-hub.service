@@ -6,6 +6,7 @@ Wants=network-online.target
 [Service]
 User=raspagent
 Group=raspagent
+SupplementaryGroups=video
 ExecStart=/usr/local/bin/raspagent-hub
 Restart=on-failure
 # Database, WAL and token files are created 0600.

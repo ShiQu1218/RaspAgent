@@ -79,3 +79,20 @@ Sign in to Windows and ensure the session helper is running. Clipboard actions u
 Open the drawer for New task, Files, Computer, Needs approval, and Settings. Pairing and installed versions are under **Settings → Computer and pairing**; update apply and rollback are under **Settings → Updates**. Upload defaults are under **Settings → Folders and uploads → Upload locations**. Configuration export and import are under **Settings → Backup and restore**.
 
 Ended tasks stay readable in Recent and cannot continue. Start a new task with the same assistant instead. **Settings → Task history** controls retention and confirms deletion of all ended tasks. The four-step first-run flow can be resumed through the drawer; its BIOS checklist stays collapsed until requested or a wake test fails.
+
+## HDMI capture states
+
+Open **Settings > Screen capture** (`#/settings/capture`), select the computer wired to the card, enable capture and use **Check again**. Capture works while Windows and the PC Agent are offline; it does not wake the PC.
+
+| State | Next step |
+| --- | --- |
+| `disabled` | Enable capture only if the website and authorized AI clients may view all screen content. |
+| `no_device` | Check the USB cable and that `/dev/v4l/by-id/usb-*-video-index0` exists. |
+| `stream_failed` | Run `sudo bash packaging/pi/install.sh --capture`, then replug the USB cable or reboot. Check the Hub journal for the short stream error. |
+| `no_signal` | Check the HDMI cable and that the PC is on. The card can stream its own No Signal image while HDMI is disconnected. |
+| `signal` | A GC553 frame differs from the No Signal reference. |
+| `unverified` | A frame is available, but this card has no signal-detection template. |
+
+The AVerMedia GC553 requires `usbcore.quirks=07ca:0553:c`. The installer merges this with other quirks in the single-line `/boot/firmware/cmdline.txt`, preserving its original `.bak`. It also sets the live kernel parameter only if empty; image builds skip the live write. The quirk applies only to devices enumerated afterward, so replug the card or reboot. A missing quirk can make ffmpeg fail with ENOENT. Never reset the USB device from software: the card may disappear until physically replugged.
+
+The installer installs ffmpeg, adds only `raspagent` to `video`, and configures the Hub service's supplementary group. `raspagent-exec` must remain outside `video`. Capture uses uncompressed `yuyv422` input at 1920x1080 and skips startup frames. One Hub process reads the card; do not start a second reader alongside it. No other resolutions, audio, recording, keyboard or mouse emulation are provided.
