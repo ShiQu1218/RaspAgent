@@ -4,15 +4,22 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 )
 
 func claudePath(command string) string {
 	if runtime.GOOS == "windows" {
-		return `$env:PATH = $env:PATH + ';' + $env:USERPROFILE + '\.local\bin'; ` + command
+		prefix := ""
+		if exe, err := os.Executable(); err == nil {
+			prefix = strings.ReplaceAll(filepath.Join(filepath.Dir(exe), "node"), "'", "''") + ";"
+		}
+		return `$env:PATH = '` + prefix + `' + $env:PATH + ';' + $env:USERPROFILE + '\.local\bin'; ` + command
 	}
-	return `PATH="$PATH:$HOME/.local/bin"; export PATH; ` + command
+	return `PATH="/usr/local/lib/raspagent/node/bin:$PATH:$HOME/.local/bin"; export PATH; ` + command
 }
 
 func (h *Helper) ensureClaude(ctx context.Context, autoInstall bool, installing func()) error {

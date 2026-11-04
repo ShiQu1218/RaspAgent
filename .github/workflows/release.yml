@@ -23,6 +23,8 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci --prefix web
+      - name: Bundle verified Node.js runtimes
+        run: bash scripts/bundle-node.sh
       - name: Build Hub and Agent with the tag as version
         run: |
           mkdir -p dist
@@ -71,7 +73,7 @@ jobs:
           cp -r packaging/pi/pi-gen/stage-raspagent pi-gen/
           files=pi-gen/stage-raspagent/00-install/files
           mkdir -p "$files"
-          cp dist/raspagent-hub "$files/"
+          cp dist/raspagent-hub dist/node-linux-arm64.tar.xz "$files/"
           (cd packaging/pi && cp raspagent-hub.service raspagent-update.service raspagent-update.path \
             raspagent-firstboot.service sudoers-raspagent install.sh firstboot.sh "../../$files/")
           cat > pi-gen/config <<'EOF'
@@ -104,6 +106,8 @@ jobs:
       - name: Collect assets and checksums
         run: |
           cd assets
+          # The Windows runtime is already inside RaspAgentSetup.exe.
+          rm -r node-windows
           cp ../packaging/pi/{raspagent-hub.service,raspagent-update.service,raspagent-update.path,raspagent-firstboot.service,sudoers-raspagent,install.sh,firstboot.sh,install-hermes.sh} .
           # SHA256SUMS lists every asset; the in-app updater reads the raspagent-hub and raspagent-agent.exe lines.
           sha256sum * > ../SHA256SUMS

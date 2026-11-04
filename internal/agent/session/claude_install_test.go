@@ -5,11 +5,32 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 )
+
+func TestClaudePathUsesBundledRuntime(t *testing.T) {
+	command := `printf '%s' "$PATH"`
+	want := "/usr/local/lib/raspagent/node/bin:"
+	if runtime.GOOS == "windows" {
+		exe, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		want = filepath.Join(filepath.Dir(exe), "node") + ";"
+		command = `$env:PATH`
+	}
+	h := NewHelper(nil)
+	defer h.Close()
+	result, err := h.runCommand(context.Background(), claudePath(command), "", 10*time.Second)
+	if err != nil || result.ExitCode != 0 || !strings.HasPrefix(result.Stdout, want) || !strings.Contains(result.Stdout, ".local") {
+		t.Fatalf("bundled runtime not first on PATH: %+v, %v", result, err)
+	}
+}
 
 func TestClaudeInstallProcess(t *testing.T) {
 	if len(os.Args) < 3 || os.Args[len(os.Args)-2] != "--" {

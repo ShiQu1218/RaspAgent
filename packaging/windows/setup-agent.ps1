@@ -28,6 +28,11 @@ function Stop-Agent {
 
 function Register-Agent {
     if (-not (Test-Path $Exe)) { throw "Missing $Exe" }
+    $nodeDir = Join-Path $InstallDir 'node'
+    & (Join-Path $nodeDir 'node.exe') -e 'process.exit(parseInt(process.versions.node) >= 22 ? 0 : 1)'
+    if ($LASTEXITCODE -ne 0) { throw 'Bundled Node.js 22 or newer is required; run setup again' }
+    & (Join-Path $nodeDir 'npx.cmd') --version
+    if ($LASTEXITCODE -ne 0) { throw 'Bundled npx could not run; run setup again' }
     if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {
         & sc.exe config $ServiceName binPath= "`"$Exe`" service" start= auto DisplayName= 'RaspAgent' | Out-Null
     } else {

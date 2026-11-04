@@ -18,6 +18,8 @@ TOKEN="$(dirname "$DB")/agent-token.json"
 
 check "user raspagent exists" id raspagent
 check "user raspagent-exec exists" id raspagent-exec
+check "execution account can run bundled Node.js 22+ and npx" \
+  sudo -n -u raspagent-exec -- /bin/sh -c 'PATH="/usr/local/lib/raspagent/node/bin:$PATH"; export PATH; node -e "process.exit(parseInt(process.versions.node) >= 22 ? 0 : 1)" && npx --version'
 
 # Hub data files must be 0600 owned by raspagent (the 0644 database finding).
 for f in "$DB" "$DB-wal" "$DB-shm" "$TOKEN"; do

@@ -1,5 +1,6 @@
 ; Inno Setup script for RaspAgentSetup.exe.
-; Build: ISCC /DAppVersion=1.2.3 packaging\windows\setup.iss   (expects dist\raspagent-agent.exe)
+; Build: run scripts/bundle-node.sh, then ISCC /DAppVersion=1.2.3 packaging\windows\setup.iss
+; Expects dist\raspagent-agent.exe and dist\node-windows.
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
@@ -23,6 +24,7 @@ UninstallDisplayName=RaspAgent
 
 [Files]
 Source: "..\..\dist\raspagent-agent.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\dist\node-windows\*"; DestDir: "{app}\node"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "helper-task.xml"; DestDir: "{app}"; Flags: ignoreversion
 Source: "configure-wake.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "setup-agent.ps1"; DestDir: "{app}"; Flags: ignoreversion
@@ -120,7 +122,10 @@ begin
   Args := '-File "' + ExpandConstant('{app}\setup-agent.ps1') + '" -Action Register -InstallDir "' + ExpandConstant('{app}') + '"';
   if ConsentPage.Values[0] then Args := Args + ' -Unattended';
   if not RunPowerShell(Args, Code) or (Code <> 0) then
-    MsgBox('Service setup failed (exit code ' + IntToStr(Code) + '). Make sure Tailscale is installed and signed in, then run setup again.', mbError, MB_OK);
+  begin
+    MsgBox('Setup failed (exit code ' + IntToStr(Code) + '). Check the bundled Node.js runtime and Tailscale, then run setup again.', mbError, MB_OK);
+    Exit;
+  end;
   if ConsentPage.Values[1] then
     if not RunPowerShell('-File "' + ExpandConstant('{app}\configure-wake.ps1') + '"', Code) or (Code <> 0) then
       MsgBox('Wake-on-LAN settings could not be changed (exit code ' + IntToStr(Code) + ').', mbError, MB_OK);

@@ -26,12 +26,18 @@ put() { # put <mode> <source-name> <destination>
 fetch_all() {
   WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
   local name
+  local downloaded=()
   for name in "$@"; do
-    if [ -f "$SRC/$name" ]; then cp "$SRC/$name" "$WORK/$name"; else curl -fsSL -o "$WORK/$name" "$BASE/$name"; fi
+    if [ -f "$SRC/$name" ]; then
+      cp "$SRC/$name" "$WORK/$name"
+    else
+      curl -fsSL -o "$WORK/$name" "$BASE/$name"
+      downloaded+=("$name")
+    fi
   done
-  [ -f "$SRC/${1}" ] && return 0
+  [ "${#downloaded[@]}" -gt 0 ] || return 0
   curl -fsSL -o "$WORK/SHA256SUMS" "$BASE/SHA256SUMS"
-  for name in "$@"; do
+  for name in "${downloaded[@]}"; do
     local want; want=$(awk -v n="$name" '$2 == n || $2 == "*" n {print $1}' "$WORK/SHA256SUMS")
     [ -n "$want" ] && [ "$(sha256sum "$WORK/$name" | cut -d' ' -f1)" = "$want" ] || { echo "Checksum mismatch for $name" >&2; exit 1; }
   done
@@ -72,7 +78,7 @@ if [ "${1:-}" = "--finish" ]; then finish; exit 0; fi
 say "installing packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq curl jq sudo python3 >/dev/null
+apt-get install -y -qq ca-certificates curl jq sudo python3 xz-utils >/dev/null
 if ! command -v tailscale >/dev/null; then
   say "installing Tailscale"
   curl -fsSL https://tailscale.com/install.sh | sh
@@ -88,8 +94,12 @@ for f in /var/lib/raspagent/hub.db* /var/lib/raspagent/agent-token.json; do
   [ -e "$f" ] && chmod 0600 "$f" && chown raspagent:raspagent "$f"
 done
 
-fetch_all raspagent-hub raspagent-hub.service raspagent-update.service raspagent-update.path \
+fetch_all raspagent-hub node-linux-arm64.tar.xz raspagent-hub.service raspagent-update.service raspagent-update.path \
   raspagent-firstboot.service sudoers-raspagent install.sh firstboot.sh
+say "installing bundled Node.js and npx"
+install -d -m 0755 "$LIB/node"
+tar --extract --xz --file "$WORK/node-linux-arm64.tar.xz" --directory "$LIB/node" --strip-components=1 --no-same-owner
+sudo -n -u raspagent-exec -- /bin/sh -c 'PATH="/usr/local/lib/raspagent/node/bin:$PATH"; export PATH; node --version && npx --version'
 put 0755 raspagent-hub /usr/local/bin/raspagent-hub
 put 0644 raspagent-hub.service /etc/systemd/system/raspagent-hub.service
 put 0644 raspagent-update.service /etc/systemd/system/raspagent-update.service
