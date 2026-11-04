@@ -10,6 +10,12 @@
 
 The Hub waits up to three minutes and does not resend automatically. After correcting settings, retry. There is no forced power-on or forced shutdown fallback.
 
+Power status comes from the Windows Agent, not a physical power sensor. Manually powering on into BIOS does not make the Agent reachable. Clicking Wake in BIOS waits for Windows for up to three minutes; turning the PC off in BIOS cannot end that wait early. A timeout means Windows did not respond, not proof that the PC never powered on. An unreachable Agent also cannot prove the PC is off.
+
+## BIOS video is not shown
+
+Enable capture in **Settings > Screen capture** and select the computer connected to the card. Capture is independent of the Windows Agent and can show BIOS if the GPU sends its BIOS output to the card. Turning off the main monitor does not guarantee that firmware switches to another GPU port. Check the capture status and HDMI routing; do not treat an HDMI signal as proof that Windows is ready. BIOS routing with the main monitor off still needs hardware verification.
+
 ## Pairing fails
 
 The code lasts 10 minutes, is single-use, and is invalidated after five failed attempts. Generate a fresh code and retry in the installer. Both machines must be signed in to Tailscale and permitted to reach each other. Use the Hub's HTTPS URL without a port, not a LAN address. Hub and Agent protocols must match. Pairing currently requires exactly one active physical wired adapter so it can choose the wake address; no active wired adapter or several active ones will fail.
@@ -57,6 +63,14 @@ In the local model's Advanced settings, increase the context length (`contextLen
 ## An AI assistant fails Test
 
 Test runs the draft command before saving and displays its error and captured output. Check that the command starts an ACP agent over standard input/output, not an interactive terminal application or a model API server. Verify the executable, exact package version, working directory and login credentials on the selected host. PC agents need a signed-in user and helper. Pi agents run as `raspagent-exec`; installations and credentials in another account's home are not automatically available to them.
+
+## Claude Code on the Pi cannot run Windows commands
+
+For website tasks using the Claude Code ACP template with host **Pi**, the Hub supplies its MCP endpoint when creating a new task. Ask Claude to use `command_run` with `target: "pc"` and a PowerShell command; its ordinary shell tools run on the Pi. The MCP endpoint stays on the computer selected when the task started. The Pi must be able to reach the configured Hub HTTPS URL over Tailscale.
+
+Windows must be running with the Agent reachable and a user signed in for the session helper. Commands use the default AI-client policy and wait in **Needs approval** before running; an ACP tool permission prompt may also need a response. This does not execute commands in BIOS or provide forced power control.
+
+After updating the Hub, start a new task so it receives the MCP configuration. Each task gets a separate AI-client credential, revoked on start failure, task failure or task close. If the Hub is stopped uncleanly, leftover **Claude Code on Pi** clients can be revoked in Settings; normal cleanup cannot run after a crash. Claude started directly over SSH still needs its own MCP configuration.
 
 ## Node.js or npx is missing
 

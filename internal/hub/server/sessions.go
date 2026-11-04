@@ -56,6 +56,23 @@ func registerSessions(mux *http.ServeMux, deps Deps, runner *ops.Runner, a *engi
 	}
 	manager := sessions.New(agents.Repository{DB: deps.Store.DB}, a.repo, models, resolve)
 	manager.SetHistory(work.Repository{DB: deps.Store.DB, Computer: computerID(deps)})
+	manager.SetMCP(func(ctx context.Context, d agents.Definition) ([]acp.MCPServer, func() error, error) {
+		if d.Host != "pi" || !strings.Contains(d.Start, "@agentclientprotocol/claude-agent-acp") {
+			return nil, nil, nil
+		}
+		// shortcut: a Hub crash can leave a client row; revoke leftover clients in Settings until persistent task recovery exists.
+		client, token, err := deps.Policy.CreateClient(ctx, "Claude Code on Pi")
+		if err != nil {
+			return nil, nil, err
+		}
+		closeClient := func() error {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			return deps.Policy.Revoke(ctx, client.ID)
+		}
+		endpoint := strings.TrimRight(deps.HubURL, "/") + "/mcp?computer=" + strconv.FormatInt(computerID(deps), 10)
+		return []acp.MCPServer{{Type: "http", Name: "raspagent", URL: endpoint, Headers: []acp.MCPHeader{{Name: "Authorization", Value: "Bearer " + token}}}}, closeClient, nil
+	})
 	run := func(w http.ResponseWriter, r *http.Request, op string, class ops.Class, params map[string]any, fn func(context.Context) (any, error)) (any, bool) {
 		login, ok := identity.HumanFrom(r.Context())
 		if !ok || r.Header.Get("Authorization") != "" {

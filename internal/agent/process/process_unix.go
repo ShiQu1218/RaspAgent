@@ -24,8 +24,9 @@ func Start(cmd *exec.Cmd) (func() error, error) {
 				err := exec.Command("sudo", "-n", "-u", "raspagent-exec", "--", "/bin/kill", "-KILL", "--", fmt.Sprintf("-%d", cmd.Process.Pid)).Run()
 				if err != nil && !errors.Is(syscall.Kill(-cmd.Process.Pid, 0), syscall.ESRCH) {
 					result = fmt.Errorf("kill engine process group as exec user: %w", err)
-					return
 				}
+				// sudo's root-owned monitor exits with its child; the Hub cannot signal it.
+				return
 			}
 			result = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 			if errors.Is(result, syscall.ESRCH) {

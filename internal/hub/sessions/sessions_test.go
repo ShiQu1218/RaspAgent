@@ -108,6 +108,30 @@ func localInput() api.SessionInput {
 	json.Unmarshal([]byte(`{"agentId":"agent","localModel":{"engineId":"model","id":"chosen"}}`), &input)
 	return input
 }
+
+func TestFailedSessionRevokesMCPOnce(t *testing.T) {
+	m, _ := fixture(t)
+	closed := 0
+	m.SetMCP(func(context.Context, agents.Definition) ([]acp.MCPServer, func() error, error) {
+		return nil, func() error { closed++; return nil }, nil
+	})
+	s, err := m.Create(context.Background(), localInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.appendEvent(acp.Event{Kind: "failed", Data: json.RawMessage(`{"error":"agent disconnected"}`)}); err != nil {
+		t.Fatal(err)
+	}
+	if closed != 1 {
+		t.Fatal("failed session retained MCP access")
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if closed != 1 {
+		t.Fatal("MCP credential was revoked twice")
+	}
+}
 func TestSessionCreateEnsuresModelThenStartsAgent(t *testing.T) {
 	m, h := fixture(t)
 	s, err := m.Create(context.Background(), localInput())

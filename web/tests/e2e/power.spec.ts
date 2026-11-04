@@ -3,9 +3,9 @@ import { mockHub, type PcState } from "./mock";
 
 const expectations: [PcState, string, string | null][] = [
   ["unpaired", "Computer is not paired", null],
-  ["offline", "Computer is off", "Wake"],
-  ["waking", "Turning on", null],
-  ["wake-timeout", "Did not turn on", "Try again"],
+  ["offline", "Computer is unreachable", "Wake"],
+  ["waking", "Waiting for Windows", null],
+  ["wake-timeout", "Windows response timed out", "Try again"],
   ["online-no-session", "Waiting for sign-in", "Shut down"],
   ["online-ready", "Computer is on", "Shut down"],
   ["shutting-down", "Shutting down", null],
@@ -28,9 +28,9 @@ test("shows every PC state with a next action", async ({ page }) => {
 test("reload during waking resumes from server state", async ({ page }) => {
   await mockHub(page, "waking");
   await page.goto("/#/computer");
-  await expect(page.getByTestId("pc-state")).toHaveText("Turning on");
+  await expect(page.getByTestId("pc-state")).toHaveText("Waiting for Windows");
   await page.reload();
-  await expect(page.getByTestId("pc-state")).toHaveText("Turning on");
+  await expect(page.getByTestId("pc-state")).toHaveText("Waiting for Windows");
   await expect(page.getByTestId("elapsed")).toContainText("0:2");
 });
 
@@ -54,7 +54,7 @@ test("double tap on wake sends one request", async ({ page }) => {
   const hub = await mockHub(page, "offline");
   await page.goto("/#/computer");
   await page.getByRole("button", { name: "Wake", exact: true }).dblclick();
-  await expect(page.getByTestId("pc-state")).toHaveText("Turning on");
+  await expect(page.getByTestId("pc-state")).toHaveText("Waiting for Windows");
   expect(hub.posts).toHaveLength(1);
 });
 

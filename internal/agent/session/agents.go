@@ -25,6 +25,7 @@ type AgentCommand struct {
 	Env              map[string]string `json:"env,omitempty"`
 	AttachmentFolder string            `json:"attachmentFolder,omitempty"`
 	SkipInstall      bool              `json:"skipInstall,omitempty"`
+	MCPServers       []acp.MCPServer   `json:"mcpServers,omitempty"`
 }
 type managedAgent struct {
 	session          *acp.Session
@@ -113,7 +114,7 @@ func (h *Helper) StartAgent(ctx context.Context, input AgentCommand) (*acp.Sessi
 		}
 		cmd.Env = append(cmd.Env, key+"="+value)
 	}
-	session, err := acp.Start(ctx, cmd, input.WorkingDir)
+	session, err := acp.Start(ctx, cmd, input.WorkingDir, input.MCPServers...)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if err != nil {

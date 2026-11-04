@@ -58,7 +58,7 @@ func TestACPProcess(t *testing.T) {
 			if os.Getenv("ACP_TEST_VERSION") == "2" {
 				version = 2
 			}
-			reply(m.ID, map[string]any{"protocolVersion": version, "agentInfo": map[string]string{"name": "fake", "version": "1"}})
+			reply(m.ID, map[string]any{"protocolVersion": version, "agentInfo": map[string]string{"name": "fake", "version": "1"}, "agentCapabilities": map[string]any{"mcpCapabilities": map[string]bool{"http": os.Getenv("ACP_TEST_NO_MCP") != "1"}}})
 		case "session/new":
 			reply(m.ID, map[string]any{"sessionId": "fake", "configOptions": []any{map[string]any{"id": "effort", "type": "select", "currentValue": "low", "options": []any{map[string]string{"value": "low"}, map[string]string{"value": "high"}}}}})
 			update("available_commands_update", "initial commands")
@@ -152,6 +152,46 @@ func newTestSession(t *testing.T) *Session {
 		t.Fatal(err)
 	}
 	return s
+}
+
+func TestHTTPMCPServerNegotiation(t *testing.T) {
+	for _, supported := range []bool{true, false} {
+		t.Run(fmt.Sprint(supported), func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "wire.jsonl")
+			cmd := exec.Command(os.Args[0], "-test.run=^TestACPProcess$")
+			cmd.Env = append(os.Environ(), "ACP_TEST_CHILD=1", "ACP_TEST_LOG="+path)
+			if !supported {
+				cmd.Env = append(cmd.Env, "ACP_TEST_NO_MCP=1")
+			}
+			server := MCPServer{Type: "http", Name: "raspagent", URL: "https://hub.example/mcp?computer=2", Headers: []MCPHeader{{Name: "Authorization", Value: "Bearer test-token"}}}
+			s, err := Start(context.Background(), cmd, t.TempDir(), server)
+			if !supported {
+				if err == nil || !strings.Contains(err.Error(), "HTTP MCP") {
+					t.Fatalf("unsupported HTTP MCP: %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var request struct {
+				Params struct{ MCPServers []MCPServer }
+			}
+			lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+			if len(lines) < 2 || json.Unmarshal([]byte(lines[1]), &request) != nil || len(request.Params.MCPServers) != 1 {
+				t.Fatal("MCP configuration was not sent in session/new")
+			}
+			got := request.Params.MCPServers[0]
+			if got.Type != server.Type || got.Name != server.Name || got.URL != server.URL || len(got.Headers) != 1 || got.Headers[0] != server.Headers[0] {
+				t.Fatal("MCP endpoint or credentials changed in transit")
+			}
+		})
+	}
 }
 func promptAsync(s *Session, text string) <-chan error {
 	c := make(chan error, 1)

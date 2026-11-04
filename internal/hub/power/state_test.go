@@ -62,16 +62,29 @@ func requireState(t *testing.T, m *Manager, want State) {
 }
 
 func TestWakeTimesOutAfterThreeMinutes(t *testing.T) {
-	m, _, c, _, _ := fixture(t)
+	m, a, c, packets, _ := fixture(t)
 	if err := m.Wake(commandContext(false)); err != nil {
 		t.Fatal(err)
 	}
 	c.Advance(3*time.Minute - 5*time.Second)
 	m.poll(context.Background())
 	requireState(t, m, Waking)
+	// A wake request while still in BIOS must not extend the original deadline.
+	if err := m.Wake(commandContext(false)); err != nil {
+		t.Fatal(err)
+	}
+	if *packets != 1 {
+		t.Fatalf("sent %d packets", *packets)
+	}
 	c.Advance(5 * time.Second)
 	m.poll(context.Background())
 	requireState(t, m, WakeTimeout)
+	c.Advance(time.Minute)
+	m.poll(context.Background())
+	requireState(t, m, WakeTimeout)
+	a.err = nil
+	m.poll(context.Background())
+	requireState(t, m, OnlineNoSession)
 }
 
 func TestWakeDuringWakingSendsNoSecondPacket(t *testing.T) {

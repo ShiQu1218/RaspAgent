@@ -43,9 +43,14 @@ type Manager struct {
 	host     HostResolver
 	history  *work.Repository
 	sessions map[string]*Session
+	mcp      func(context.Context, agents.Definition) ([]acp.MCPServer, func() error, error)
 }
 
 func (m *Manager) SetHistory(repo work.Repository) { m.history = &repo }
+
+func (m *Manager) SetMCP(connect func(context.Context, agents.Definition) ([]acp.MCPServer, func() error, error)) {
+	m.mcp = connect
+}
 
 type Session struct {
 	recorder          *work.Recorder
@@ -69,6 +74,7 @@ type Session struct {
 	attachments       map[string]api.Attachment
 	releaseModel      func()
 	retire            func()
+	closeMCP          func() error
 }
 
 func New(ar agents.Repository, er engines.Repository, mm *models.Manager, host HostResolver) *Manager {
@@ -178,9 +184,22 @@ func (m *Manager) Create(ctx context.Context, input api.SessionInput) (*Session,
 	var started struct {
 		WorkingDir string `json:"workingDir"`
 	}
-	if err = s.call(ctx, "POST", "/start", session.AgentCommand{ID: id, Command: d.Start, WorkingDir: d.WorkingDir, Env: env, AttachmentFolder: d.AttachmentFolder}, &started); err != nil {
+	var servers []acp.MCPServer
+	if m.mcp != nil {
+		servers, s.closeMCP, err = m.mcp(ctx, d)
+		if err != nil {
+			if proxy != nil {
+				_ = proxy.Close()
+			}
+			return nil, err
+		}
+	}
+	if err = s.call(ctx, "POST", "/start", session.AgentCommand{ID: id, Command: d.Start, WorkingDir: d.WorkingDir, Env: env, AttachmentFolder: d.AttachmentFolder, MCPServers: servers}, &started); err != nil {
 		if proxy != nil {
 			_ = proxy.Close()
+		}
+		if s.closeMCP != nil {
+			err = errors.Join(err, s.closeMCP())
 		}
 		return nil, err
 	}
@@ -391,6 +410,13 @@ func (s *Session) appendEventLocked(e acp.Event) error {
 		if s.proxy != nil {
 			_ = s.proxy.Close()
 		}
+		if s.closeMCP != nil {
+			if err := s.closeMCP(); err != nil {
+				log.Printf("Revoke session MCP client: %v", err)
+			} else {
+				s.closeMCP = nil
+			}
+		}
 	}
 	s.recorder.Record(e.Kind, e.Data)
 	s.events = append(s.events, e)
@@ -488,6 +514,8 @@ func (s *Session) Close() error {
 		return nil
 	}
 	s.closed = true
+	closeMCP := s.closeMCP
+	s.closeMCP = nil
 	s.info.State = api.AgentSessionStateClosed
 	s.recorder.Close()
 	s.cancel()
@@ -499,7 +527,11 @@ func (s *Session) Close() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	err := s.call(ctx, "DELETE", "", nil, nil)
+	var err error
+	if closeMCP != nil {
+		err = closeMCP()
+	}
+	err = errors.Join(err, s.call(ctx, "DELETE", "", nil, nil))
 	if s.proxy != nil {
 		err = errors.Join(err, s.proxy.Close())
 	}

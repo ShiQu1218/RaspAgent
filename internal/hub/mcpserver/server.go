@@ -24,7 +24,11 @@ type clientKey struct{}
 func New(d Deps) http.Handler {
 	s := mcp.NewServer(&mcp.Implementation{Name: "RaspAgent", Version: "1"}, nil)
 	for name := range ToolClasses() {
-		mcp.AddTool(s, &mcp.Tool{Name: name, Description: "Run " + name + " under the stored client policy", InputSchema: toolSchema(name)}, func(ctx context.Context, _ *mcp.CallToolRequest, args map[string]any) (*mcp.CallToolResult, any, error) {
+		description := "Run " + name + " under the stored client policy"
+		if name == "command_run" {
+			description = "Run a command on the Windows PC (target pc, PowerShell) or Raspberry Pi (target pi, shell). PC commands require a reachable Windows Agent and signed-in user. Commands follow the stored client policy and may wait for approval on the website."
+		}
+		mcp.AddTool(s, &mcp.Tool{Name: name, Description: description, InputSchema: toolSchema(name)}, func(ctx context.Context, _ *mcp.CallToolRequest, args map[string]any) (*mcp.CallToolResult, any, error) {
 			id, _ := ctx.Value(clientKey{}).(string)
 			if id == "" {
 				return nil, nil, ops.ErrDenied

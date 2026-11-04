@@ -82,6 +82,19 @@ type Metadata struct {
 	Images        bool            `json:"images"`
 }
 
+type MCPHeader struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+// MCPServer describes an HTTP MCP endpoint supplied by the Hub.
+type MCPServer struct {
+	Type    string      `json:"type"`
+	Name    string      `json:"name"`
+	URL     string      `json:"url"`
+	Headers []MCPHeader `json:"headers"`
+}
+
 func (s *Session) Metadata() Metadata {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -91,7 +104,7 @@ func (s *Session) Metadata() Metadata {
 }
 
 // Start uses ctx for negotiation only; the session lives until Close, idle expiry, or process exit.
-func Start(ctx context.Context, cmd *exec.Cmd, cwd string) (*Session, error) {
+func Start(ctx context.Context, cmd *exec.Cmd, cwd string, servers ...MCPServer) (*Session, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -170,7 +183,10 @@ func Start(ctx context.Context, cmd *exec.Cmd, cwd string) (*Session, error) {
 		return fail(fmt.Errorf("unsupported ACP protocol version %d (expected 1)", initialized.ProtocolVersion))
 	}
 	var info struct{ Name, Version string }
-	var capabilities struct{ PromptCapabilities struct{ Image bool } }
+	var capabilities struct {
+		PromptCapabilities struct{ Image bool }
+		MCPCapabilities    struct{ HTTP bool }
+	}
 	if len(initialized.AgentInfo) > 0 {
 		if err = json.Unmarshal(initialized.AgentInfo, &info); err != nil {
 			return fail(err)
@@ -182,7 +198,13 @@ func Start(ctx context.Context, cmd *exec.Cmd, cwd string) (*Session, error) {
 		}
 	}
 	s.metadata = Metadata{AgentName: info.Name, AgentVersion: info.Version, Images: capabilities.PromptCapabilities.Image}
-	result, err = s.call(initCtx, "session/new", map[string]any{"cwd": cwd, "mcpServers": []any{}})
+	if len(servers) > 0 && !capabilities.MCPCapabilities.HTTP {
+		return fail(errors.New("agent does not support HTTP MCP servers"))
+	}
+	if servers == nil {
+		servers = []MCPServer{}
+	}
+	result, err = s.call(initCtx, "session/new", map[string]any{"cwd": cwd, "mcpServers": servers})
 	if err != nil {
 		return fail(err)
 	}
