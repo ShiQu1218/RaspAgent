@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ShiQu1218/RaspAgent/internal/api"
@@ -31,6 +32,7 @@ func New(credentials func(context.Context) (string, string, error), runner *ops.
 	}
 	transport := &http.Transport{DialContext: (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext, ResponseHeaderTimeout: 15 * time.Second, IdleConnTimeout: 60 * time.Second, MaxResponseHeaderBytes: 65536}
 	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	var sharesMu sync.Mutex
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/api/v1")
 		browsing := path == "/browse" || path == "/browse/folder"
@@ -142,6 +144,10 @@ func New(credentials func(context.Context) (string, string, error), runner *ops.
 				}
 				response = &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(data))}
 				return nil, nil
+			}
+			if op == "shares_replace" {
+				sharesMu.Lock()
+				defer sharesMu.Unlock()
 			}
 			base, token, err := credentials(ctx)
 			if err != nil {

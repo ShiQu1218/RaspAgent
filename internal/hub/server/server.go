@@ -17,6 +17,7 @@ import (
 	"github.com/ShiQu1218/RaspAgent/internal/hub/agents"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/enginehost"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/models"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/pairing"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
@@ -28,6 +29,7 @@ var web embed.FS
 
 type Deps struct {
 	computer     int64
+	piModels     *models.State
 	Updates      *update.Updater
 	Store        *store.Store
 	Policy       *ops.PolicyDecider
@@ -41,6 +43,7 @@ type Deps struct {
 }
 
 func New(deps Deps) http.Handler {
+	deps.piModels = models.NewState()
 	assets, err := fs.Sub(web, "dist/app")
 	if _, statErr := fs.Stat(assets, "index.html"); statErr != nil {
 		// A checkout without a web build serves the tracked placeholder.

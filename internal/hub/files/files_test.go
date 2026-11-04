@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -26,6 +27,65 @@ import (
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
 )
+
+func TestConcurrentShareWritesKeepAgentAndHubInOrder(t *testing.T) {
+	s, err := store.Open(filepath.Join(t.TempDir(), "hub.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	firstApplied, releaseFirst, secondApplied := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var mu sync.Mutex
+	var agentSettings string
+	agent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		agentSettings = string(data)
+		mu.Unlock()
+		if strings.Contains(string(data), "first") {
+			close(firstApplied)
+			<-releaseFirst
+		} else {
+			close(secondApplied)
+		}
+		w.Write([]byte("[]"))
+	}))
+	defer agent.Close()
+	h := authenticated(New(func(context.Context) (string, string, error) { return agent.URL, "token", nil }, ops.NewRunner(s, ops.HumanDecider{}), s.DB))
+	done := make(chan int, 2)
+	save := func(name string) {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("PUT", "/api/v1/shares", strings.NewReader(`[{"name":"docs","path":"C:/`+name+`"}]`)))
+		done <- w.Code
+	}
+	go save("first")
+	<-firstApplied
+	go save("second")
+	bypassed := false
+	select {
+	case <-secondApplied:
+		bypassed = true
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(releaseFirst)
+	for i := 0; i < 2; i++ {
+		if code := <-done; code != 200 {
+			t.Fatal(code)
+		}
+	}
+	if bypassed {
+		t.Fatal("second write passed the pending first write")
+	}
+	var hubSettings string
+	if err = s.DB.QueryRow("SELECT settings FROM file_shares WHERE id=1").Scan(&hubSettings); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if hubSettings != agentSettings {
+		t.Fatalf("hub=%s agent=%s", hubSettings, agentSettings)
+	}
+}
 
 func streamServer(t *testing.T) (string, string) {
 	t.Helper()

@@ -39,9 +39,9 @@ func registerComputerRoutes(mux *http.ServeMux, deps Deps, runner *ops.Runner, a
 	}
 	registerClipboard(mux, func(ctx context.Context) (string, string, error) { return pairedCredentials(ctx, deps) }, runner)
 	registerEngines(mux, deps, runner)
-	sessions := registerAgents(mux, deps, runner)
+	sessions, models := registerAgents(mux, deps, runner)
 	history := registerWork(mux, deps, sessions, runner)
-	registerChat(mux, &engineAPI{deps: deps, repo: engines.Repository{DB: deps.Store.DB}, runner: runner}, history)
+	registerChat(mux, &engineAPI{deps: deps, repo: engines.Repository{DB: deps.Store.DB}, runner: runner}, history, models)
 	registerMetrics(mux, deps, runner)
 }
 

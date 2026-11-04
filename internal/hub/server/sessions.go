@@ -261,6 +261,10 @@ func registerSessions(mux *http.ServeMux, deps Deps, runner *ops.Runner, a *engi
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 20<<30)
+		if err := http.NewResponseController(w).SetReadDeadline(time.Time{}); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			sessionError(w, err)
+			return
+		}
 		value, ok := run(w, r, "session_attachment", ops.Control, map[string]any{"session": s.Snapshot().Id}, func(ctx context.Context) (any, error) { return s.Upload(ctx, name, r.Body) })
 		if ok {
 			pairingJSON(w, 201, value)

@@ -25,12 +25,13 @@ import (
 
 type fakeHost struct {
 	enginehost.Host
-	state    string
-	events   []string
-	commands []string
-	fail     bool
-	handler  http.Handler
-	run      func(string) (enginehost.CommandResult, error)
+	state      string
+	events     []string
+	commands   []string
+	fail       bool
+	handler    http.Handler
+	run        func(string) (enginehost.CommandResult, error)
+	readyAfter int
 }
 
 func (h *fakeHost) Start(_ context.Context, d engines.Definition) error {
@@ -45,6 +46,10 @@ func (h *fakeHost) Stop(_ context.Context, id string) error {
 }
 func (h *fakeHost) Status(context.Context, string) (enginehost.Status, error) {
 	if h.state == "starting" {
+		if h.readyAfter > 0 {
+			h.readyAfter--
+			return enginehost.Status{State: "starting"}, nil
+		}
 		h.events = append(h.events, "ready")
 		h.state = "ready"
 	}
@@ -98,6 +103,48 @@ func TestEnsureStartsEngineAndLoads(t *testing.T) {
 		t.Fatalf("default context missing: %s", h.commands[0])
 	}
 }
+
+func TestSharedPiModelLeaseBlocksOtherComputerUntilReleased(t *testing.T) {
+	_, h, repo := setup(t)
+	d, err := repo.Get(context.Background(), "e")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Host = "pi"
+	if err = repo.Save(context.Background(), d, false); err != nil {
+		t.Fatal(err)
+	}
+	shared := models.NewState()
+	resolve := func(context.Context, string) (enginehost.Host, error) { return h, nil }
+	first, second := models.New(repo, resolve, shared), models.New(repo, resolve, shared)
+	ref := models.Ref{Source: "local", EngineID: "e", ID: "one"}
+	_, release, err := first.Acquire(context.Background(), ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	_, releaseSame, err := second.Acquire(context.Background(), ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref.ID = "two"
+	if _, _, err = second.Acquire(context.Background(), ref); !errors.Is(err, models.ErrConflict) {
+		t.Fatalf("changed an in-use Pi model: %v", err)
+	}
+	release()
+	if _, _, err = second.Acquire(context.Background(), ref); !errors.Is(err, models.ErrConflict) {
+		t.Fatal("lost the second lease")
+	}
+	releaseSame()
+	_, releaseNext, err := second.Acquire(context.Background(), ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	releaseNext()
+	if len(h.commands) != 2 {
+		t.Fatalf("loads=%v", h.commands)
+	}
+}
 func TestEnsureStopsPreviousLocalModel(t *testing.T) {
 	m, h, r := setup(t)
 	ctx := context.Background()
@@ -129,6 +176,50 @@ func TestEnsureReportsLoadFailure(t *testing.T) {
 	h.fail = false
 	if _, err := m.Ensure(context.Background(), models.Ref{Source: "local", EngineID: "e", ID: "small"}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestAcquireWaitsForColdEngineBeforeLoading(t *testing.T) {
+	m, h, _ := setup(t)
+	h.readyAfter = 2
+	h.run = func(string) (enginehost.CommandResult, error) {
+		if h.state != "ready" {
+			t.Fatal("load ran before readiness")
+		}
+		return enginehost.CommandResult{}, nil
+	}
+	_, release, err := m.Acquire(context.Background(), models.Ref{Source: "local", EngineID: "e", ID: "model"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if !reflect.DeepEqual(h.events, []string{"start:e", "ready", "load"}) {
+		t.Fatal(h.events)
+	}
+}
+
+func TestChatWithoutModelKeepsThePreparedDefault(t *testing.T) {
+	m, h, _ := setup(t)
+	ref := models.Ref{Source: "local", EngineID: "e", ID: "model"}
+	_, release, err := m.Acquire(context.Background(), ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	ref.ID = ""
+	_, releaseDefault, err := m.Acquire(context.Background(), ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	releaseDefault()
+	release()
+	_, releaseDefault, err = m.Acquire(context.Background(), ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	releaseDefault()
+	if !reflect.DeepEqual(h.events, []string{"start:e", "ready", "load"}) {
+		t.Fatal(h.events)
 	}
 }
 func TestFreeTextModelIsAllowed(t *testing.T) {

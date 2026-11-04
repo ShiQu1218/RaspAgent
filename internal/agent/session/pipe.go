@@ -261,9 +261,16 @@ func Handler(h Host) http.Handler {
 // ChatWriteDeadline exempts chat and ACP streams from server write timeouts.
 func ChatWriteDeadline(w http.ResponseWriter, r *http.Request) bool {
 	parts := strings.Split(r.URL.Path, "/")
+	attachment := len(parts) == 5 && parts[1] == "engine-host" && parts[2] == "agents" && parts[3] != "" && parts[4] == "attachments" && r.Method == "POST"
 	agentStream := len(parts) == 5 && parts[1] == "engine-host" && parts[2] == "agents" && parts[3] != "" && ((r.Method == "GET" && parts[4] == "events") || (r.Method == "POST" && parts[4] == "prompt"))
-	if !agentStream && (r.Method != "POST" || (r.URL.Path != "/engine-host/chat" && !(strings.HasPrefix(r.URL.Path, "/engine-host/proxy/") && strings.HasSuffix(r.URL.Path, "/chat/completions")))) {
+	if !attachment && !agentStream && (r.Method != "POST" || (r.URL.Path != "/engine-host/chat" && !(strings.HasPrefix(r.URL.Path, "/engine-host/proxy/") && strings.HasSuffix(r.URL.Path, "/chat/completions")))) {
 		return true
+	}
+	if attachment {
+		if err := http.NewResponseController(w).SetReadDeadline(time.Time{}); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			writeHostError(w, 500, "stream_failed", err)
+			return false
+		}
 	}
 	if err := http.NewResponseController(w).SetWriteDeadline(time.Time{}); err != nil && !errors.Is(err, http.ErrNotSupported) {
 		writeHostError(w, 500, "stream_failed", err)

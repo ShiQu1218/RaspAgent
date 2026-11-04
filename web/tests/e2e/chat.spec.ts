@@ -95,6 +95,41 @@ test("model history is loaded from the server after reload", async ({ page }) =>
   await expect(page.getByTestId("message-user")).toHaveText("Hi");
 });
 
+test("leaving a finished model response releases its cached history", async ({ page }) => {
+  const mock = await modelChat(page, ["Original"]);
+  await expect(page.getByTestId("message-assistant")).toHaveText("Original");
+  await page.evaluate(() => { location.hash = "#/computer"; });
+  await expect(page).toHaveURL(/#\/computer$/);
+  mock.events.m1 = [{ seq: 1, kind: "text", data: { content: { text: "Read from server" } } }];
+  await page.evaluate(() => { location.hash = "#/work/m1"; });
+  await expect(page.getByTestId("message-assistant")).toHaveText("Read from server");
+});
+
+test("leaving before a later model response starts keeps preceding messages", async ({ page }) => {
+  const mock = await modelChat(page, ["First reply"]);
+  await expect(page.getByTestId("message-assistant")).toHaveText("First reply");
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  let requested = false;
+  let responded = false;
+  await page.route("**/api/v1/chat", async (route) => {
+    requested = true;
+    await pending;
+    mock.events.m1.push({ seq: 3, kind: "prompt", data: { text: "Next", attachments: [] } }, { seq: 4, kind: "text", data: { content: { text: "Second reply" } } });
+    await route.fulfill({ contentType: "text/event-stream", body: 'event: work\ndata: {"id":"m1"}\n\n' + delta("Second reply") + done });
+    responded = true;
+  });
+  await send(page, "Next");
+  await expect.poll(() => requested).toBe(true);
+  await page.evaluate(() => { location.hash = "#/computer"; });
+  await expect(page).toHaveURL(/#\/computer$/);
+  release();
+  await expect.poll(() => responded).toBe(true);
+  await page.evaluate(() => { location.hash = "#/work/m1"; });
+  await expect(page.getByTestId("message-user")).toHaveCount(2);
+  await expect(page.getByTestId("message-assistant")).toHaveText(["First reply", "Second reply"]);
+});
+
 test("later model turns pass the work id and preceding messages", async ({ page }) => {
   await modelChat(page, ["Hello"]);
   await expect(page.getByTestId("message-assistant")).toHaveText("Hello");
@@ -116,6 +151,7 @@ test("changing the local model starts a compatible task and keeps the preceding 
   await page.route("**/api/v1/chat", (route) => {
     body = route.request().postDataJSON();
     mock.work.unshift(record("m2", { kind: "model", agentId: "e1", agentName: "LM Studio", title: "Next", modelId: "qwen-3.8", state: "ready", endedAt: null }));
+    mock.events.m2 = [{ seq: 1, kind: "prompt", data: { text: "Next", attachments: [] } }, { seq: 2, kind: "text", data: { content: { text: "Changed" } } }];
     return route.fulfill({ contentType: "text/event-stream", body: 'event: work\ndata: {"id":"m2"}\n\n' + delta("Changed") + done });
   });
   await send(page, "Next");
@@ -314,4 +350,49 @@ test("leaving while the computer wakes does not send the prompt later", async ({
   // The wake loop polls once a second, so this outlasts a surviving loop.
   await page.waitForTimeout(2500);
   expect(mock.created).toHaveLength(1);
+});
+
+test("leaving during a pending session create does not send a prompt", async ({ page }) => {
+  const { mock } = await setup(page);
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  let requested = false;
+  let responded = false;
+  await page.route("**/api/v1/sessions", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    requested = true;
+    await pending;
+    await route.fallback();
+    responded = true;
+  });
+  await page.goto("/#/"); await send(page, "Do not run after leaving");
+  await expect.poll(() => requested).toBe(true);
+  await page.evaluate(() => { location.hash = "#/computer"; });
+  await expect(page).toHaveURL(/#\/computer$/);
+  release();
+  await expect.poll(() => responded).toBe(true);
+  await page.waitForTimeout(150);
+  expect(mock.prompts).toEqual([]);
+  await expect(page).toHaveURL(/#\/computer$/);
+});
+
+test("leaving during a pending wake status does not retry the task", async ({ page }) => {
+  const mock = newAgentMock({ createFailures: [{ status: 503, code: "pc_offline", message: "offline" }] });
+  const { hub } = await setup(page, mock, "offline");
+  await page.goto("/#/");
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  let requested = false;
+  await page.route("**/api/v1/status", async (route) => { requested = true; await pending; await route.fallback(); });
+  await send(page, "Do not retry after leaving");
+  await expect(page.getByRole("status")).toContainText("Waking your computer");
+  await expect.poll(() => requested).toBe(true);
+  await page.evaluate(() => { location.hash = "#/computer"; });
+  await expect(page).toHaveURL(/#\/computer$/);
+  hub.state = "online-ready";
+  release();
+  await page.waitForTimeout(300);
+  expect(mock.created).toHaveLength(1);
+  expect(mock.prompts).toEqual([]);
+  await expect(page).toHaveURL(/#\/computer$/);
 });

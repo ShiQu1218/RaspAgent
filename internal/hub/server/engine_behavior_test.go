@@ -25,6 +25,7 @@ type behaviorHost struct {
 	statusErr     error
 	logs          []string
 	starts, stops int
+	commands      []string
 	proxy         http.Handler
 }
 
@@ -47,7 +48,8 @@ func (h *behaviorHost) Status(context.Context, string) (enginehost.Status, error
 }
 func (h *behaviorHost) Logs(context.Context, string) ([]string, error) { return h.logs, h.err }
 func (h *behaviorHost) Proxy(string) http.Handler                      { return h.proxy }
-func (h *behaviorHost) RunCommand(context.Context, string, time.Duration) (enginehost.CommandResult, error) {
+func (h *behaviorHost) RunCommand(_ context.Context, command string, _ time.Duration) (enginehost.CommandResult, error) {
+	h.commands = append(h.commands, command)
 	return enginehost.CommandResult{Stdout: "fake"}, h.err
 }
 
@@ -186,6 +188,9 @@ func TestChatRoutesValidateAndRelay(t *testing.T) {
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"reply\"}}]}\n\ndata: [DONE]\n\n")
 	})
 	w := requireResponse(t, h, "POST", "/api/v1/chat", body, 200)
+	if host.starts != 1 || len(host.commands) != 1 || !strings.Contains(host.commands[0], "load ") {
+		t.Fatalf("chat skipped preparation: %+v", host)
+	}
 	if !strings.Contains(w.Body.String(), "reply") || !strings.Contains(w.Body.String(), "event: done") {
 		t.Fatal(w.Body)
 	}

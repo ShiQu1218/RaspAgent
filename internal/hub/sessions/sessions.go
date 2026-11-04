@@ -31,7 +31,7 @@ import (
 )
 
 var ErrPCOffline = errors.New("pc_offline: the PC must be online to use this agent or model")
-var ErrConflict = errors.New("close the active local-model session before changing models")
+var ErrConflict = models.ErrConflict
 
 type HostResolver func(context.Context, string) (enginehost.Host, error)
 type Manager struct {
@@ -67,6 +67,8 @@ type Session struct {
 	prompting         bool
 	closed            bool
 	attachments       map[string]api.Attachment
+	releaseModel      func()
+	retire            func()
 }
 
 func New(ar agents.Repository, er engines.Repository, mm *models.Manager, host HostResolver) *Manager {
@@ -103,9 +105,19 @@ func (m *Manager) Create(ctx context.Context, input api.SessionInput) (*Session,
 	var env map[string]string
 	var proxy *modelproxy.Proxy
 	modelID, engineID := "", ""
+	var releaseModel func()
+	keepModel := false
+	defer func() {
+		if !keepModel && releaseModel != nil {
+			releaseModel()
+		}
+	}()
 	if input.LocalModel != nil {
 		ref := input.LocalModel
 		engineID, modelID = ref.EngineId, ref.Id
+		if strings.TrimSpace(modelID) == "" {
+			return nil, errors.New("a local model ID is required")
+		}
 		m.mu.Lock()
 		conflict := false
 		for _, s := range m.sessions {
@@ -125,10 +137,11 @@ func (m *Manager) Create(ctx context.Context, input api.SessionInput) (*Session,
 		if err != nil {
 			return nil, err
 		}
-		base, err := m.models.Ensure(ctx, models.Ref{Source: "local", EngineID: engineID, ID: modelID})
+		base, release, err := m.models.Acquire(ctx, models.Ref{Source: "local", EngineID: engineID, ID: modelID})
 		if err != nil {
 			return nil, err
 		}
+		releaseModel = release
 		// Any cross-host model needs a scoped endpoint; Pi-to-PC traffic never exposes the model listener.
 		if d.Host != engine.Host {
 			if d.Host != "pi" {
@@ -177,6 +190,9 @@ func (m *Manager) Create(ctx context.Context, input api.SessionInput) (*Session,
 	}
 	s.info.WorkingDir = &s.definition.WorkingDir
 	s.info.State = api.AgentSessionStateReady
+	s.releaseModel = releaseModel
+	s.retire = func() { time.AfterFunc(time.Minute, func() { m.retire(id) }) }
+	keepModel = true
 	lifetime, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	s.lifetime = lifetime
@@ -199,6 +215,25 @@ func (m *Manager) Get(id string) (*Session, error) {
 		return nil, errors.New("session not found")
 	}
 	return s, nil
+}
+
+func (m *Manager) retire(id string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s := m.sessions[id]
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.closed {
+		return
+	}
+	if s.clients != 0 {
+		s.retire()
+		return
+	}
+	delete(m.sessions, id)
 }
 func (m *Manager) List() []api.AgentSession {
 	m.mu.Lock()
@@ -313,6 +348,9 @@ func (s *Session) appendEvent(e acp.Event) error {
 	return s.appendEventLocked(e)
 }
 func (s *Session) appendEventLocked(e acp.Event) error {
+	if s.closed {
+		return errors.New("session is closed")
+	}
 	if e.Seq == 0 {
 		e.Seq = 1
 		if len(s.events) > 0 {
@@ -456,11 +494,17 @@ func (s *Session) Close() error {
 	close(s.changed)
 	s.changed = make(chan struct{})
 	s.mu.Unlock()
+	if s.retire != nil {
+		s.retire()
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	err := s.call(ctx, "DELETE", "", nil, nil)
 	if s.proxy != nil {
 		err = errors.Join(err, s.proxy.Close())
+	}
+	if s.releaseModel != nil {
+		s.releaseModel()
 	}
 	return err
 }

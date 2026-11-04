@@ -11,12 +11,72 @@ import (
 	"time"
 
 	"github.com/ShiQu1218/RaspAgent/internal/api"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/agents"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/enginehost"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/power"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/work"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
+
+type modelSessionHost struct{ behaviorHost }
+
+func (h *modelSessionHost) AgentHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/events") {
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.WriteHeader(200)
+			http.NewResponseController(w).Flush()
+			<-r.Context().Done()
+			return
+		}
+		fmt.Fprint(w, "null")
+	})
+}
+
+func TestComputersSharePiModelLeaseAcrossAssistantAndChat(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	if err := s.RecordOwner(ctx, "owner@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB.Exec(`INSERT INTO agent_pairing VALUES(2,'02:00:00:00:00:02','http://100.64.0.2:8765')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := (agents.Repository{DB: s.DB}).Save(ctx, agents.Definition{ID: "a", Name: "Agent", Host: "pi", Start: "agent acp"}, true, true); err != nil {
+		t.Fatal(err)
+	}
+	host := &modelSessionHost{behaviorHost: behaviorHost{state: "stopped"}}
+	h := New(Deps{Store: s, HubURL: "https://hub.example", IdentityMode: identity.ModeServeSocket, EngineHosts: map[string]enginehost.Host{"pi": host}})
+	engine := requireResponse(t, h, "POST", "/api/v1/engines", strings.Replace(engineBody, `"pc"`, `"pi"`, 1), 201)
+	var e api.Engine
+	if err := json.Unmarshal(engine.Body.Bytes(), &e); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"agentId":"a","localModel":{"engineId":"` + e.Id + `","id":"one"}}`
+	created := requireResponse(t, h, "POST", "/api/v1/sessions", body, 201)
+	var first api.AgentSession
+	if err := json.Unmarshal(created.Body.Bytes(), &first); err != nil {
+		t.Fatal(err)
+	}
+	defer setupRequest(h, "owner@example.com", "DELETE", "/api/v1/sessions/"+first.Id, "")
+	requireResponse(t, h, "POST", "/api/v1/sessions?computer=2", strings.Replace(body, `"one"`, `"two"`, 1), 409)
+	requireResponse(t, h, "POST", "/api/v1/chat?computer=2", `{"engineId":"`+e.Id+`","model":"two","messages":[{"role":"user","content":"hi"}]}`, 409)
+	if len(host.commands) != 1 {
+		t.Fatal("another computer replaced the active model")
+	}
+	requireResponse(t, h, "DELETE", "/api/v1/sessions/"+first.Id, "", 204)
+	created = requireResponse(t, h, "POST", "/api/v1/sessions?computer=2", strings.Replace(body, `"one"`, `"two"`, 1), 201)
+	var second api.AgentSession
+	if err := json.Unmarshal(created.Body.Bytes(), &second); err != nil {
+		t.Fatal(err)
+	}
+	defer setupRequest(h, "owner@example.com", "DELETE", "/api/v1/sessions/"+second.Id+"?computer=2", "")
+	if len(host.commands) != 2 {
+		t.Fatal("released Pi model could not be replaced")
+	}
+}
 
 func TestComputerRoutingKeepsCredentialsSettingsAndWorkSeparate(t *testing.T) {
 	s := testStore(t)

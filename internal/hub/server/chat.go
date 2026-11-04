@@ -13,11 +13,13 @@ import (
 	"github.com/ShiQu1218/RaspAgent/internal/api"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/chat"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/models"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/sessions"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/work"
 )
 
-func registerChat(mux *http.ServeMux, a *engineAPI, history *historyAPI) {
+func registerChat(mux *http.ServeMux, a *engineAPI, history *historyAPI, modelsManager *models.Manager) {
 	mux.HandleFunc("POST /api/v1/chat", func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
 		decoder := json.NewDecoder(r.Body)
@@ -88,7 +90,22 @@ func registerChat(mux *http.ServeMux, a *engineAPI, history *historyAPI) {
 		}
 		defer func() { history.mu.Lock(); delete(history.models, id); history.mu.Unlock() }()
 		var emit chat.Emit
+		if err := http.NewResponseController(w).SetWriteDeadline(time.Time{}); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			engineError(w, err)
+			return
+		}
 		_, err = a.run(r.WithContext(ctx), "chat", ops.Control, d.Host, map[string]any{"engineId": d.ID}, false, func(ctx context.Context) (any, error) {
+			if d.Host == "pc" && a.deps.Power != nil {
+				state := a.deps.Power.Status().State
+				if state != api.OnlineReady && state != api.OnlineNoSession {
+					return nil, sessions.ErrPCOffline
+				}
+			}
+			_, release, err := modelsManager.Acquire(ctx, models.Ref{Source: "local", EngineID: d.ID, ID: modelID})
+			if err != nil {
+				return nil, err
+			}
+			defer release()
 			if input.WorkId == nil {
 				work.Warn(history.repo.Create(context.Background(), work.Record{ID: id, Kind: "model", AgentID: d.ID, AgentName: d.Name, ModelID: modelID, CreatedAt: time.Now().UTC()}))
 			}
@@ -98,7 +115,6 @@ func registerChat(mux *http.ServeMux, a *engineAPI, history *historyAPI) {
 				Attachments []string `json:"attachments"`
 			}{prompt, []string{}})
 			recorder.Record("prompt", raw)
-			var err error
 			emit, err = chat.Events(w)
 			if err != nil {
 				return nil, err
@@ -129,7 +145,11 @@ func registerChat(mux *http.ServeMux, a *engineAPI, history *historyAPI) {
 		})
 		if emit == nil {
 			if err != nil {
-				engineError(w, err)
+				if errors.Is(err, sessions.ErrPCOffline) || errors.Is(err, models.ErrConflict) {
+					sessionError(w, err)
+				} else {
+					engineError(w, err)
+				}
 			}
 			return
 		}

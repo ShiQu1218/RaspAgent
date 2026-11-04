@@ -23,7 +23,7 @@ func localURL(raw string) (*url.URL, error) {
 	return u, nil
 }
 func localClient() *http.Client {
-	return &http.Client{Transport: &http.Transport{DialContext: (&net.Dialer{Timeout: time.Second}).DialContext}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return &http.Client{Transport: &http.Transport{DialContext: (&net.Dialer{Timeout: time.Second}).DialContext, IdleConnTimeout: time.Minute}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 func (h *Helper) Proxy(id string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -57,7 +57,7 @@ func (h *Helper) Proxy(id string) http.Handler {
 			}
 		}
 		proxy := httputil.NewSingleHostReverseProxy(target)
-		proxy.Transport = localClient().Transport
+		proxy.Transport = h.localHTTP.Transport
 		director := proxy.Director
 		proxy.Director = func(req *http.Request) {
 			director(req)

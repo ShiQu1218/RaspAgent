@@ -19,17 +19,21 @@ export function useSendTask() {
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; };
+    return () => { mounted.current = false; decision.current?.(false); decision.current = null; };
   }, []);
   const resolveConflict = (answer: boolean) => { decision.current?.(answer); decision.current = null; setConflict(null); };
+  const checkMounted = () => { if (!mounted.current) throw new Error(t.work.cancelled); };
   const retryOffline = async <T,>(action: () => Promise<T>): Promise<T> => {
+    checkMounted();
     try { return await action(); } catch (error) {
       if (!(error instanceof ApiError) || error.code !== "pc_offline") throw error;
+      checkMounted();
       setProgress(t.chat.wakingPc);
       await api("/power/wake", { method: "POST" });
       const deadline = Date.now() + 180_000;
       while (mounted.current && Date.now() < deadline) {
         const status = await api<Status>("/status");
+        checkMounted();
         if (status.pc.state === "online-ready") return action();
         if (["wake-timeout", "incompatible", "unpaired"].includes(status.pc.state)) throw new Error(t.work.wakeFailed);
         await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -42,11 +46,7 @@ export function useSendTask() {
     try {
       if (target.kind === "model") {
         setProgress(t.work.startingModel);
-        await retryOffline(async () => {
-          const engines = await api<Schemas["Engine"][]>("/engines");
-          if (engines.find((engine) => engine.id === target.id)?.status.state !== "ready") await api(`/engines/${encodeURIComponent(target.id)}/start`, { method: "POST" });
-        });
-        await retryOffline(() => sendModel({ engineId: target.id, messages: [{ role: "user", content: text }], ...(target.model ? { model: target.model.id } : {}), ...(target.reasoning ? { reasoning: target.reasoning } : {}) }, (id) => { location.hash = `#/work/${encodeURIComponent(id)}`; }));
+        await retryOffline(() => sendModel({ engineId: target.id, messages: [{ role: "user", content: text }], ...(target.model ? { model: target.model.id } : {}), ...(target.reasoning ? { reasoning: target.reasoning } : {}) }, (id) => { if (mounted.current) location.hash = `#/work/${encodeURIComponent(id)}`; }));
       } else {
         let id = sessionId;
         if (!id) {
@@ -58,15 +58,18 @@ export function useSendTask() {
             try { session = await retryOffline(create); } catch (error) {
               if (!(error instanceof ApiError) || error.code !== "session_conflict") throw error;
               const sessions = await api<Schemas["AgentSession"][]>("/sessions");
+              checkMounted();
               const holder = sessions.find((item) => item.modelId) ?? sessions[0];
               if (!holder) throw error;
               setConflict(holder);
               if (!await new Promise<boolean>((resolve) => { decision.current = resolve; })) throw new Error(t.work.cancelled);
+              checkMounted();
               await api(`/sessions/${encodeURIComponent(holder.id)}`, { method: "DELETE" }); workChanged();
               session = await retryOffline(create);
             }
             // Model first: switching models resets the thinking level.
             for (const setting of [target.assistantModel, target.assistantThinking]) {
+              checkMounted();
               if (!setting) continue;
               const { optionId, value, name } = setting;
               // Never answer on a setting the person did not choose: stop here and let them pick again.
@@ -82,11 +85,13 @@ export function useSendTask() {
           }
           id = session.id;
         }
+        checkMounted();
         const uploaded = await Promise.all(attachments.map((item) => item.file ? uploadAttachment(id!, item.name, item.file) : item));
+        checkMounted();
         setProgress(t.work.sending);
         await retryOffline(() => api(`/sessions/${encodeURIComponent(id!)}/prompt`, { method: "POST", body: { text, ...(uploaded.length ? { attachments: uploaded } : {}) } }));
         pendingSession.current = null;
-        workChanged(); location.hash = `#/work/${encodeURIComponent(id)}`;
+        workChanged(); if (mounted.current) location.hash = `#/work/${encodeURIComponent(id)}`;
       }
     } catch (error) {
       setError(error instanceof Error ? error.message : t.error.unreachable);

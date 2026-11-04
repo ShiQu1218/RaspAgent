@@ -29,6 +29,9 @@ type proxyHost struct {
 }
 
 func (h proxyHost) Proxy(string) http.Handler { return h.handler }
+func (h proxyHost) Status(context.Context, string) (enginehost.Status, error) {
+	return enginehost.Status{State: "ready"}, nil
+}
 
 func setup(t *testing.T, host enginehost.Host, kind string) (http.Handler, *store.Store) {
 	t.Helper()

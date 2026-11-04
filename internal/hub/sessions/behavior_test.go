@@ -24,6 +24,35 @@ func memorySession(t *testing.T, handler http.HandlerFunc) *Session {
 	return &Session{info: api.AgentSession{Id: "test", State: api.AgentSessionStateReady}, handler: handler, lifetime: ctx, cancel: cancel, changed: make(chan struct{}), permissions: make(map[string]json.RawMessage), attachments: make(map[string]api.Attachment)}
 }
 
+func TestClosedSessionReplaysUntilClientsLeaveThenRetires(t *testing.T) {
+	s := memorySession(t, func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "null") })
+	m := &Manager{sessions: map[string]*Session{"test": s}}
+	s.retire = func() {}
+	if err := s.appendEvent(acp.Event{Kind: "text", Data: json.RawMessage(`{"content":{"text":"last reply"}}`)}); err != nil {
+		t.Fatal(err)
+	}
+	release := s.Lease()
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.appendEvent(acp.Event{Kind: "done", Data: json.RawMessage(`null`)}); err == nil || s.Snapshot().State != api.AgentSessionStateClosed {
+		t.Fatal("late event reopened the session")
+	}
+	events, _ := s.Events(0)
+	if len(events) != 1 || !strings.Contains(string(events[0].Data), "last reply") {
+		t.Fatal(events)
+	}
+	m.retire("test")
+	if _, err := m.Get("test"); err != nil {
+		t.Fatal("retired a session with a replay reader")
+	}
+	release()
+	m.retire("test")
+	if _, err := m.Get("test"); err == nil {
+		t.Fatal("closed session retained after readers left")
+	}
+}
+
 func TestPermissionEventsAndState(t *testing.T) {
 	s := memorySession(t, nil)
 	_, changed := s.Events(0)

@@ -34,7 +34,7 @@ func decodeCustomization(w http.ResponseWriter, r *http.Request, value any) bool
 	return true
 }
 
-func registerAgents(mux *http.ServeMux, deps Deps, runner *ops.Runner) *sessions.Manager {
+func registerAgents(mux *http.ServeMux, deps Deps, runner *ops.Runner) (*sessions.Manager, *models.Manager) {
 	repo := agents.Repository{DB: deps.Store.DB}
 	a := &engineAPI{deps: deps, repo: engines.Repository{DB: deps.Store.DB}, runner: runner}
 	registerClaudeAuth(mux, a)
@@ -43,7 +43,7 @@ func registerAgents(mux *http.ServeMux, deps Deps, runner *ops.Runner) *sessions
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		return a.host(ctx, target)
-	})
+	}, deps.piModels)
 	sessions := registerSessions(mux, deps, runner, a, manager)
 	if deps.AgentTester == nil {
 		deps.AgentTester = sessions
@@ -176,16 +176,25 @@ func registerAgents(mux *http.ServeMux, deps Deps, runner *ops.Runner) *sessions
 		respond(w, value, err, 200)
 	})
 	mux.HandleFunc("POST /api/v1/settings/import", func(w http.ResponseWriter, r *http.Request) {
-		var input agents.Bundle
+		var input struct {
+			agents.Bundle
+			FormatVersion int             `json:"formatVersion"`
+			Shares        json.RawMessage `json:"shares"`
+			AIClients     json.RawMessage `json:"aiClients"`
+		}
 		if !decodeCustomization(w, r, &input) {
+			return
+		}
+		if input.FormatVersion != 0 && input.FormatVersion != 1 {
+			identity.Error(w, 400, "invalid_configuration", "Unsupported settings format version")
 			return
 		}
 		mu.Lock()
 		defer mu.Unlock()
-		value, err := a.run(r, "settings_import", ops.PermissionAdmin, "hub", map[string]any{"agents": len(input.Agents), "engines": len(input.Engines)}, false, func(ctx context.Context) (any, error) { return repo.Import(ctx, input) })
+		value, err := a.run(r, "settings_import", ops.PermissionAdmin, "hub", map[string]any{"agents": len(input.Agents), "engines": len(input.Engines)}, false, func(ctx context.Context) (any, error) { return repo.Import(ctx, input.Bundle) })
 		respond(w, value, err, 200)
 	})
-	return sessions
+	return sessions, manager
 }
 
 func agentDefinition(input api.AgentInput) agents.Definition {

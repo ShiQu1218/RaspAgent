@@ -30,4 +30,8 @@ func TestHostsImplementInterface(t *testing.T) {
 	if _, err := NewAgentHost("http://100.64.0.1:8765", "token"); err != nil {
 		t.Fatal(err)
 	}
+	command := pi.AttachmentCommand(context.Background(), "upload", "/home/raspagent-exec", "attachments", "a.txt")
+	if !reflect.DeepEqual(command.Args[:5], []string{"sudo", "-n", "-u", "raspagent-exec", "--"}) || command.Args[6] != "attachment" {
+		t.Fatalf("attachment must run as exec user: %q", command.Args)
+	}
 }

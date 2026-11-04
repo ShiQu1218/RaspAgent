@@ -53,3 +53,15 @@ func TestUpdateRoutesRequireHumanConfirmationAndAudit(t *testing.T) {
 		t.Fatalf("bearer export: %d", denied.Code)
 	}
 }
+
+func TestExportHTTPResponseCanBeImported(t *testing.T) {
+	h, _, _ := engineFixture(t)
+	createEngine(t, h)
+	exported := requireResponse(t, h, "GET", "/api/v1/settings/export", "", 200)
+	w := requireResponse(t, h, "POST", "/api/v1/settings/import", exported.Body.String(), 200)
+	if !strings.Contains(w.Body.String(), `"engines":1`) {
+		t.Fatal(w.Body)
+	}
+	requireResponse(t, h, "POST", "/api/v1/settings/import", `{"unexpected":true}`, 400)
+	requireResponse(t, h, "POST", "/api/v1/settings/import", `{"formatVersion":2,"agents":[],"engines":[]}`, 400)
+}

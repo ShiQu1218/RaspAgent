@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ShiQu1218/RaspAgent/internal/hub/chat"
@@ -30,16 +31,32 @@ type Model struct {
 	ReasoningOptions []string `json:"reasoningOptions,omitempty"`
 }
 type Manager struct {
-	repo          engines.Repository
-	host          func(context.Context, string) (enginehost.Host, error)
+	repo  engines.Repository
+	host  func(context.Context, string) (enginehost.Host, error)
+	state *State
+	pi    *State
+}
+
+var ErrConflict = errors.New("close the active local-model session before changing models")
+
+// State follows the physical host, so all computer selectors share the Pi's model lease.
+type State struct {
 	gate          chan struct{}
 	current       *engines.Definition
 	model         string
 	contextLength int
+	users         int
 }
 
-func New(repo engines.Repository, host func(context.Context, string) (enginehost.Host, error)) *Manager {
-	return &Manager{repo: repo, host: host, gate: make(chan struct{}, 1)}
+func NewState() *State { return &State{gate: make(chan struct{}, 1)} }
+
+func New(repo engines.Repository, host func(context.Context, string) (enginehost.Host, error), sharedPi ...*State) *Manager {
+	s := NewState()
+	m := &Manager{repo: repo, host: host, state: s, pi: s}
+	if len(sharedPi) > 0 && sharedPi[0] != nil {
+		m.pi = sharedPi[0]
+	}
+	return m
 }
 
 func (m *Manager) Ensure(ctx context.Context, ref Ref) (string, error) {
@@ -49,88 +66,115 @@ func (m *Manager) Ensure(ctx context.Context, ref Ref) (string, error) {
 	if ref.Source != "local" || strings.TrimSpace(ref.ID) == "" || len(ref.ID) > 65536 || strings.ContainsAny(ref.ID, "\x00\r\n") {
 		return "", errors.New("invalid local model reference")
 	}
+	base, _, err := m.prepare(ctx, ref, false)
+	return base, err
+}
+
+// Acquire keeps a prepared model in place until the assistant or response releases it.
+func (m *Manager) Acquire(ctx context.Context, ref Ref) (string, func(), error) {
+	if ref.Source != "local" || len(ref.ID) > 65536 || strings.ContainsAny(ref.ID, "\x00\r\n") || ref.ID != "" && strings.TrimSpace(ref.ID) == "" {
+		return "", nil, errors.New("invalid local model reference")
+	}
+	return m.prepare(ctx, ref, true)
+}
+
+func (m *Manager) prepare(ctx context.Context, ref Ref, acquire bool) (base string, release func(), err error) {
+	d, err := m.repo.Get(ctx, ref.EngineID)
+	if err != nil {
+		return "", nil, err
+	}
+	if err := engines.Validate(d); err != nil {
+		return "", nil, err
+	}
+	state := m.state
+	if d.Host == "pi" {
+		state = m.pi
+	}
 	select {
-	case m.gate <- struct{}{}:
-		defer func() { <-m.gate }()
+	case state.gate <- struct{}{}:
+		defer func() {
+			if err == nil && acquire {
+				state.users++
+				var once sync.Once
+				release = func() { once.Do(func() { state.gate <- struct{}{}; state.users--; <-state.gate }) }
+			}
+			<-state.gate
+		}()
 	case <-ctx.Done():
-		return "", ctx.Err()
+		return "", nil, ctx.Err()
 	}
 	ctx, cancel := context.WithTimeout(ctx, 245*time.Second)
 	defer cancel()
-	d, err := m.repo.Get(ctx, ref.EngineID)
-	if err != nil {
-		return "", err
-	}
-	if err := engines.Validate(d); err != nil {
-		return "", err
-	}
 	if d.Type != "openai-api" {
-		return "", errors.New("local model requires an openai-api engine")
+		return "", nil, errors.New("local model requires an openai-api engine")
 	}
 	h, err := m.host(ctx, d.Host)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	status, err := h.Status(ctx, d.ID)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	length := d.ContextLength
 	if length == 0 {
 		length = 64000
 	}
-	if m.current != nil && *m.current == d && m.model == ref.ID && m.contextLength == length && status.State == "ready" {
-		return d.APIBase, nil
+	if state.current != nil && *state.current == d && (ref.ID == "" || state.model == ref.ID) && state.contextLength == length && status.State == "ready" {
+		return d.APIBase, nil, nil
 	}
-	if m.current != nil {
-		previous, err := m.host(ctx, m.current.Host)
+	if state.users > 0 {
+		return "", nil, ErrConflict
+	}
+	if state.current != nil {
+		previous, err := m.host(ctx, state.current.Host)
 		if err != nil {
-			return "", err
+			return "", nil, err
 		}
-		if err := previous.Stop(ctx, m.current.ID); err != nil {
-			return "", err
+		if err := previous.Stop(ctx, state.current.ID); err != nil {
+			return "", nil, err
 		}
-		m.current = nil
+		state.current = nil
 		status, err = h.Status(ctx, d.ID)
 		if err != nil {
-			return "", err
+			return "", nil, err
 		}
 	}
 	if status.State != "ready" && status.State != "starting" {
 		if err := h.Start(ctx, d); err != nil {
-			return "", err
+			return "", nil, err
 		}
 	}
 	for {
 		status, err = h.Status(ctx, d.ID)
 		if err != nil {
-			return "", err
+			return "", nil, err
 		}
 		if status.State == "ready" {
 			break
 		}
 		if status.State == "failed" || status.State == "stopped" {
-			return "", fmt.Errorf("engine failed: %s", status.Error)
+			return "", nil, fmt.Errorf("engine failed: %s", status.Error)
 		}
 		select {
 		case <-ctx.Done():
-			return "", ctx.Err()
+			return "", nil, ctx.Err()
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
 	// Track the engine before loading so a failed load is stopped before the next attempt.
-	m.current = &d
-	m.model = ""
-	if d.LoadCommand != "" {
+	state.current = &d
+	state.model = ""
+	if d.LoadCommand != "" && ref.ID != "" {
 		command := loadCommand(d, ref.ID, length)
 		output, err := h.RunCommand(ctx, command, 120*time.Second)
 		if err != nil || output.ExitCode != 0 || output.TimedOut {
-			return "", fmt.Errorf("model load failed: %v; %s%s; try a smaller or larger contextLength", err, output.Stdout, output.Stderr)
+			return "", nil, fmt.Errorf("model load failed: %v; %s%s; try a smaller or larger contextLength", err, output.Stdout, output.Stderr)
 		}
 	}
-	m.model = ref.ID
-	m.contextLength = length
-	return d.APIBase, nil
+	state.model = ref.ID
+	state.contextLength = length
+	return d.APIBase, nil, nil
 }
 
 func loadCommand(d engines.Definition, model string, length int) string {

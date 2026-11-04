@@ -32,15 +32,17 @@ type CommandResult struct {
 }
 type CommandFactory func(command, dir string) *exec.Cmd
 type Helper struct {
-	mu              sync.Mutex
-	engines         map[string]*engine
-	command         CommandFactory
-	closed          bool
-	agents          map[string]*managedAgent
-	agentNow        func() time.Time
-	agentStop       chan struct{}
-	claudeLogin     *claudeLogin
-	claudeInstallMu sync.Mutex
+	mu                sync.Mutex
+	engines           map[string]*engine
+	command           CommandFactory
+	closed            bool
+	agents            map[string]*managedAgent
+	agentNow          func() time.Time
+	agentStop         chan struct{}
+	claudeLogin       *claudeLogin
+	claudeInstallMu   sync.Mutex
+	localHTTP         *http.Client
+	AttachmentCommand func(context.Context, ...string) *exec.Cmd
 }
 
 var healthWatchInterval = 5 * time.Second
@@ -60,7 +62,7 @@ func NewHelper(command CommandFactory) *Helper {
 	if command == nil {
 		command = shellCommand
 	}
-	h := &Helper{engines: make(map[string]*engine), command: command, agents: make(map[string]*managedAgent), agentNow: time.Now, agentStop: make(chan struct{})}
+	h := &Helper{engines: make(map[string]*engine), command: command, agents: make(map[string]*managedAgent), agentNow: time.Now, agentStop: make(chan struct{}), localHTTP: localClient()}
 	go h.watchAgents()
 	return h
 }
@@ -311,6 +313,7 @@ func (h *Helper) Logs(ctx context.Context, id string) ([]string, error) {
 	return e.logs.lines(), nil
 }
 func (h *Helper) Close() error {
+	defer h.localHTTP.CloseIdleConnections()
 	h.mu.Lock()
 	if !h.closed {
 		close(h.agentStop)

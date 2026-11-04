@@ -11,6 +11,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/ShiQu1218/RaspAgent/internal/agent/session"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/enginehost"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
@@ -38,6 +39,9 @@ func main() {
 }
 
 func run() error {
+	if len(os.Args) >= 2 && os.Args[1] == "attachment" {
+		return session.AttachmentIO(os.Args[2:], os.Stdin, os.Stdout)
+	}
 	if len(os.Args) == 2 && os.Args[1] == "update-worker" {
 		return update.New(version, "hub").ProcessPending(context.Background())
 	}
