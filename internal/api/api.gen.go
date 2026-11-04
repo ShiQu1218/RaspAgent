@@ -336,6 +336,19 @@ type AuditPage struct {
 	NextCursor *string      `json:"nextCursor,omitempty"`
 }
 
+// BrowseFolder defines model for BrowseFolder.
+type BrowseFolder struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
+}
+
+// BrowseResult defines model for BrowseResult.
+type BrowseResult struct {
+	Folders []BrowseFolder `json:"folders"`
+	Parent  string         `json:"parent"`
+	Path    string         `json:"path"`
+}
+
 // ChatRequest defines model for ChatRequest.
 type ChatRequest struct {
 	EngineId string `json:"engineId"`
@@ -693,6 +706,18 @@ type DecideApprovalJSONBody struct {
 type ListAuditParams struct {
 	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// BrowseFoldersParams defines parameters for BrowseFolders.
+type BrowseFoldersParams struct {
+	// Path Local absolute directory path; omitted for the drive list.
+	Path *string `form:"path,omitempty" json:"path,omitempty"`
+}
+
+// CreateBrowseFolderParams defines parameters for CreateBrowseFolder.
+type CreateBrowseFolderParams struct {
+	Path string `form:"path" json:"path"`
+	Name string `form:"name" json:"name"`
 }
 
 // ListFilesParams defines parameters for ListFiles.
