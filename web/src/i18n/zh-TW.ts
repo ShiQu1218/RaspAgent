@@ -1,6 +1,12 @@
 import type { Messages } from "./en";
 
 export const zhTW: Messages = {
+  capture: {
+    label: "電腦畫面擷取", screen: "畫面", fullscreen: "以全螢幕開啟畫面", close: "關閉", check: "重新檢查",
+    warning: "開啟後，AI 助理與本網站能看見這台電腦螢幕上的所有內容，包含密碼與私人資訊。",
+    states: { disabled: "畫面擷取已關閉", no_device: "找不到擷取裝置", stream_failed: "擷取串流失敗", no_signal: "無訊號", signal: "已偵測到 HDMI 訊號", unverified: "已有畫面，但無法確認訊號" },
+    next: { no_device: "請檢查 USB 線。", stream_failed: "請執行安裝程式的擷取設定步驟，再重新插拔 USB 線。", no_signal: "請檢查 HDMI 線，並確認電腦已開機。" },
+  },
   computers: { select: "選擇電腦", addHint: "在下方配對另一台電腦，既有的配對會保留。" },
   product: "RaspAgent",
   shell: { newTask: "新工作", files: "傳送檔案", computer: "電腦", needsApproval: "待核准", inProgress: "進行中", recent: "最近", settings: "設定", openMenu: "開啟選單" },
@@ -404,6 +410,7 @@ export const zhTW: Messages = {
   },
   settings: {
     "sections": {
+      "capture": "畫面擷取",
         "assistants": "AI 助手",
         "models": "本機模型",
         "folders": "資料夾與上傳",

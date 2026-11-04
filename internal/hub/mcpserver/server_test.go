@@ -28,7 +28,7 @@ func TestMCPToolListMatchesSpec(t *testing.T) {
 	for _, n := range []string{"system_status", "metrics_get", "engine_list", "files_list", "files_read"} {
 		want[n] = ops.Read
 	}
-	for _, n := range []string{"pc_wake", "engine_start", "engine_stop", "files_upload"} {
+	for _, n := range []string{"screen_capture", "pc_wake", "engine_start", "engine_stop", "files_upload"} {
 		want[n] = ops.Control
 	}
 	for _, n := range []string{"pc_shutdown", "pc_reboot", "files_overwrite", "files_delete", "command_run"} {

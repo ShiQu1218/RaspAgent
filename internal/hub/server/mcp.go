@@ -23,6 +23,7 @@ import (
 	"github.com/ShiQu1218/RaspAgent/internal/hub/metrics"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/power"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type mcpExecutor struct {
@@ -106,6 +107,18 @@ func (e *mcpExecutor) runPower(ctx context.Context, r ops.Request) (any, error) 
 }
 func (e *mcpExecutor) execute(ctx context.Context, r ops.Request) (any, error) {
 	switch r.Op {
+	case "screen_capture":
+		c := e.deps.capture
+		c.mu.RLock()
+		defer c.mu.RUnlock()
+		frame, err := c.frame(ctx, computerID(e.deps))
+		if err != nil {
+			return nil, errors.New("Screen capture refused: " + frame.State)
+		}
+		if frame.State == "no_signal" {
+			return nil, errors.New("The PC has no HDMI output; check the HDMI cable and PC power")
+		}
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.ImageContent{Data: frame.JPEG, MIMEType: "image/jpeg"}}}, nil
 	case "system_status":
 		pc := api.PcStatus{State: api.Unpaired, Since: time.Now().UTC()}
 		if e.deps.Power != nil {

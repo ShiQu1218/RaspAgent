@@ -316,6 +316,61 @@ paths:
               schema: { $ref: "#/components/schemas/WorkEventsPage" }
         "403": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
+  /settings/capture:
+    get:
+      operationId: getCaptureSettings
+      x-op-class: read
+      responses:
+        '200':
+          description: Global capture settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CaptureSettings' }
+    put:
+      operationId: setCaptureSettings
+      x-op-class: permission-admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CaptureSettings' }
+      responses:
+        '200':
+          description: Updated capture settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CaptureSettings' }
+  /capture/status:
+    get:
+      operationId: getCaptureStatus
+      x-op-class: read
+      responses:
+        '200':
+          description: Capture status independent of PC connectivity
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CaptureStatus' }
+  /capture/frame:
+    get:
+      operationId: getCaptureFrame
+      x-op-class: control
+      responses:
+        '200':
+          description: Latest frame
+          headers:
+            X-Capture-State:
+              schema: { type: string }
+            Cache-Control:
+              schema: { type: string, enum: [no-store] }
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        '403':
+          description: Capture disabled
+        '404':
+          description: Computer is not connected to the capture card
+        '503':
+          description: No device or stream failed
   /settings/history:
     get:
       operationId: getHistorySettings
@@ -1234,6 +1289,22 @@ components:
           properties:
             id: { type: string }
             status: { $ref: "#/components/schemas/EngineStatus" }
+    CaptureSettings:
+      type: object
+      additionalProperties: false
+      required: [enabled]
+      properties:
+        enabled: { type: boolean, default: false }
+        computerId: { type: integer, format: int64, minimum: 1 }
+    CaptureStatus:
+      type: object
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [disabled, no_device, stream_failed, no_signal, signal, unverified]
+        width: { type: integer }
+        height: { type: integer }
     HistorySettings:
       type: object
       required: [retentionDays]

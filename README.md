@@ -123,3 +123,7 @@ One Raspberry Pi can pair with multiple Windows computers. Generate a fresh code
 Use the computer selector in the navigation to choose a target independently in each browser tab. Switching reloads the page and returns to a new task; assistant sessions remain bound to their original PC. Shared folders, upload destinations, and task history are per computer. Assistant and engine definitions remain shared. Finish file transfers before switching; a page reload interrupts an active model-response stream.
 
 REST/SSE requests accept `?computer=<id>`; `GET /api/v1/computers` lists paired computers. MCP clients can connect to `/mcp?computer=<id>`. Omitting the selector preserves the first PC (ID 1). Existing pairings and `agent-token.json` are retained; additional PCs use separate `agent-token-<id>.json` files. Schema version 11 cannot be opened by an older Hub; restore a backup before downgrading.
+
+### HDMI screen capture
+
+With an HDMI capture card attached to the Pi, enable **Settings > Screen capture** to view the selected PC's screen, including while the PC Agent is offline. Capture is off by default and exposes all screen content to this website and authorized external AI MCP clients (`screen_capture`, class `control`). The Pi installer includes ffmpeg and GC553 USB configuration; replug the card or reboot afterward. See [troubleshooting](docs/troubleshooting.md#hdmi-capture-states) and [security](docs/security.md#hdmi-screen-capture). Website-started ACP agents do not automatically receive MCP tools.

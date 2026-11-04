@@ -19,7 +19,7 @@ Four classes can be set to `allow` (execute without asking), `approve` (wait for
 | Class | Default | Risk of allowing it |
 | --- | --- | --- |
 | `read` | `allow` | AI can inspect status, metrics, engine configuration and shared-file contents. Those files may contain private information. |
-| `control` | `allow` | AI can wake the PC, start/stop configured engine programs and upload new files. This consumes resources, interrupts engines and changes shared folders. |
+| `control` | `allow` | AI can wake the PC, start/stop configured engine programs, upload new files and capture the entire HDMI screen when the owner enables capture. This consumes resources, interrupts engines and changes shared folders. |
 | `high-risk` | `approve` | AI can shut down/reboot, overwrite/delete shared files, and run commands. **Allowing command execution lets that AI run programs on the selected machine**, with the execution account's access to files, credentials and network. This permission is broader than shared-folder access. |
 | `engine-config` | `deny` | AI can create, edit or delete engines, including executable commands. Combined with engine-start permission, it can arrange to run programs. |
 | `permission-admin` | fixed `deny` | Human-only: policies, token creation/revocation and shared-folder settings. Human-only routes also cover clipboard actions and answering agent prompts. AI cannot grant itself these rights. |
@@ -33,6 +33,7 @@ Every MCP tool and its scope:
 | `engine_list` | `read` | List engine definitions. |
 | `files_list` | `read` | List configured PC shares or entries within one. |
 | `files_read` | `read` | Read a file in a PC share as base64. |
+| `screen_capture` | `control` | Return the assigned PC HDMI screen as a JPEG image when enabled; refuse detected No Signal. |
 | `pc_wake` | `control` | Send the paired PC a wake packet. |
 | `engine_start` | `control` | Run a configured engine's start command on its host. |
 | `engine_stop` | `control` | Stop a configured engine, using its stop command when set. |
@@ -86,3 +87,13 @@ Task transcripts are stored in plain text in the Hub SQLite database, including 
 Only the human owner can read or delete history or change retention. External AI bearer tokens receive 403 on `/api/v1/work` and `/api/v1/settings/history`; no MCP tool exposes transcripts. History responses disable caching. The default retention is 90 days, with 30, 90, 365 days or forever (`retentionDays: 0`) available. Startup and daily pruning remove expired ended tasks; active tasks are kept. Startup marks interrupted tasks ended. Deleting one task first closes it; deleting all history keeps live tasks.
 
 History recording failures are logged and do not stop live work. A failed write may leave an incomplete transcript. Deletion and retention remove logical database rows; they do not securely erase SQLite free pages, WAL files or existing backups. Protect the Pi, its storage and backups accordingly.
+
+## HDMI screen capture
+
+Screen capture is off by default. The human owner enables it in **Settings > Screen capture** and assigns the one HDMI capture card to a computer. It works independently of Windows, PC Agent pairing health and PC power state. Enabling it allows the website and authorized AI MCP clients to see all HDMI output, including passwords and private content.
+
+Only the Hub account `raspagent` belongs to `video`; `raspagent-exec` must not. Run `packaging/pi/verify.sh` on an installed Pi to check account separation and capture-device access. The Hub shares one ffmpeg process across all readers, stops it after 15 seconds without a frame request, and stops it when capture is disabled. Disabling capture blocks every REST and MCP frame route. The process never resets USB devices.
+
+Capture REST routes use the existing human-owner identity boundary and reject Bearer tokens. JPEG responses disable caching. Phone frame requests are audited at most once per login per minute across computers. The `screen_capture` MCP tool takes no arguments, targets `pc`, has class `control`, and passes through the policy runner and audit on every invocation. It returns JPEG image content; disabled capture and detected No Signal produce errors without image data. Frames stay in memory and are never written to audit, activity, logs or disk by the Hub. AI clients receiving images have their own retention behavior.
+
+GC553 (`07ca:0553`) No Signal detection compares a reduced grayscale frame against the bundled reference; it is a heuristic, not proof of PC activity. Other capture cards return `unverified`. Website-started agents on both the Pi and PC currently receive an empty `mcpServers` list in ACP `session/new`; they do not automatically receive this MCP server or its capture tool. External AI clients must connect through the existing MCP client setup. This feature does not change that wiring.

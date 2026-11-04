@@ -19,7 +19,7 @@ func TestMigrationsAreIdempotent(t *testing.T) {
 			t.Fatalf("journal mode = %q, error = %v", mode, err)
 		}
 		var version int
-		if err := s.DB.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 11 {
+		if err := s.DB.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 12 {
 			t.Fatalf("schema version = %d, error = %v", version, err)
 		}
 		if err := s.Close(); err != nil {
@@ -157,5 +157,32 @@ func TestAuditPrunesOnDailyTick(t *testing.T) {
 	var count int
 	if err := s.DB.QueryRow("SELECT COUNT(*) FROM audit_log").Scan(&count); err != nil || count != 0 {
 		t.Fatalf("expired rows = %d, error = %v", count, err)
+	}
+}
+
+func TestCaptureSettingsUpgradeFromEleven(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hub.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.DB.Exec(`INSERT INTO file_shares VALUES(1,'[]'); DROP TABLE capture_settings; PRAGMA user_version=11;`); err != nil {
+		s.Close()
+		t.Fatal(err)
+	}
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var raw string
+	if err = s.DB.QueryRow("SELECT settings FROM file_shares WHERE id=1").Scan(&raw); err != nil || raw != "[]" {
+		t.Fatalf("existing settings lost: %s %v", raw, err)
+	}
+	if _, err = s.DB.Exec(`INSERT INTO capture_settings VALUES(1,'{"enabled":false}')`); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -20,13 +20,13 @@ export function computerStorageKey(key: string): string {
   return id === "1" ? key : `computer:${id}:${key}`;
 }
 
-export function apiUrl(path: string): string {
-  const id = selectedComputer();
+export function apiUrl(path: string, computer: string | number = selectedComputer()): string {
+  const id = String(computer);
   return `/api/v1${path}${id === "1" ? "" : `${path.includes("?") ? "&" : "?"}computer=${encodeURIComponent(id)}`}`;
 }
 
-export async function api<T>(path: string, init?: { method: string; body?: unknown }): Promise<T> {
-  const response = await fetch(apiUrl(path), {
+export async function api<T>(path: string, init?: { method?: string; body?: unknown; computer?: number }): Promise<T> {
+  const response = await fetch(apiUrl(path, init?.computer), {
     method: init?.method ?? "GET",
     headers: init?.body === undefined ? undefined : { "Content-Type": "application/json" },
     body: init?.body === undefined ? undefined : JSON.stringify(init.body),

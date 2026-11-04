@@ -73,12 +73,64 @@ YAML
   say "Hub is published at $hub_url"
 }
 
+capture_cmdline() {
+  [ -f "$1" ] || return 0
+  python3 - "$1" <<'PY'
+import pathlib, shutil, sys
+path = pathlib.Path(sys.argv[1])
+original = path.read_text()
+words = original.split()
+entries = []
+rest = []
+for word in words:
+    if word.startswith("usbcore.quirks="):
+        entries.extend(word.split("=", 1)[1].split(","))
+    else:
+        rest.append(word)
+merged = {}
+for entry in entries + ["07ca:0553:c"]:
+    parts = entry.split(":", 2)
+    if len(parts) != 3:
+        if entry:
+            merged[entry] = None
+        continue
+    key = ":".join(parts[:2]).lower()
+    merged[key] = "".join(dict.fromkeys((merged.get(key) or "") + parts[2]))
+value = ",".join(key if flags is None else key + ":" + flags for key, flags in merged.items())
+updated = " ".join(rest + ["usbcore.quirks=" + value]) + "\n"
+if updated != original:
+    backup = path.with_name(path.name + ".bak")
+    if not backup.exists():
+        shutil.copy2(path, backup)
+    path.write_text(updated)
+PY
+}
+
+capture_setup() {
+  say "configuring HDMI capture (GC553 usbcore.quirks=07ca:0553:c)"
+  usermod -aG video raspagent
+  capture_cmdline /boot/firmware/cmdline.txt
+  if [ "${RASPAGENT_IMAGE_BUILD:-}" != "1" ] && [ -f /sys/module/usbcore/parameters/quirks ] && [ -z "$(tr -d '[:space:]' < /sys/module/usbcore/parameters/quirks)" ]; then
+    printf '%s' '07ca:0553:c' > /sys/module/usbcore/parameters/quirks
+  fi
+  say "capture card needs a USB replug or reboot; never reset it from software"
+}
+
+if [ "${1:-}" = "--capture" ]; then
+  apt-get update -qq
+  apt-get install -y -qq ffmpeg python3 >/dev/null
+  capture_setup
+  # Group membership only reaches the Hub process after a restart.
+  systemctl try-restart raspagent-hub.service
+  exit 0
+fi
+
 if [ "${1:-}" = "--finish" ]; then finish; exit 0; fi
 
 say "installing packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq ca-certificates curl jq sudo python3 xz-utils >/dev/null
+apt-get install -y -qq ca-certificates curl jq sudo python3 xz-utils ffmpeg >/dev/null
 if ! command -v tailscale >/dev/null; then
   say "installing Tailscale"
   curl -fsSL https://tailscale.com/install.sh | sh
@@ -87,6 +139,7 @@ fi
 getent group raspagent >/dev/null || groupadd --system raspagent
 id raspagent >/dev/null 2>&1 || useradd --system --gid raspagent --no-create-home --shell /usr/sbin/nologin raspagent
 id raspagent-exec >/dev/null 2>&1 || useradd --create-home --shell /usr/sbin/nologin raspagent-exec
+capture_setup
 # The Hub state must stay closed to raspagent-exec.
 install -d -m 0700 -o raspagent -g raspagent /var/lib/raspagent /var/lib/raspagent/update
 chmod 0700 /var/lib/raspagent /var/lib/raspagent/update
