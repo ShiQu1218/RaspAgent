@@ -220,6 +220,20 @@ test("waiting tasks have a pink count and recent tasks form their own group", as
   await expect(pill).toHaveCSS("background-color", "rgb(255, 240, 244)");
 });
 
+test("attachment actions hide the native file control and stay inside the composer", async ({ page }) => {
+  await setup(page);
+  await page.goto("/#/");
+  await page.getByRole("button", { name: "Add attachments" }).click();
+  const input = page.getByLabel("Attach a file");
+  expect(await input.evaluate((element) => element.getBoundingClientRect().width)).toBeLessThanOrEqual(1);
+  const composer = (await page.locator(".composer").boundingBox())!;
+  for (const action of await page.locator(".work-actions > .btn").all()) {
+    const box = (await action.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(composer.x + composer.width);
+    expect(box.height).toBeLessThan(60);
+  }
+});
+
 test("new task stages attachments, creates the task, then uploads before prompting", async ({ page }) => {
   const { mock } = await setup(page);
   const order: string[] = [];

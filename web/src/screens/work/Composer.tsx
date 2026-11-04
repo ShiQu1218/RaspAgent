@@ -34,7 +34,7 @@ export function Composer({ sessionId, model, working, disabled, target, onTarget
     {!model && <AttachmentPicker key={pickerKey} sessionId={sessionId} expanded={showAttachments} onChange={onAttachments} />}
     <div className="composer-controls">
       {!model && <IconButton icon="plus" label={t.work.attach} aria-expanded={showAttachments} onClick={() => setShowAttachments(!showAttachments)} />}
-      <button type="button" className="composer-target" onClick={onTarget} disabled={!onTarget || sending || working}>{target}<Icon name="chevronDown" /></button>
+      <button type="button" className="composer-target" onClick={onTarget} disabled={!onTarget || sending}>{target}{onTarget && <Icon name="chevronDown" />}</button>
       {working && onStop ? <button type="button" className="composer-send" aria-label={t.chat.stop} onClick={onStop}><Icon name="stop" /></button> : <button type="submit" className="composer-send" aria-label={t.chat.send} disabled={!input.trim() || blocked || sending || disabled}><Icon name="send" /></button>}
     </div>
   </form></div>;

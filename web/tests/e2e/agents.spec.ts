@@ -426,6 +426,30 @@ test.describe("chat flow", () => {
     await expect(page.getByLabel("Model", { exact: true }).getByRole("option")).toHaveText(["Sonnet", "Opus"]);
   });
 
+  test("an open task shows its model and changes it from the composer, even while working", async ({ page }) => {
+    const mock = newAgentMock({ initialEvents: [{ kind: "config", data: [modelOption, thinkingOption] }] });
+    await openAgentSession(page, mock);
+    const target = page.locator(".composer-target");
+    await expect(target).toContainText("Claude Code · Sonnet · Quick");
+    await page.getByLabel("Message").fill("Work on this");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+    await expect(target).toBeEnabled();
+    await target.click();
+    await page.getByLabel("Model", { exact: true }).selectOption("opus");
+    await expect.poll(() => mock.configs).toEqual([{ optionId: "model", value: "opus" }]);
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect(target).toContainText("Claude Code · Opus · Quick");
+  });
+
+  test("an open task with nothing to change has no picker affordance", async ({ page }) => {
+    const mock = newAgentMock();
+    await openAgentSession(page, mock);
+    const target = page.locator(".composer-target");
+    await expect(target).toBeDisabled();
+    await expect(target.locator("svg")).toHaveCount(0);
+  });
+
   test("effort command values become a thinking menu sent as that command", async ({ page }) => {
     const availableCommands = [{ name: "effort", description: "Set effort", input: { hint: "low | medium | high" } }];
     const mock = newAgentMock({

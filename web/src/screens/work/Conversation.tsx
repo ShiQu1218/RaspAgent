@@ -134,9 +134,11 @@ function ConversationView({ work, state, ended, error, progress, answering, onAn
   const title = work.title || state.timeline.find((item) => item.type === "user")?.text.split("\n")[0] || work.agentName;
   const efforts = state.config.some((option) => option.category === "thought_level") ? [] : effortValues(state.commands);
   const options = state.config.filter((option) => ["model", "thought_level"].includes(option.category ?? ""));
+  const targetLabel = [work.agentName, ...options.map((option) => option.options.find((choice) => choice.value === option.currentValue && choice.value)?.name)].filter(Boolean).join(" · ");
+  const openOptions = options.length || efforts.length ? () => setSettings(true) : undefined;
   const startSame = () => { localStorage.setItem("work:target", JSON.stringify({ kind: work.kind, id: work.agentId })); location.hash = "#/"; };
   return <><ScreenHeader menuButton={useDrawerButton()} title={title} testId="session-header" subtitle={`${work.agentName}${work.modelId ? ` · ${work.modelId}` : ""} · ${t.pc}`} actions={!ended && <Menu label={t.work.actions} items={[
-    ...((options.length || efforts.length) ? [{ label: t.work.options, onSelect: () => setSettings(true) }] : []),
+    ...(openOptions ? [{ label: t.work.options, onSelect: openOptions }] : []),
     { label: t.work.endTask, danger: true, onSelect: () => setConfirmEnd(true) },
   ]} />} /><div className="page work-page">
         <div className="work-messages" aria-live="polite">{state.timeline.map((item, index, items) => {
@@ -155,7 +157,7 @@ function ConversationView({ work, state, ended, error, progress, answering, onAn
       {!onSend && progress && <p className="meta" role="status">{progress}</p>}
       {!following && <button className="jump-latest" onClick={() => { followingRef.current = true; setFollowing(true); bottom.current?.scrollIntoView({ block: "end" }); }}>{t.work.jumpLatest}</button>}
     </div>
-    {ended ? <div className="work-first"><p className="meta">{t.session.ended}</p><Button block onClick={startSame}>{t.work.startSame}</Button></div> : onSend && <Composer sessionId={work.id} model={work.kind === "model"} target={work.agentName} working={state.busy} disabled={!!progress} commands={state.commands} onSend={onSend} onStop={onStop}>{progress && <p className="meta" role="status">{progress}</p>}</Composer>}
+    {ended ? <div className="work-first"><p className="meta">{t.session.ended}</p><Button block onClick={startSame}>{t.work.startSame}</Button></div> : onSend && <Composer sessionId={work.id} model={work.kind === "model"} target={targetLabel} onTarget={openOptions} working={state.busy} disabled={!!progress} commands={state.commands} onSend={onSend} onStop={onStop}>{progress && <p className="meta" role="status">{progress}</p>}</Composer>}
     <div ref={bottom} />
     {settings && <Sheet title={t.work.options} onClose={() => setSettings(false)}>{options.map((option) => <Field key={option.id} label={option.category === "model" ? t.chat.model : t.chat.thinking} hint={work.kind === "model" && option.category === "model" ? t.work.modelChangeHint : undefined}><select className="input" aria-label={option.category === "model" ? t.chat.model : t.chat.thinking} disabled={work.kind === "model" && state.busy} value={option.currentValue} onChange={(event) => onOption?.(option.id, event.target.value)}>{option.options.map((choice) => <option key={choice.value} value={choice.value}>{choice.name}</option>)}</select></Field>)}
       {efforts.length > 0 && <Field label={t.chat.thinking}><select className="input" aria-label={t.chat.thinking} defaultValue="" disabled={state.busy} onChange={(event) => onEffort?.(event.target.value)}><option value="">{t.chat.defaultChoice}</option>{efforts.map((value) => <option key={value}>{value}</option>)}</select></Field>}<Button onClick={() => setSettings(false)}>{t.work.done}</Button></Sheet>}

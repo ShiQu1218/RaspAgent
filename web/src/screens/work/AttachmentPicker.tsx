@@ -109,7 +109,7 @@ export function AttachmentPicker({ sessionId, expanded, onChange }: Props) {
       ))}
       {expanded && <div className="work-actions">
         <label className="btn">
-          {s.attachFile}
+          <Icon name="file" />{s.attachFile}
           <input type="file" className="sr-only" multiple onChange={onFile} />
         </label>
         <CameraInput className="btn" onPhoto={(file) => add(file, photoName(file))} />
