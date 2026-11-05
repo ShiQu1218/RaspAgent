@@ -54,17 +54,17 @@ func (s *Session) Prompt(input api.SessionPrompt) error {
 		return err
 	}
 	s.prompting = true
+	s.promptGeneration++
+	generation := s.promptGeneration
 	s.info.State = api.AgentSessionStateWorking
 	s.lastClient = time.Now()
 	go func() {
 		err := s.call(s.lifetime, "POST", "/prompt", input, nil)
 		s.mu.Lock()
-		s.prompting = false
-		closed := s.closed
-		s.mu.Unlock()
-		if err != nil && !closed {
+		defer s.mu.Unlock()
+		if err != nil && !s.closed && s.promptGeneration == generation {
 			raw, _ := json.Marshal(map[string]string{"error": err.Error()})
-			_ = s.appendEvent(acp.Event{Kind: "failed", Data: raw})
+			_ = s.appendEventLocked(acp.Event{Kind: "failed", Data: raw})
 		}
 	}()
 	return nil
