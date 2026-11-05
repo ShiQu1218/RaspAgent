@@ -104,6 +104,37 @@ func TestEnsureStartsEngineAndLoads(t *testing.T) {
 	}
 }
 
+func TestRenamingEngineKeepsActiveModel(t *testing.T) {
+	m, h, repo := setup(t)
+	ctx := context.Background()
+	ref := models.Ref{Source: "local", EngineID: "e", ID: "model"}
+	_, release, err := m.Acquire(ctx, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	d, err := repo.Get(ctx, "e")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Name = "Renamed"
+	if err := repo.Save(ctx, d, false); err != nil {
+		t.Fatal(err)
+	}
+	_, releaseAgain, err := m.Acquire(ctx, ref)
+	if err != nil {
+		t.Fatalf("renamed engine rejected the same model: %v", err)
+	}
+	releaseAgain()
+	release()
+	if _, err := m.Ensure(ctx, ref); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(h.events, []string{"start:e", "ready", "load"}) {
+		t.Fatalf("rename restarted the model: %v", h.events)
+	}
+}
+
 func TestSharedPiModelLeaseBlocksOtherComputerUntilReleased(t *testing.T) {
 	_, h, repo := setup(t)
 	d, err := repo.Get(context.Background(), "e")
