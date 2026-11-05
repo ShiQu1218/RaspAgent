@@ -622,7 +622,54 @@ button.list-row:hover {
   height: 100%;
   padding: calc(var(--space-3) + env(safe-area-inset-top)) var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom));
   background: #1a1c1f;
+  overflow: hidden;
+}
+
+/* Only the list scrolls, so settings is always one tap away. */
+.drawer-scroll {
+  flex: 1;
+  min-height: 0;
+  margin: 0 calc(var(--space-3) * -1);
+  padding: 0 var(--space-3);
   overflow-y: auto;
+}
+
+.drawer-footer {
+  flex: none;
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
+}
+
+.drawer-task {
+  position: relative;
+}
+
+.drawer-task .drawer-link {
+  padding-right: var(--touch);
+}
+
+.drawer-task .icon-btn {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.drawer-task .icon-btn:hover {
+  background: transparent;
+  color: var(--danger);
+}
+
+/* Touch screens have no hover, so the button stays visible there. */
+@media (hover: hover) {
+  .drawer-task .icon-btn {
+    opacity: 0;
+  }
+
+  .drawer-task:hover .icon-btn,
+  .drawer-task:focus-within .icon-btn {
+    opacity: 1;
+  }
 }
 
 .drawer-sidebar {
@@ -713,11 +760,6 @@ button.list-row:hover {
   color: var(--muted);
   font-size: var(--text-xs);
   font-weight: 600;
-}
-
-.drawer-spacer {
-  flex: 1;
-  min-height: var(--space-4);
 }
 
 /* Tabs */
@@ -1038,7 +1080,7 @@ button.list-row:hover {
   width: calc(100% - var(--space-4));
   max-width: calc(var(--content-width) - var(--space-5));
   margin: var(--space-2) auto calc(var(--space-3) + env(safe-area-inset-bottom));
-  padding: var(--space-3);
+  padding: var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-sheet);
   background: var(--surface);
@@ -1053,7 +1095,7 @@ button.list-row:hover {
   display: block;
   width: 100%;
   max-height: 40dvh;
-  padding: 0;
+  padding: var(--space-1) var(--space-2);
   border: 0;
   outline: 0;
   resize: none;
@@ -1070,16 +1112,58 @@ button.list-row:hover {
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  margin-top: var(--space-2);
+}
+
+.composer-controls .icon-btn {
+  width: 36px;
+  height: 36px;
+}
+
+.composer-permission {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: var(--space-1);
+  min-height: 36px;
+  padding: 0 var(--space-3) 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font: 500 var(--text-sm) / 1 var(--sans);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--fast),
+    color var(--fast);
+}
+
+.composer-permission:hover:not(:disabled) {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.composer-permission:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Full access stays loud for as long as it is on. */
+.composer-permission[data-tone="warn"],
+.composer-permission[data-tone="warn"]:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
+  color: var(--warn);
 }
 
 .composer-target {
   display: inline-flex;
   align-items: center;
+  flex: 0 1 auto;
   gap: var(--space-1);
   min-width: 0;
+  margin-left: auto;
   text-align: left;
-  min-height: var(--touch);
+  min-height: 36px;
   padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--radius-control);
@@ -1089,9 +1173,24 @@ button.list-row:hover {
   cursor: pointer;
 }
 
-.composer-target:hover {
+.composer-target > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.composer-target svg {
+  flex: none;
+}
+
+.composer-target:hover:not(:disabled) {
   background: var(--raised);
   color: var(--text);
+}
+
+.composer-target:disabled {
+  cursor: default;
 }
 
 .composer-send {
@@ -1100,7 +1199,6 @@ button.list-row:hover {
   flex: none;
   width: 36px;
   height: 36px;
-  margin: 4px 4px 4px auto;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -1152,3 +1250,106 @@ button.list-row:hover {
 
 .computer-picker { display: grid; gap: 6px; padding: 12px; font-size: 14px; }
 .computer-picker select { width: 100%; min-height: 44px; min-width: 0; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+
+/* Choice lists: full descriptions wrap, and the current pick carries a mark. */
+.choice-list .list-group {
+  margin-bottom: var(--space-3);
+}
+
+.choice-list .list-row-main > * {
+  white-space: normal;
+}
+
+.choice-selected,
+.choice-icon {
+  display: grid;
+  flex: none;
+}
+
+.choice-selected {
+  color: var(--accent-text);
+}
+
+.choice-icon {
+  color: var(--muted);
+}
+
+.choice-icon[data-tone="warn"] {
+  color: var(--warn);
+}
+
+.choice-pills {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choice-pills legend {
+  padding: 0;
+}
+
+.choice-pills-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+
+.choice-pill {
+  position: relative;
+  flex: 1 1 auto;
+  cursor: pointer;
+}
+
+.choice-pill input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.choice-pill span {
+  display: grid;
+  place-items: center;
+  min-height: var(--touch);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    background-color var(--fast),
+    color var(--fast);
+}
+
+.choice-pill:hover span {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.choice-pill input:checked + span {
+  border-color: var(--accent-text);
+  background: var(--raised);
+  color: var(--text);
+}
+
+.choice-pill input:focus-visible + span {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.choice-pills:disabled .choice-pill {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.target-advanced {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+}

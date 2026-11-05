@@ -145,8 +145,7 @@ test("changing the local model starts a compatible task and keeps the preceding 
   await expect(page.getByTestId("message-assistant")).toHaveText("Hello");
   await page.getByRole("button", { name: "Task actions" }).click();
   await page.getByRole("button", { name: "Model and thinking" }).click();
-  await page.getByLabel("Model", { exact: true }).selectOption("qwen-3.8");
-  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page.getByTestId("assistant-model-choice").filter({ hasText: "qwen-3.8" }).click();
   let body: Record<string, unknown> = {};
   await page.route("**/api/v1/chat", (route) => {
     body = route.request().postDataJSON();
@@ -245,6 +244,56 @@ test("drawer truncates long titles and pages thousands of records", async ({ pag
   await expect(nav.locator('a[href^="#/work/"]')).toHaveCount(60);
 });
 
+test("drawer deletes a task after confirmation and leaves the page when that task was open", async ({ page }) => {
+  const mock = newAgentMock({ work: [record("keep"), record("drop")] });
+  await setup(page, mock); await page.goto("/#/work/drop"); await openDrawer(page);
+  const nav = page.getByRole("navigation");
+  const remove = nav.getByRole("button", { name: "Delete conversation: Task drop" });
+  await remove.click();
+  await page.getByRole("dialog", { name: "Delete conversation" }).getByRole("button", { name: "Cancel" }).click();
+  expect(mock.work).toHaveLength(2);
+  await remove.click();
+  await page.getByRole("dialog", { name: "Delete conversation" }).getByRole("button", { name: "Delete conversation" }).click();
+  await expect(page).toHaveURL(/#\/$/);
+  expect(mock.work.map((item) => item.id)).toEqual(["keep"]);
+  await openDrawer(page);
+  await expect(nav.getByRole("link", { name: "Task drop" })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Task keep" })).toBeVisible();
+});
+
+test("drawer keeps a failed delete on screen and the task in the list", async ({ page }) => {
+  const mock = newAgentMock({ work: [record("stuck")] });
+  await setup(page, mock);
+  await page.route("**/api/v1/work/stuck", (route) => route.fulfill({ status: 500, json: { error: { code: "failed", message: "Delete failed" } } }));
+  await page.goto("/#/"); await openDrawer(page);
+  await page.getByRole("button", { name: "Delete conversation: Task stuck" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete conversation" });
+  await dialog.getByRole("button", { name: "Delete conversation" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Delete failed");
+  expect(mock.work).toHaveLength(1);
+});
+
+test("settings stays on screen however long the task list is", async ({ page }) => {
+  const mock = newAgentMock({ work: Array.from({ length: 30 }, (_, index) => record(String(index))) });
+  await setup(page, mock); await page.goto("/#/"); await openDrawer(page);
+  const nav = page.getByRole("navigation");
+  await expect(nav.locator('a[href^="#/work/"]')).toHaveCount(30);
+  const settings = await page.getByTestId("nav-settings").boundingBox();
+  expect(settings!.y + settings!.height).toBeLessThanOrEqual(844);
+  await nav.locator('a[href^="#/work/"]').last().scrollIntoViewIfNeeded();
+  const scrolled = await page.getByTestId("nav-settings").boundingBox();
+  expect(scrolled!.y).toBe(settings!.y);
+});
+
+test("the composer starts one line tall and grows with its text", async ({ page }) => {
+  await setup(page); await page.goto("/#/");
+  const composer = page.locator(".composer");
+  const empty = await composer.boundingBox();
+  expect(empty!.height).toBeLessThan(96);
+  await page.getByLabel("Message", { exact: true }).fill(["one", "two", "three"].join(String.fromCharCode(10)));
+  await expect.poll(async () => (await composer.boundingBox())!.height).toBeGreaterThan(empty!.height);
+});
+
 test("waiting tasks have a pink count and recent tasks form their own group", async ({ page }) => {
   const mock = newAgentMock({ work: [record("waiting", { title: "Approve this", state: "waiting", endedAt: null }), record("recent")] });
   await setup(page, mock); await page.goto("/#/"); await openDrawer(page);
@@ -273,7 +322,7 @@ test("attachment actions hide the native file control and stay inside the compos
 test("new task stages attachments, creates the task, then uploads before prompting", async ({ page }) => {
   const { mock } = await setup(page);
   const order: string[] = [];
-  page.on("request", (request) => { if (request.method() === "POST") order.push(new URL(request.url()).pathname); });
+  page.on("request", (request) => { const path = new URL(request.url()).pathname; if (request.method() === "POST" && path.startsWith("/api/v1/sessions")) order.push(path); });
   await page.route("**/api/v1/sessions/*/attachments?*", (route) => route.fulfill({ status: 201, json: { name: "notes.txt", path: "C:\\work\\notes.txt", isImage: false } }));
   await page.goto("/#/");
   await page.getByRole("button", { name: "Add attachments" }).click();

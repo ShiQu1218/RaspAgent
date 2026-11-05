@@ -68,7 +68,7 @@ export function useSendTask() {
               session = await retryOffline(create);
             }
             // Model first: switching models resets the thinking level.
-            for (const setting of [target.assistantModel, target.assistantThinking]) {
+            for (const setting of [target.assistantModel, target.assistantThinking, target.assistantPermission]) {
               checkMounted();
               if (!setting) continue;
               const { optionId, value, name } = setting;

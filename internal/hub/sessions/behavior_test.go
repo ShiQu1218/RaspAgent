@@ -494,3 +494,23 @@ func TestPromptUpstreamFailureBecomesEvent(t *testing.T) {
 		t.Fatalf("prompt failure = %+v", events)
 	}
 }
+
+func TestConfigNeedsPermissionAdminOnlyAllowsModelTuning(t *testing.T) {
+	options := `[{"id":"mode","category":"mode"},{"id":"model","category":"model"},{"id":"effort","category":"thought_level"},{"id":"fast","category":"model_config"},{"id":"agent"}]`
+	for name, data := range map[string]string{"list": options, "update": `{"sessionUpdate":"config_option_update","configOptions":` + options + `}`} {
+		t.Run(name, func(t *testing.T) {
+			s := memorySession(t, func(http.ResponseWriter, *http.Request) {})
+			if !s.ConfigNeedsPermissionAdmin("model") {
+				t.Fatal("an option the session has not reported must stay reserved")
+			}
+			if err := s.appendEvent(acp.Event{Kind: "config", Data: json.RawMessage(data)}); err != nil {
+				t.Fatal(err)
+			}
+			for id, want := range map[string]bool{"mode": true, "agent": true, "missing": true, "model": false, "effort": false, "fast": false} {
+				if got := s.ConfigNeedsPermissionAdmin(id); got != want {
+					t.Errorf("%s = %v, want %v", id, got, want)
+				}
+			}
+		})
+	}
+}
