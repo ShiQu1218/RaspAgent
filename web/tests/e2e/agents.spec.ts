@@ -75,7 +75,6 @@ test.describe("assistant's own models", () => {
   const withThinking = () => ({ ok: true, configOptions: [offered, thinking] }) as AgentMock["testResult"];
   const openAssistant = async (page: Page) => {
     await page.locator(".composer-target").click();
-    await page.getByTestId("agent-choice").filter({ hasText: "Claude Code" }).click();
   };
 
   test("the picker lists them and the choice applies before the first message", async ({ page }) => {
@@ -108,12 +107,12 @@ test.describe("assistant's own models", () => {
     await page.route("**/api/v1/sessions/*/config", (route) => { promptsAtConfig = mock.prompts.length; return route.fallback(); });
     await page.goto("/#/");
     await openAssistant(page);
-    await expect(page.getByLabel("Thinking", { exact: true }).getByRole("option")).toHaveText(["Default", "Low", "High"]);
-    await page.getByLabel("Thinking", { exact: true }).selectOption("high");
+    await expect(page.getByRole("group", { name: "Thinking" }).locator(".choice-pill")).toHaveText(["Automatic", "Low", "High"]);
+    await page.getByRole("group", { name: "Thinking" }).getByRole("radio", { name: "High" }).click();
     await page.getByTestId("assistant-model-choice").filter({ hasText: "Sonnet 5.5" }).click();
     await expect(page.locator(".composer-target")).toContainText("Sonnet 5.5 · High");
     await openAssistant(page);
-    await expect(page.getByLabel("Thinking", { exact: true })).toHaveValue("high");
+    await expect(page.getByRole("group", { name: "Thinking" }).getByRole("radio", { name: "High" })).toBeChecked();
     await page.getByTestId("assistant-model-choice").filter({ hasText: "Sonnet 5.5" }).click();
     await page.getByLabel("Message").fill("First task");
     await page.getByRole("button", { name: "Send" }).click();
@@ -127,8 +126,8 @@ test.describe("assistant's own models", () => {
     await setup(page, mock);
     await page.goto("/#/");
     await openAssistant(page);
-    await page.getByLabel("Thinking", { exact: true }).selectOption("low");
-    await page.getByRole("button", { name: "Use the assistant's own model" }).click();
+    await page.getByRole("group", { name: "Thinking" }).getByRole("radio", { name: "Low" }).click();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
     await page.getByLabel("Message").fill("First task");
     await page.getByRole("button", { name: "Send" }).click();
     await expect(page.getByTestId("session-header")).toBeVisible();
@@ -141,7 +140,7 @@ test.describe("assistant's own models", () => {
     await page.goto("/#/");
     await openAssistant(page);
     await expect(page.getByTestId("assistant-model-choice")).toHaveCount(2);
-    await expect(page.getByLabel("Thinking", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("group", { name: "Thinking" })).toHaveCount(0);
   });
 
   test("a task on a model without thinking keeps the remembered depths", async ({ page }) => {
@@ -149,16 +148,16 @@ test.describe("assistant's own models", () => {
     await setup(page, mock);
     await page.goto("/#/");
     await openAssistant(page);
-    await expect(page.getByLabel("Thinking", { exact: true })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Thinking" })).toBeVisible();
     mock.initialEvents = [{ kind: "config", data: [{ ...offered, options: [...offered.options, { value: "haiku", name: "Haiku 4.5" }] }] }];
-    await page.getByRole("button", { name: "Use the assistant's own model" }).click();
+    await page.getByTestId("model-auto").click();
     await page.getByLabel("Message").fill("First task");
     await page.getByRole("button", { name: "Send" }).click();
     await expect(page.getByTestId("session-header")).toBeVisible();
     await expect.poll(() => page.evaluate((id) => localStorage.getItem(`work:options:${id}`), claude.id)).toContain("haiku");
     await page.goto("/#/");
     await openAssistant(page);
-    await expect(page.getByLabel("Thinking", { exact: true }).getByRole("option")).toHaveText(["Default", "Low", "High"]);
+    await expect(page.getByRole("group", { name: "Thinking" }).locator(".choice-pill")).toHaveText(["Automatic", "Low", "High"]);
     expect(mock.tested).toHaveLength(1);
   });
 
@@ -191,6 +190,7 @@ test.describe("assistant's own models", () => {
     await setup(page, mock);
     await page.goto("/#/");
     await openAssistant(page);
+    await page.getByText("Local models and other options").click();
     await page.getByRole("button", { name: /qwen-3\.8/ }).click();
     await page.getByLabel("Message").fill("First task");
     await page.getByRole("button", { name: "Send" }).click();
@@ -206,7 +206,7 @@ test.describe("assistant's own models", () => {
     await page.goto("/#/");
     await openAssistant(page);
     await expect(page.getByText("Couldn't get the model list")).toBeVisible();
-    await page.getByRole("button", { name: "Use the assistant's own model" }).click();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
     await page.getByLabel("Message").fill("First task");
     await page.getByRole("button", { name: "Send" }).click();
     await expect(page.getByTestId("session-header")).toBeVisible();
@@ -237,7 +237,6 @@ test.describe("chat flow", () => {
     await setup(page, mock);
     await page.goto("/#/");
     await page.locator(".composer-target").click();
-    await page.getByTestId("agent-choice").filter({ hasText: "Claude Code" }).click();
     await page.getByRole("button", { name: /qwen-3\.8/ }).click();
     await page.getByLabel("Message").fill("First task");
     await page.getByRole("button", { name: "Send" }).click();
@@ -254,7 +253,6 @@ test.describe("chat flow", () => {
     await setup(page, mock);
     await page.goto("/#/");
     await page.locator(".composer-target").click();
-    await page.getByTestId("agent-choice").filter({ hasText: "Claude Code" }).click();
     await page.getByRole("button", { name: /qwen-3\.8/ }).click();
     await page.getByLabel("Message").fill("First task");
     await page.getByRole("button", { name: "Send" }).click();
@@ -269,7 +267,6 @@ test.describe("chat flow", () => {
     await setup(page, mock);
     await page.goto("/#/");
     await page.locator(".composer-target").click();
-    await page.getByTestId("agent-choice").filter({ hasText: "Claude Code" }).click();
     await page.getByLabel("Model ID").fill("my/custom-model");
     await page.getByRole("button", { name: "Use this model" }).click();
     await page.getByLabel("Message").fill("First task");
@@ -394,7 +391,6 @@ test.describe("chat flow", () => {
     const { hub } = await setup(page, mock, "offline");
     await page.goto("/#/");
     await page.locator(".composer-target").click();
-    await page.getByTestId("agent-choice").filter({ hasText: "Hermes" }).click();
     await page.getByRole("button", { name: /qwen-3\.8/ }).click();
     await page.getByLabel("Message").fill("First task");
     await page.getByRole("button", { name: "Send" }).click();
@@ -414,33 +410,88 @@ test.describe("chat flow", () => {
     await openAgentSession(page, mock);
     await page.getByRole("button", { name: "Task actions" }).click();
     await page.getByRole("button", { name: "Model and thinking" }).click();
-    const thinking = page.getByLabel("Thinking", { exact: true });
-    await expect(thinking.getByRole("option")).toHaveText(["Quick", "Deep"]);
-    await thinking.selectOption("high");
+    const thinking = page.getByRole("group", { name: "Thinking" });
+    await expect(thinking.locator(".choice-pill")).toHaveText(["Automatic", "Low", "High"]);
+    await thinking.getByRole("radio", { name: "High" }).click();
     await expect.poll(() => mock.configs).toEqual([{ optionId: "depth", value: "high" }]);
 
     pushEvent(mock, mock.sessions[0].id, "config", {
       sessionUpdate: "config_option_update",
       configOptions: [modelOption],
     });
-    await expect(page.getByLabel("Thinking", { exact: true })).toHaveCount(0);
-    await expect(page.getByLabel("Model", { exact: true }).getByRole("option")).toHaveText(["Sonnet", "Opus"]);
+    await expect(page.getByRole("group", { name: "Thinking" })).toHaveCount(0);
+    await expect(page.getByTestId("assistant-model-choice")).toHaveText(["Sonnet", "Opus"]);
   });
 
   test("an open task shows its model and changes it from the composer, even while working", async ({ page }) => {
     const mock = newAgentMock({ initialEvents: [{ kind: "config", data: [modelOption, thinkingOption] }] });
     await openAgentSession(page, mock);
     const target = page.locator(".composer-target");
-    await expect(target).toContainText("Claude Code · Sonnet · Quick");
+    await expect(target).toContainText("Sonnet · Low");
     await page.getByLabel("Message").fill("Work on this");
     await page.getByRole("button", { name: "Send" }).click();
     await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
     await expect(target).toBeEnabled();
     await target.click();
-    await page.getByLabel("Model", { exact: true }).selectOption("opus");
+    await page.getByTestId("assistant-model-choice").filter({ hasText: "Opus" }).click();
     await expect.poll(() => mock.configs).toEqual([{ optionId: "model", value: "opus" }]);
-    await page.getByRole("button", { name: "Done" }).click();
-    await expect(target).toContainText("Claude Code · Opus · Quick");
+    await expect(target).toContainText("Opus · Low");
+  });
+
+  test.describe("permission control", () => {
+    const mode = {
+      id: "mode", name: "Mode", category: "mode", currentValue: "default",
+      options: [{ value: "default", name: "Manual" }, { value: "acceptEdits", name: "Accept edits" }, { value: "bypassPermissions", name: "Bypass permissions" }],
+    };
+    const offeredModel = { id: "model", name: "Model", category: "model", currentValue: "sonnet", options: [{ value: "sonnet", name: "Sonnet 5.5" }] };
+
+    test("full access chosen before starting applies after the model and stays loud", async ({ page }) => {
+      const mock = newAgentMock({ testResult: { ok: true, configOptions: [offeredModel, mode] } as AgentMock["testResult"] });
+      await setup(page, mock);
+      await page.goto("/#/");
+      const chip = page.getByRole("button", { name: /Change permissions/ });
+      await expect(chip).toContainText("Ask me every time");
+      await chip.click();
+      await page.getByTestId("permission-choice").filter({ hasText: "Full access" }).click();
+      await expect(chip).toContainText("Full access");
+      await expect(chip).toHaveAttribute("data-tone", "warn");
+      await page.locator(".composer-target").click();
+      await page.getByTestId("assistant-model-choice").filter({ hasText: "Sonnet 5.5" }).click();
+      await expect(chip).toContainText("Full access");
+      await page.getByLabel("Message").fill("First task");
+      await page.getByRole("button", { name: "Send" }).click();
+      await expect(page.getByTestId("session-header")).toBeVisible();
+      expect(mock.configs).toEqual([{ optionId: "model", value: "sonnet" }, { optionId: "mode", value: "bypassPermissions" }]);
+    });
+
+    test("an open task changes its mode from the composer", async ({ page }) => {
+      const mock = newAgentMock({ initialEvents: [{ kind: "config", data: [mode] }] });
+      await openAgentSession(page, mock);
+      const chip = page.getByRole("button", { name: /Change permissions/ });
+      await chip.click();
+      await page.getByTestId("permission-choice").filter({ hasText: "Can edit files" }).click();
+      await expect.poll(() => mock.configs).toEqual([{ optionId: "mode", value: "acceptEdits" }]);
+      await expect(chip).toContainText("Can edit files");
+    });
+
+    test("a saved full access is never sent when the assistant no longer offers it", async ({ page }) => {
+      const mock = newAgentMock({ testResult: { ok: true, configOptions: [{ ...mode, options: mode.options.slice(0, 2) }] } as AgentMock["testResult"] });
+      await setup(page, mock);
+      await page.addInitScript((id) => localStorage.setItem("work:target", JSON.stringify({ kind: "assistant", id, assistantPermission: { optionId: "mode", value: "bypassPermissions", name: "Full access" } })), claude.id);
+      await page.goto("/#/");
+      await expect(page.getByRole("button", { name: /Change permissions/ })).toContainText("Ask me every time");
+      await page.getByLabel("Message").fill("First task");
+      await page.getByRole("button", { name: "Send" }).click();
+      await expect(page.getByTestId("session-header")).toBeVisible();
+      expect(mock.configs).toEqual([{ optionId: "mode", value: "default" }]);
+    });
+
+    test("an assistant without modes shows no control", async ({ page }) => {
+      await setup(page, newAgentMock());
+      await page.goto("/#/");
+      await expect(page.locator(".composer-target")).toBeVisible();
+      await expect(page.getByRole("button", { name: /Change permissions/ })).toHaveCount(0);
+    });
   });
 
   test("an open task with nothing to change has no picker affordance", async ({ page }) => {
@@ -500,7 +551,6 @@ test.describe("chat flow", () => {
     mock.sessions[0].modelId = "other-model";
     await page.goto("/#/");
     await page.locator(".composer-target").click();
-    await page.getByTestId("agent-choice").filter({ hasText: "Claude Code" }).click();
     await page.getByRole("button", { name: /qwen-3\.8/ }).click();
     await page.getByLabel("Message").fill("First task");
     await page.getByRole("button", { name: "Send" }).click();

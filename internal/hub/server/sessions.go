@@ -222,6 +222,11 @@ func registerSessions(mux *http.ServeMux, deps Deps, runner *ops.Runner, a *engi
 				}
 				input = body
 				status = 204
+				params["option"] = body.OptionId
+				params["value"] = body.Value
+				if s.ConfigNeedsPermissionAdmin(body.OptionId) {
+					class = ops.PermissionAdmin
+				}
 			case "permissions/{requestId}":
 				var body api.AnswerSessionPermissionJSONBody
 				if !decodeCustomization(w, r, &body) {

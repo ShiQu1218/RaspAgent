@@ -7,10 +7,15 @@ import { fill, useI18n } from "../../i18n";
 import { Button, Disclosure, ScreenHeader } from "../../ui/primitives";
 import { Sheet } from "../../ui/Sheet";
 import { Composer } from "./Composer";
+import { fetchOptions, optionsKnown, rememberedOptions, targetLabel, thinkingName } from "./assistantModels";
+import { PermissionControl } from "./PermissionControl";
 import { TargetSheet } from "./TargetSheet";
 import { useSendTask } from "./useSendTask";
 import type { Schemas, Target } from "./data";
 import "./work.css";
+
+// Asking an assistant for its options starts a process, so a failure is not retried until the next page load.
+const probed = new Set<string>();
 
 export function NewTask() {
   const { t } = useI18n();
@@ -32,8 +37,23 @@ export function NewTask() {
     }, () => setFailure(t.error.unreachable));
   }, [t]);
   useEffect(() => { void load(); }, [load]);
+  const [, setProbedAt] = useState(0);
+  const assistantId = target?.kind === "assistant" ? target.id : null;
+  const online = status?.pc.state === "online-ready";
+  useEffect(() => {
+    const agent = data?.agents.find((item) => item.id === assistantId);
+    if (!agent || !online || optionsKnown(agent.id) || probed.has(agent.id)) return;
+    probed.add(agent.id);
+    // The control stays hidden when the assistant cannot say; the picker reports that failure.
+    void fetchOptions(agent).then(() => setProbedAt(Date.now()), () => undefined);
+  }, [data, assistantId, online]);
+  const permissionOption = assistantId ? rememberedOptions(assistantId)?.permission : undefined;
+  // Only a mode this assistant offers is shown, and what is shown is what gets sent: never a hidden saved bypass.
+  const permissionChoice = permissionOption?.options.find((choice) => choice.value === (permissionOption.options.some((item) => item.value === target?.assistantPermission?.value) ? target?.assistantPermission?.value : permissionOption.currentValue));
+  const remember = (next: Target) => { localStorage.setItem(computerStorageKey("work:target"), JSON.stringify(next)); setTarget(next); };
+  const withPermission = ({ assistantPermission: _saved, ...rest }: Target): Target => (permissionOption && permissionChoice ? { ...rest, assistantPermission: { optionId: permissionOption.id, value: permissionChoice.value, name: permissionChoice.name } } : rest);
   const targetName = target && data ? (target.kind === "assistant" ? data.agents : data.engines).find((item) => item.id === target.id)?.name ?? "" : "";
-  const name = [targetName, target?.assistantModel?.name ?? target?.model?.id, target?.assistantThinking?.name].filter(Boolean).join(" · ");
+  const name = targetLabel(targetName, target?.assistantModel?.name ?? target?.model?.id, target?.assistantThinking && thinkingName(t, target.assistantThinking.value, target.assistantThinking.name));
   const pcState = status?.pc.state ?? "unknown";
   return <><ScreenHeader menuButton={useDrawerButton()} /><div className="page work-page">
     <div className="work-intro"><h1 className="headline">{t.work.headline}</h1>
@@ -41,8 +61,8 @@ export function NewTask() {
       {(error || failure) && <p className="alert" role="alert">{t.work.sendFailed} {error || failure}</p>}
       {logs && <Disclosure summary={t.work.details}><pre className="mono" data-testid="engine-logs">{logs.join("\n")}</pre><p className="meta">{t.chat.contextHint}</p></Disclosure>}
     </div>
-    {data && !target ? <div className="work-first"><p className="meta">{t.work.firstAssistantBody}</p><Button variant="primary" block href="#/settings/assistants/new">{t.work.firstAssistant}</Button></div> : target && <Composer model={target.kind === "model"} disabled={!!progress} target={name} onTarget={() => setPicking(true)} onSend={(text, attachments) => send(text, target, attachments)} />}
-    {picking && data && <TargetSheet {...data} current={target} onRefresh={() => void load()} onClose={() => setPicking(false)} onPick={(next) => { localStorage.setItem(computerStorageKey("work:target"), JSON.stringify(next)); setTarget(next); setPicking(false); }} />}
+    {data && !target ? <div className="work-first"><p className="meta">{t.work.firstAssistantBody}</p><Button variant="primary" block href="#/settings/assistants/new">{t.work.firstAssistant}</Button></div> : target && <Composer model={target.kind === "model"} disabled={!!progress} target={name} onTarget={() => setPicking(true)} permission={permissionOption && permissionChoice && <PermissionControl option={permissionOption} value={permissionChoice.value} disabled={!!progress} onPick={(value, label) => remember({ ...target, assistantPermission: { optionId: permissionOption.id, value, name: label } })} />} onSend={(text, attachments) => send(text, withPermission(target), attachments)} />}
+    {picking && data && <TargetSheet {...data} current={target} onRefresh={() => void load()} onClose={() => setPicking(false)} onPick={(next) => remember(next.kind === "assistant" && target?.kind === "assistant" && next.id === target.id && target.assistantPermission ? { ...next, assistantPermission: target.assistantPermission } : next)} />}
     {conflict && <Sheet title={t.chat.conflictTitle} onClose={() => resolveConflict(false)}><p>{fill(t.chat.conflictBody, { agent: conflict.agentName, model: conflict.modelId ?? "" })}</p><div className="sheet-actions"><Button onClick={() => resolveConflict(false)}>{t.action.cancel}</Button><Button variant="danger" onClick={() => resolveConflict(true)}>{t.chat.conflictConfirm}</Button></div></Sheet>}
   </div></>;
 }

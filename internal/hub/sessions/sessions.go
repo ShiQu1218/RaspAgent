@@ -67,6 +67,7 @@ type Session struct {
 	bytes             int
 	changed           chan struct{}
 	permissions       map[string]json.RawMessage
+	config            json.RawMessage
 	clients           int
 	lastClient        time.Time
 	prompting         bool
@@ -361,6 +362,31 @@ func (s *Session) appendUpstream(e acp.Event) error {
 	e.Seq = 0
 	return s.appendEventLocked(e)
 }
+
+// ConfigNeedsPermissionAdmin reports whether changing the option is reserved for the human owner.
+// Only options known to tune the model stay open to AI clients: a permission mode such as
+// bypassPermissions would let an AI skip the approvals it may not answer, and an unknown option might too.
+func (s *Session) ConfigNeedsPermissionAdmin(optionID string) bool {
+	s.mu.Lock()
+	raw := s.config
+	s.mu.Unlock()
+	type option struct{ ID, Category string }
+	var options []option
+	if json.Unmarshal(raw, &options) != nil {
+		var update struct{ ConfigOptions []option }
+		if json.Unmarshal(raw, &update) != nil {
+			return true
+		}
+		options = update.ConfigOptions
+	}
+	for _, o := range options {
+		if o.ID == optionID {
+			return o.Category != "model" && o.Category != "thought_level" && o.Category != "model_config"
+		}
+	}
+	return true
+}
+
 func (s *Session) appendEvent(e acp.Event) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -378,6 +404,9 @@ func (s *Session) appendEventLocked(e acp.Event) error {
 	}
 	if len(s.events) > 0 && e.Seq <= s.events[len(s.events)-1].Seq {
 		return errors.New("invalid event sequence")
+	}
+	if e.Kind == "config" {
+		s.config = e.Data
 	}
 	if e.Kind == "permission" {
 		var p struct{ ID string }

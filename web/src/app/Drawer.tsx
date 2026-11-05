@@ -2,14 +2,17 @@ import { ComputerPicker } from "./ComputerPicker";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { api } from "../api/client";
 import type { components } from "../api/schema";
-import { useI18n } from "../i18n";
+import { fill, useI18n } from "../i18n";
 import { wizardFinished, wizardStep } from "../screens/Setup/progress";
 import { Icon } from "../ui/Icon";
 import { StatusDot, type Tone } from "../ui/primitives";
 import { useLiveStatus } from "./LiveStatus";
 import { workHref, type Route } from "./routes";
-import { hasEnded } from "../screens/work/data";
-import { Button } from "../ui/primitives";
+import { hasEnded, workChanged } from "../screens/work/data";
+import { stopModel } from "../screens/work/modelStream";
+import { startedSessions } from "../screens/work/useSendTask";
+import { Sheet } from "../ui/Sheet";
+import { Button, IconButton } from "../ui/primitives";
 
 type Work = components["schemas"]["WorkRecord"];
 type WorkPage = components["schemas"]["WorkPage"];
@@ -50,6 +53,9 @@ export function DrawerContent({ route, onNavigate }: { route: Route; onNavigate:
   const [loading, setLoading] = useState(false);
   const pageCount = useRef(1);
   const generation = useRef(0);
+  const [removing, setRemoving] = useState<Work | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const pending = status?.pendingApprovals ?? 0;
 
   useEffect(() => {
@@ -93,6 +99,18 @@ export function DrawerContent({ route, onNavigate }: { route: Route; onNavigate:
     } finally { setLoading(false); }
   };
 
+  const remove = async (task: Work) => {
+    setDeleting(true); setRemoveError(null);
+    try {
+      await api(`/work/${encodeURIComponent(task.id)}`, { method: "DELETE" });
+      stopModel(task.id); startedSessions.delete(task.id); setRemoving(null);
+      if (route.name === "work" && route.params[0] === task.id) { location.hash = "#/"; onNavigate(); }
+      workChanged();
+    } catch (error) { setRemoveError(error instanceof Error ? error.message : t.error.unreachable); }
+    finally { setDeleting(false); }
+  };
+  const taskName = (task: Work) => task.title || task.agentName;
+
   const onClick = (event: MouseEvent) => {
     if ((event.target as Element).closest("a")) onNavigate();
   };
@@ -102,56 +120,70 @@ export function DrawerContent({ route, onNavigate }: { route: Route; onNavigate:
     // Links close the overlay through one handler rather than one per link.
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <nav className="drawer-panel" aria-label={t.product} onClick={onClick}>
-      <div className="drawer-brand">
-        <Mark />
-        <span className="drawer-brand-name">{t.product}</span>
-        <StatusDot tone={computerTone(status?.pc.state)} />
+      <div className="drawer-scroll">
+        <div className="drawer-brand">
+          <Mark />
+          <span className="drawer-brand-name">{t.product}</span>
+          <StatusDot tone={computerTone(status?.pc.state)} />
+        </div>
+        <ComputerPicker />
+        <a className="drawer-link primary" href="#/" data-testid="nav-new">
+          <Icon name="plus" />
+          <span className="drawer-link-label">{t.shell.newTask}</span>
+        </a>
+        <a className="drawer-link" href="#/files" aria-current={current("files")} data-testid="nav-files">
+          <Icon name="folder" />
+          <span className="drawer-link-label">{t.shell.files}</span>
+        </a>
+        <a className="drawer-link" href="#/computer" aria-current={current("computer")} data-testid="nav-computer">
+          <Icon name="computer" />
+          <span className="drawer-link-label">{t.shell.computer}</span>
+        </a>
+        {pending > 0 && (
+          <a className="drawer-link" href="#/approvals" aria-current={current("approvals")} data-testid="pending-approvals">
+            <Icon name="approval" />
+            <span className="drawer-link-label">{t.shell.needsApproval}</span>
+            <span className="count-pill">{pending}</span>
+          </a>
+        )}
+        {wizardStep() && !wizardFinished() && (
+          <a className="drawer-link" href="#/welcome" data-testid="setup-resume">
+            <Icon name="chevronRight" />
+            <span className="drawer-link-label">{t.wizard.resume}</span>
+          </a>
+        )}
+        {[false, true].map((ended) => <div key={String(ended)}>
+          {tasks.some((task) => (hasEnded(task) || (task.kind === "model" && task.state !== "working")) === ended) && <div className="drawer-group-title">{ended ? t.shell.recent : t.shell.inProgress}</div>}
+          {tasks.filter((task) => (hasEnded(task) || (task.kind === "model" && task.state !== "working")) === ended).map((task) => (
+            <div key={task.id} className="drawer-task">
+              <a
+                className="drawer-link"
+                href={workHref(task.id)}
+                aria-current={route.name === "work" && route.params[0] === task.id ? "page" : undefined}
+              >
+                <span className="drawer-link-label" title={task.title}>{taskName(task)}</span>
+                {task.state === "waiting" && <span className="count-pill" aria-label={t.shell.needsApproval}>1</span>}
+              </a>
+              <IconButton icon="trash" label={t.history.delete} aria-label={`${t.history.delete}: ${taskName(task)}`} onClick={() => { setRemoveError(null); setRemoving(task); }} />
+            </div>
+          ))}
+        </div>)}
+        {nextBefore && <Button variant="ghost" disabled={loading} onClick={() => void showMore().catch(() => undefined)}>{t.work.showMore}</Button>}
       </div>
-      <ComputerPicker />
-      <a className="drawer-link primary" href="#/" data-testid="nav-new">
-        <Icon name="plus" />
-        <span className="drawer-link-label">{t.shell.newTask}</span>
-      </a>
-      <a className="drawer-link" href="#/files" aria-current={current("files")} data-testid="nav-files">
-        <Icon name="folder" />
-        <span className="drawer-link-label">{t.shell.files}</span>
-      </a>
-      <a className="drawer-link" href="#/computer" aria-current={current("computer")} data-testid="nav-computer">
-        <Icon name="computer" />
-        <span className="drawer-link-label">{t.shell.computer}</span>
-      </a>
-      {pending > 0 && (
-        <a className="drawer-link" href="#/approvals" aria-current={current("approvals")} data-testid="pending-approvals">
-          <Icon name="approval" />
-          <span className="drawer-link-label">{t.shell.needsApproval}</span>
-          <span className="count-pill">{pending}</span>
+      <div className="drawer-footer">
+        <a className="drawer-link" href="#/settings" aria-current={current("settings")} data-testid="nav-settings">
+          <Icon name="settings" />
+          <span className="drawer-link-label">{t.shell.settings}</span>
         </a>
-      )}
-      {wizardStep() && !wizardFinished() && (
-        <a className="drawer-link" href="#/welcome" data-testid="setup-resume">
-          <Icon name="chevronRight" />
-          <span className="drawer-link-label">{t.wizard.resume}</span>
-        </a>
-      )}
-      {[false, true].map((ended) => <div key={String(ended)}>
-      {tasks.some((task) => (hasEnded(task) || (task.kind === "model" && task.state !== "working")) === ended) && <div className="drawer-group-title">{ended ? t.shell.recent : t.shell.inProgress}</div>}
-      {tasks.filter((task) => (hasEnded(task) || (task.kind === "model" && task.state !== "working")) === ended).map((task) => (
-        <a
-          key={task.id}
-          className="drawer-link"
-          href={workHref(task.id)}
-          aria-current={route.name === "work" && route.params[0] === task.id ? "page" : undefined}
-        >
-          <span className="drawer-link-label" title={task.title}>{task.title || task.agentName}</span>
-          {task.state === "waiting" && <span className="count-pill" aria-label={t.shell.needsApproval}>1</span>}
-        </a>
-      ))}</div>)}
-      {nextBefore && <Button variant="ghost" disabled={loading} onClick={() => void showMore().catch(() => undefined)}>{t.work.showMore}</Button>}
-      <div className="drawer-spacer" />
-      <a className="drawer-link" href="#/settings" aria-current={current("settings")} data-testid="nav-settings">
-        <Icon name="settings" />
-        <span className="drawer-link-label">{t.shell.settings}</span>
-      </a>
+      </div>
+      {removing && <Sheet title={t.history.delete} onClose={() => setRemoving(null)}>
+        <p>{fill(t.history.deleteBody, { title: taskName(removing) })}</p>
+        {removeError && <p className="alert" role="alert">{removeError}</p>}
+        <div className="sheet-actions">
+          <Button disabled={deleting} onClick={() => setRemoving(null)}>{t.action.cancel}</Button>
+          <Button variant="danger" disabled={deleting} onClick={() => void remove(removing)}>{t.history.delete}</Button>
+        </div>
+      </Sheet>}
     </nav>
   );
 }

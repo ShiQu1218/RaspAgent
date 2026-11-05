@@ -1,8 +1,9 @@
-.work-page { flex: 1; display: flex; flex-direction: column; gap: var(--space-3); }
-.work-intro { margin-top: auto; display: flex; flex-direction: column; gap: var(--space-3); }
+.work-page { flex: 1; display: flex; flex-direction: column; padding-bottom: 0; }
+.work-intro { margin-top: auto; margin-bottom: var(--space-3); display: flex; flex-direction: column; gap: var(--space-3); }
 .work-intro + .work-composer { margin-top: 0; }
-.work-messages { display: flex; flex-direction: column; gap: var(--space-4); flex: 1; }
-.work-composer { position: sticky; bottom: 0; margin-top: auto; }
+.work-messages { display: flex; flex-direction: column; gap: var(--space-4); flex: 1; margin-bottom: var(--space-3); }
+/* Solid behind the box and clear of the phone's home bar, so scrolled text never shows under it. */
+.work-composer { position: sticky; bottom: 0; margin-top: auto; padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom)); background: var(--bg); }
 .work-attachments, .work-target-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .work-attachments img { max-width: var(--space-7); max-height: var(--space-7); }
 .work-target-row > :first-child { flex: 1; }
@@ -11,6 +12,6 @@
 .work-actions > .btn { flex: 1 1 0; min-width: 0; white-space: nowrap; }
 .work-actions svg { flex: none; }
 
-.work-composer .composer { position: static; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); }
-.work-first { display: flex; flex-direction: column; gap: var(--space-3); }
+.work-composer .composer { position: static; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); }
+.work-first { display: flex; flex-direction: column; gap: var(--space-3); padding-bottom: var(--space-5); }
 .page .composer { width: 100%; margin: 0; }

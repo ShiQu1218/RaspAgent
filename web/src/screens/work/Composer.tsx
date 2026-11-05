@@ -6,8 +6,8 @@ import { AttachmentPicker, type Attachment } from "./AttachmentPicker";
 import { CommandList } from "./CommandList";
 import type { Command } from "./sessionState";
 
-export function Composer({ sessionId, model, working, disabled, target, onTarget, commands = [], onSend, onStop, children }: {
-  sessionId?: string; model?: boolean; working?: boolean; disabled?: boolean; target: string; onTarget?: () => void;
+export function Composer({ sessionId, model, working, disabled, target, onTarget, permission, commands = [], onSend, onStop, children }: {
+  sessionId?: string; model?: boolean; working?: boolean; disabled?: boolean; target: string; onTarget?: () => void; permission?: ReactNode;
   commands?: Command[]; onSend: (text: string, attachments: Attachment[]) => Promise<void>; onStop?: () => void; children?: ReactNode;
 }) {
   const { t } = useI18n();
@@ -30,11 +30,12 @@ export function Composer({ sessionId, model, working, disabled, target, onTarget
     void onSend(input.trim(), attachments).then(() => { setInput(""); setAttachments([]); setBlocked(false); setPickerKey((key) => key + 1); }, () => undefined).finally(() => setSending(false));
   }}>
     {children}<CommandList commands={commands} input={input} onPick={(name) => setInput(`/${name} `)} />
-    <textarea ref={textarea} className="composer-input" rows={2} aria-label={t.chat.message} placeholder={sessionId || model ? t.work.placeholderNext : t.work.placeholder} value={input} onChange={(event) => setInput(event.target.value)} />
+    <textarea ref={textarea} className="composer-input" rows={1} aria-label={t.chat.message} placeholder={sessionId || model ? t.work.placeholderNext : t.work.placeholder} value={input} onChange={(event) => setInput(event.target.value)} />
     {!model && <AttachmentPicker key={pickerKey} sessionId={sessionId} expanded={showAttachments} onChange={onAttachments} />}
     <div className="composer-controls">
       {!model && <IconButton icon="plus" label={t.work.attach} aria-expanded={showAttachments} onClick={() => setShowAttachments(!showAttachments)} />}
-      <button type="button" className="composer-target" onClick={onTarget} disabled={!onTarget || sending}>{target}{onTarget && <Icon name="chevronDown" />}</button>
+      {permission}
+      <button type="button" className="composer-target" title={target} onClick={onTarget} disabled={!onTarget || sending}><span>{target}</span>{onTarget && <Icon name="chevronDown" size={16} />}</button>
       {working && onStop ? <button type="button" className="composer-send" aria-label={t.chat.stop} onClick={onStop}><Icon name="stop" /></button> : <button type="submit" className="composer-send" aria-label={t.chat.send} disabled={!input.trim() || blocked || sending || disabled}><Icon name="send" /></button>}
     </div>
   </form></div>;
