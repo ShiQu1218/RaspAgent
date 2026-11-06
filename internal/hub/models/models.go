@@ -120,8 +120,12 @@ func (m *Manager) prepare(ctx context.Context, ref Ref, acquire bool) (base stri
 	if length == 0 {
 		length = 64000
 	}
-	if state.current != nil && *state.current == d && (ref.ID == "" || state.model == ref.ID) && state.contextLength == length && status.State == "ready" {
-		return d.APIBase, nil, nil
+	if state.current != nil {
+		current := *state.current
+		current.Name = d.Name
+		if current == d && (ref.ID == "" || state.model == ref.ID) && state.contextLength == length && status.State == "ready" {
+			return d.APIBase, nil, nil
+		}
 	}
 	if state.users > 0 {
 		return "", nil, ErrConflict

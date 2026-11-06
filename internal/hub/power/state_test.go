@@ -28,11 +28,14 @@ func (a *fakeAgent) Shutdown(context.Context) error                    { a.shutd
 func (a *fakeAgent) Reboot(context.Context) error                      { a.reboots++; return a.err }
 
 type fakeAudit struct {
+	mu      sync.Mutex
 	entries []store.AuditEntry
 	err     error
 }
 
 func (a *fakeAudit) WriteAudit(_ context.Context, e store.AuditEntry) (int64, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	a.entries = append(a.entries, e)
 	return int64(len(a.entries)), a.err
 }
@@ -53,6 +56,51 @@ func fixture(t *testing.T) (*Manager, *fakeAgent, *fakeClock, *int, *fakeAudit) 
 
 func commandContext(confirmed bool) context.Context {
 	return WithRequest(context.Background(), ops.Request{Actor: ops.Actor{Kind: "human", ID: "owner@example.test"}, Confirmed: confirmed})
+}
+
+type waitingDecider struct {
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (d waitingDecider) Decide(ctx context.Context, _ ops.Request) error {
+	close(d.entered)
+	select {
+	case <-d.release:
+		return ops.ErrDenied
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func TestPendingApprovalDoesNotBlockPowerPolling(t *testing.T) {
+	m, a, _, _, audit := fixture(t)
+	d := waitingDecider{entered: make(chan struct{}), release: make(chan struct{})}
+	m.runner = ops.NewRunner(audit, d)
+	commandDone := make(chan error, 1)
+	go func() {
+		ctx := WithRequest(context.Background(), ops.Request{Actor: ops.Actor{Kind: "ai", ID: "assistant"}})
+		commandDone <- m.Shutdown(ctx)
+	}()
+	defer func() {
+		close(d.release)
+		if err := <-commandDone; !errors.Is(err, ops.ErrDenied) {
+			t.Errorf("denied shutdown = %v", err)
+		}
+	}()
+	<-d.entered
+	a.err = nil
+	polled := make(chan struct{})
+	go func() { m.poll(context.Background()); close(polled) }()
+	select {
+	case <-polled:
+		requireState(t, m, OnlineNoSession)
+	case <-time.After(time.Second):
+		t.Fatal("pending approval blocked power polling")
+	}
+	if a.shutdowns != 0 {
+		t.Fatal("shutdown ran before approval")
+	}
 }
 func requireState(t *testing.T, m *Manager, want State) {
 	t.Helper()

@@ -276,9 +276,9 @@ func (m *Manager) command(ctx context.Context, op string, class ops.Class) error
 	if m.runner == nil {
 		return ops.ErrDenied
 	}
-	m.opMu.Lock()
-	defer m.opMu.Unlock()
 	_, err := m.runner.Run(ctx, request, func(ctx context.Context) (any, error) {
+		m.opMu.Lock()
+		defer m.opMu.Unlock()
 		a, mac, err := m.source(ctx)
 		if err != nil {
 			return nil, err
