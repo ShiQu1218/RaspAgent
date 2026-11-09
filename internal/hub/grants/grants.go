@@ -57,24 +57,47 @@ func (r Repository) Set(ctx context.Context, agentID string, computerID int64, p
 	if err != nil {
 		return err
 	}
-	result, err := r.DB.ExecContext(ctx, `INSERT INTO control_grants(agent_id,computer_id,policy)
+	return r.inTx(ctx, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, `INSERT INTO control_grants(agent_id,computer_id,policy)
 		SELECT ?, p.id, ? FROM agent_pairing p WHERE p.id=? AND EXISTS(SELECT 1 FROM agents WHERE id=?)
 		ON CONFLICT(agent_id,computer_id) DO UPDATE SET policy=excluded.policy`, agentID, string(raw), computerID, agentID)
-	if err != nil {
+		if err := oneRow(result, err); err != nil {
+			return err
+		}
+		// Live tasks of this assistant follow the edited grant immediately.
+		_, err = tx.ExecContext(ctx, "UPDATE ai_clients SET policy=? WHERE agent_id=? AND computer_id=?", string(raw), agentID, computerID)
 		return err
-	}
-	n, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return sql.ErrNoRows
-	}
-	return nil
+	})
 }
 
 func (r Repository) Delete(ctx context.Context, agentID string, computerID int64) error {
-	result, err := r.DB.ExecContext(ctx, "DELETE FROM control_grants WHERE agent_id=? AND computer_id=?", agentID, computerID)
+	return r.inTx(ctx, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, "DELETE FROM control_grants WHERE agent_id=? AND computer_id=?", agentID, computerID)
+		if err := oneRow(result, err); err != nil {
+			return err
+		}
+		// Revoke live task clients the same way PolicyDecider.Revoke does.
+		if _, err := tx.ExecContext(ctx, "UPDATE approvals SET decision='deny' WHERE decision='pending' AND client_id IN (SELECT id FROM ai_clients WHERE agent_id=? AND computer_id=?)", agentID, computerID); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "DELETE FROM ai_clients WHERE agent_id=? AND computer_id=?", agentID, computerID)
+		return err
+	})
+}
+
+func (r Repository) inTx(ctx context.Context, fn func(*sql.Tx) error) error {
+	tx, err := r.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func oneRow(result sql.Result, err error) error {
 	if err != nil {
 		return err
 	}

@@ -5,6 +5,8 @@ CREATE TABLE control_grants (
     PRIMARY KEY(agent_id, computer_id)
 );
 ALTER TABLE ai_clients ADD COLUMN computer_id INTEGER REFERENCES agent_pairing(id) ON DELETE CASCADE;
+-- The assistant a computer-bound task client belongs to, so grant edits reach live tasks.
+ALTER TABLE ai_clients ADD COLUMN agent_id TEXT;
 -- Legacy shared definitions were usable from computer 1's scope, so every "pc" agent and
 -- model stays pinned there. Owners copy or move it in the topology screen later.
 UPDATE agents SET definition=json_set(definition,'$.computerId',1) WHERE json_extract(definition,'$.host')='pc';

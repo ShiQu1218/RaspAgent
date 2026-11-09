@@ -137,6 +137,14 @@ func registerAgents(mux *http.ServeMux, deps Deps, runner *ops.Runner) (*session
 								return nil, errAssistantBusy
 							}
 						}
+						// A Pi assistant can be working from another computer's scope; open task records cover every scope.
+						var open int
+						if err := deps.Store.DB.QueryRowContext(ctx, "SELECT COUNT(*) FROM work_records WHERE kind='assistant' AND agent_id=? AND ended_at IS NULL", d.ID).Scan(&open); err != nil {
+							return nil, err
+						}
+						if open > 0 {
+							return nil, errAssistantBusy
+						}
 					}
 				}
 				if err := repo.Save(ctx, d, create, *input.Confirmed); err != nil {

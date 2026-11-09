@@ -99,7 +99,8 @@ func TestOpenRevokesBoundTaskClients(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = s.DB.Exec(`INSERT INTO agent_pairing VALUES(1,'02:00:00:00:00:01','http://100.64.0.1:8765');
-INSERT INTO ai_clients(id,name,token_hash,created_at,policy,computer_id) VALUES('task','Task on computer 1',x'01',1,'{}',1),('external','External',x'02',1,'{}',NULL);`)
+INSERT INTO ai_clients(id,name,token_hash,created_at,policy,computer_id) VALUES('task','Task on computer 1',x'01',1,'{}',1),('external','External',x'02',1,'{}',NULL);
+INSERT INTO approvals(id,client_id,client_name,operation,target,params,created_at,expires_at) VALUES('p','task','Task','pc_reboot','pc','{}',1,1);`)
 	s.Close()
 	if err != nil {
 		t.Fatal(err)
@@ -112,5 +113,9 @@ INSERT INTO ai_clients(id,name,token_hash,created_at,policy,computer_id) VALUES(
 	var ids string
 	if err := s.DB.QueryRow("SELECT group_concat(id) FROM ai_clients").Scan(&ids); err != nil || ids != "external" {
 		t.Fatalf("clients after restart = %q, %v", ids, err)
+	}
+	var decision string
+	if err := s.DB.QueryRow("SELECT decision FROM approvals WHERE id='p'").Scan(&decision); err != nil || decision != "deny" {
+		t.Fatalf("pending approval after restart = %q, %v", decision, err)
 	}
 }

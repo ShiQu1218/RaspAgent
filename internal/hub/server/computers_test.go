@@ -225,7 +225,7 @@ func TestBoundTokenRefusedOnOtherComputerEndpoint(t *testing.T) {
 		t.Fatal(err)
 	}
 	policy := ops.NewPolicyDecider(s, nil)
-	_, token, err := policy.CreateBoundClient(context.Background(), "Task on computer 2", 2, ops.DefaultPolicy())
+	_, token, err := policy.CreateBoundClient(context.Background(), "Task on computer 2", "a", 2, ops.DefaultPolicy())
 	if err != nil {
 		t.Fatal(err)
 	}

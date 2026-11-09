@@ -77,7 +77,7 @@ func registerSessions(mux *http.ServeMux, deps Deps, runner *ops.Runner, a *engi
 			return result
 		}
 		for _, grant := range allowed {
-			client, token, err := deps.Policy.CreateBoundClient(ctx, fmt.Sprintf("Task on computer %d", grant.ComputerID), grant.ComputerID, grant.Policy)
+			client, token, err := deps.Policy.CreateBoundClient(ctx, fmt.Sprintf("Task on computer %d", grant.ComputerID), d.ID, grant.ComputerID, grant.Policy)
 			if err != nil {
 				return nil, nil, errors.Join(err, closeClient())
 			}

@@ -11,7 +11,7 @@ func TestRemovingCliEnginesMigrates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = s.DB.Exec(`INSERT INTO engines(id,definition) VALUES('old','{"id":"old","type":"cli"}'),('keep','{"id":"keep","type":"openai-api"}'); DROP INDEX work_computer; ALTER TABLE work_records DROP COLUMN computer_id; DROP TABLE control_grants; ALTER TABLE ai_clients DROP COLUMN computer_id; PRAGMA user_version=7;`)
+	_, err = s.DB.Exec(`INSERT INTO engines(id,definition) VALUES('old','{"id":"old","type":"cli"}'),('keep','{"id":"keep","type":"openai-api"}'); DROP INDEX work_computer; ALTER TABLE work_records DROP COLUMN computer_id; DROP TABLE control_grants; ALTER TABLE ai_clients DROP COLUMN computer_id; ALTER TABLE ai_clients DROP COLUMN agent_id; PRAGMA user_version=7;`)
 	if err != nil {
 		t.Fatal(err)
 	}

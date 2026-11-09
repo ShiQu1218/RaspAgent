@@ -48,9 +48,9 @@ func NewPolicyDecider(s *store.Store, a *Approvals) *PolicyDecider {
 	return &PolicyDecider{store: s, approvals: a}
 }
 func (p *PolicyDecider) CreateClient(ctx context.Context, name string) (Client, string, error) {
-	return p.createClient(ctx, name, nil, DefaultPolicy())
+	return p.createClient(ctx, name, nil, nil, DefaultPolicy())
 }
-func (p *PolicyDecider) CreateBoundClient(ctx context.Context, name string, computerID int64, policy Policy) (Client, string, error) {
+func (p *PolicyDecider) CreateBoundClient(ctx context.Context, name, agentID string, computerID int64, policy Policy) (Client, string, error) {
 	if computerID < 1 {
 		return Client{}, "", ErrDenied
 	}
@@ -58,9 +58,9 @@ func (p *PolicyDecider) CreateBoundClient(ctx context.Context, name string, comp
 	if err != nil {
 		return Client{}, "", err
 	}
-	return p.createClient(ctx, name, computerID, saved)
+	return p.createClient(ctx, name, agentID, computerID, saved)
 }
-func (p *PolicyDecider) createClient(ctx context.Context, name string, computerID any, policy Policy) (Client, string, error) {
+func (p *PolicyDecider) createClient(ctx context.Context, name string, agentID, computerID any, policy Policy) (Client, string, error) {
 	if strings.TrimSpace(name) == "" || utf8.RuneCountInString(name) > 64 {
 		return Client{}, "", ErrInvalidClient
 	}
@@ -75,7 +75,7 @@ func (p *PolicyDecider) createClient(ctx context.Context, name string, computerI
 	if err != nil {
 		return Client{}, "", err
 	}
-	_, err = p.store.DB.ExecContext(ctx, "INSERT INTO ai_clients(id,name,token_hash,created_at,policy,computer_id) VALUES(?,?,?,?,?,?)", c.ID, c.Name, hash[:], c.CreatedAt.UnixMilli(), string(raw), computerID)
+	_, err = p.store.DB.ExecContext(ctx, "INSERT INTO ai_clients(id,name,token_hash,created_at,policy,computer_id,agent_id) VALUES(?,?,?,?,?,?,?)", c.ID, c.Name, hash[:], c.CreatedAt.UnixMilli(), string(raw), computerID, agentID)
 	if err != nil {
 		return Client{}, "", err
 	}

@@ -77,3 +77,45 @@ func TestDeletingAgentOrUnpairingCascades(t *testing.T) {
 		t.Fatalf("remaining grants: %+v, %v", got, err)
 	}
 }
+
+// A live task's bound client must follow its grant: an edit applies at once, a delete revokes it.
+func TestGrantChangesApplyToLiveTaskClients(t *testing.T) {
+	r, s := fixture(t)
+	ctx := context.Background()
+	policy := ops.NewPolicyDecider(s, nil)
+	if err := r.Set(ctx, "a", 2, ops.DefaultPolicy()); err != nil {
+		t.Fatal(err)
+	}
+	live, _, err := policy.CreateBoundClient(ctx, "Task on computer 2", "a", 2, ops.DefaultPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, _, err := policy.CreateBoundClient(ctx, "Task on computer 2", "b", 2, ops.DefaultPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB.Exec(`INSERT INTO approvals(id,client_id,client_name,operation,target,params,created_at,expires_at) VALUES('p',?,'Task','pc_reboot','pc','{}',1,1)`, live.ID); err != nil {
+		t.Fatal(err)
+	}
+	downgraded := ops.DefaultPolicy()
+	downgraded[ops.Control] = ops.Deny
+	if err := r.Set(ctx, "a", 2, downgraded); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := policy.Policy(ctx, live.ID); err != nil || got[ops.Control] != ops.Deny {
+		t.Fatalf("live policy after edit = %v, %v", got, err)
+	}
+	if got, err := policy.Policy(ctx, other.ID); err != nil || got[ops.Control] != ops.Allow {
+		t.Fatalf("other agent's client changed: %v, %v", got, err)
+	}
+	if err := r.Delete(ctx, "a", 2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := policy.Policy(ctx, live.ID); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("live client survived grant delete: %v", err)
+	}
+	var decision string
+	if err := s.DB.QueryRow("SELECT decision FROM approvals WHERE id='p'").Scan(&decision); err != nil || decision != "deny" {
+		t.Fatalf("pending approval = %q, %v", decision, err)
+	}
+}

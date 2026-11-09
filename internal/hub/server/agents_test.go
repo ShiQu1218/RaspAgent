@@ -226,3 +226,41 @@ func TestAgentMutationsFailClosedWhenAuditFails(t *testing.T) {
 		t.Fatalf("executed without audit: %v %v", ds, err)
 	}
 }
+
+// A Pi assistant is visible from every computer, so its live task on computer 2 must block an edit from computer 1.
+func TestMovingPiAssistantWorkingOnAnotherComputerReturns409(t *testing.T) {
+	s, err := store.Open(filepath.Join(t.TempDir(), "hub.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	if _, err := s.DB.Exec(`INSERT INTO agent_pairing VALUES(1,'one','http://one'),(2,'two','http://two')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RecordOwner(context.Background(), "owner@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	h := server.New(server.Deps{Store: s, HubURL: "https://hub.example", IdentityMode: identity.ModeServeSocket, EngineHosts: map[string]enginehost.Host{"pi": workingAgentHost{}, "pc": workingAgentHost{}}})
+	createBody := `{"name":"Agent","host":"pi","start":"agent acp","confirmed":true}`
+	w := customizationRequest(h, "POST", "/agents?computer=1", createBody)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", w.Code, w.Body)
+	}
+	var created api.Agent
+	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	w = customizationRequest(h, "POST", "/sessions?computer=2", `{"agentId":"`+created.Id+`"}`)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("session: %d %s", w.Code, w.Body)
+	}
+	var session api.AgentSession
+	if err := json.Unmarshal(w.Body.Bytes(), &session); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { customizationRequest(h, "DELETE", "/sessions/"+session.Id+"?computer=2", "") })
+	moveBody := strings.Replace(createBody, `"host":"pi"`, `"host":"pc","computerId":1`, 1)
+	if w = customizationRequest(h, "PUT", "/agents/"+created.Id+"?computer=1", moveBody); w.Code != http.StatusConflict {
+		t.Fatalf("move from computer 1 while working on 2: %d %s", w.Code, w.Body)
+	}
+}

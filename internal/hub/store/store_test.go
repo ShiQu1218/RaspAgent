@@ -166,7 +166,7 @@ func TestCaptureSettingsUpgradeFromEleven(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.DB.Exec(`INSERT INTO file_shares VALUES(1,'[]'); DROP TABLE capture_settings; DROP TABLE control_grants; ALTER TABLE ai_clients DROP COLUMN computer_id; PRAGMA user_version=11;`); err != nil {
+	if _, err = s.DB.Exec(`INSERT INTO file_shares VALUES(1,'[]'); DROP TABLE capture_settings; DROP TABLE control_grants; ALTER TABLE ai_clients DROP COLUMN computer_id; ALTER TABLE ai_clients DROP COLUMN agent_id; PRAGMA user_version=11;`); err != nil {
 		s.Close()
 		t.Fatal(err)
 	}

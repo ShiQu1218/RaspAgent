@@ -89,3 +89,13 @@ func TestGrantsUnknownComputer404(t *testing.T) {
 		t.Fatalf("invalid policy: %d %s", w.Code, w.Body)
 	}
 }
+
+func TestGrantsRefuseNonOwnerHuman(t *testing.T) {
+	h, _ := grantHandler(t)
+	body := `{"policy":{"read":"allow","control":"allow","high-risk":"allow","engine-config":"deny"}}`
+	for _, call := range [][2]string{{"GET", "/api/v1/grants"}, {"PUT", "/api/v1/grants/a/1"}, {"DELETE", "/api/v1/grants/a/1"}} {
+		if w := setupRequest(h, "intruder@example.com", call[0], call[1], body); w.Code != 403 || !strings.Contains(w.Body.String(), "owner_required") {
+			t.Fatalf("%s %s by non-owner: %d %s", call[0], call[1], w.Code, w.Body)
+		}
+	}
+}

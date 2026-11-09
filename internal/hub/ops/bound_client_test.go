@@ -20,7 +20,7 @@ func boundClientFixture(t *testing.T) *PolicyDecider {
 
 func TestBoundClientAuthenticatesOnlyOnItsComputer(t *testing.T) {
 	p := boundClientFixture(t)
-	c, token, err := p.CreateBoundClient(context.Background(), "Task on computer 2", 2, DefaultPolicy())
+	c, token, err := p.CreateBoundClient(context.Background(), "Task on computer 2", "a", 2, DefaultPolicy())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestBoundClientAuthenticatesOnlyOnItsComputer(t *testing.T) {
 func TestBoundClientUsesGivenPolicy(t *testing.T) {
 	p := boundClientFixture(t)
 	policy := Policy{Read: Allow, Control: Deny, HighRisk: Approve, EngineConfig: Allow}
-	c, _, err := p.CreateBoundClient(context.Background(), "Task on computer 2", 2, policy)
+	c, _, err := p.CreateBoundClient(context.Background(), "Task on computer 2", "a", 2, policy)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestBoundClientUsesGivenPolicy(t *testing.T) {
 		t.Fatalf("stored=%v returned=%v want=%v err=%v", got, c.Policy, want, err)
 	}
 	policy[PermissionAdmin] = Allow
-	if _, _, err := p.CreateBoundClient(context.Background(), "invalid", 2, policy); !errors.Is(err, ErrDenied) {
+	if _, _, err := p.CreateBoundClient(context.Background(), "invalid", "a", 2, policy); !errors.Is(err, ErrDenied) {
 		t.Fatalf("invalid policy: %v", err)
 	}
 }
@@ -62,7 +62,7 @@ func TestBoundClientsHiddenFromList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := p.CreateBoundClient(context.Background(), "Task on computer 2", 2, DefaultPolicy()); err != nil {
+	if _, _, err := p.CreateBoundClient(context.Background(), "Task on computer 2", "a", 2, DefaultPolicy()); err != nil {
 		t.Fatal(err)
 	}
 	clients, err := p.Clients(context.Background())
