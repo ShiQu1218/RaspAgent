@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, selectedComputer } from "../api/client";
 import type { components } from "../api/schema";
 import { useI18n } from "../i18n";
+import { computerLabel } from "../screens/topology/model";
 
 type Computer = components["schemas"]["Computer"];
 
@@ -26,7 +27,7 @@ export function ComputerPicker() {
       url.hash = "#/";
       location.assign(url.href);
     }}>
-      {computers.map((computer) => <option key={computer.id} value={computer.id}>{new URL(computer.agentUrl).hostname} / {computer.mac}</option>)}
+      {computers.map((computer) => <option key={computer.id} value={computer.id}>{computerLabel(computer)}</option>)}
     </select>
   </label>;
 }

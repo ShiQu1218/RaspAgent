@@ -426,8 +426,23 @@ export const en = {
     wakeWorked: "It worked. Your computer turned on from here.",
     wakeFailed: "Your computer did not answer. Check that Wake-on-LAN is on and ErP is off in the BIOS, then test again.",
   },
+  topology: {
+    usesModel: "Uses model",
+    mayOperate: "May operate",
+    noModel: "None",
+    classes: { read: "Read", control: "Control", "high-risk": "High risk", "engine-config": "Model settings" },
+    needsApproval: "{name} needs approval",
+    highRiskAllowed: "High risk without approval",
+    noAccess: "No access",
+    finding: "{assistant} can run high-risk actions on {computer} without approval.",
+    pairFirst: "Pair a computer first",
+    empty: "No AI assistant here.",
+    unplaced: "Unplaced",
+    policyTitle: "{assistant} may operate {computer}",
+  },
   settings: {
     "sections": {
+      "topology": "Device topology",
       "capture": "Screen capture",
         "assistants": "AI assistants",
         "models": "Local models",

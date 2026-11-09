@@ -31,6 +31,7 @@ import { Capture } from "./screens/settings/Capture";
 import { History } from "./screens/settings/History";
 import { ComputerSettings } from "./screens/settings/ComputerSettings";
 import { Updates } from "./screens/settings/Updates";
+import { Topology } from "./screens/topology/Topology";
 import "./screens/settings/settings.css";
 
 const SETTINGS: Record<string, ComponentType> = {
@@ -59,6 +60,8 @@ function screenFor(route: Route): ComponentType {
       return Computer;
     case "approvals":
       return Approvals;
+    case "topology":
+      return Topology;
     case "welcome":
       return Wizard;
     case "settings":

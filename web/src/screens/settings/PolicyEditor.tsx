@@ -1,6 +1,6 @@
 import { Button } from "../../ui/primitives";
 import { useState } from "react";
-import { api, ApiError } from "../../api/client";
+import { ApiError } from "../../api/client";
 import type { components } from "../../api/schema";
 import { fill, useI18n } from "../../i18n";
 
@@ -12,13 +12,14 @@ const CLASSES = ["read", "control", "high-risk", "engine-config"] as const;
 const CAN_RUN_PROGRAMS: (typeof CLASSES)[number][] = ["high-risk", "engine-config"];
 
 interface Props {
-  clientId: string;
-  clientName: string;
+  /** Who gets these permissions, named in the risk warning. */
+  subject: string;
   policy: Policy;
+  save: (draft: Policy) => Promise<Policy>;
   onSaved: (policy: Policy) => void;
 }
 
-export function PolicyEditor({ clientId, clientName, policy, onSaved }: Props) {
+export function PolicyEditor({ subject, policy, save: send, onSaved }: Props) {
   const { t } = useI18n();
   const p = t.ai.policy;
   const [draft, setDraft] = useState<Policy>(policy);
@@ -29,7 +30,7 @@ export function PolicyEditor({ clientId, clientName, policy, onSaved }: Props) {
     setSaved(false);
     setFailure(null);
     try {
-      const next = await api<Policy>(`/ai-clients/${encodeURIComponent(clientId)}/policy`, { method: "PUT", body: draft });
+      const next = await send(draft);
       onSaved(next);
       setSaved(true);
     } catch (error) {
@@ -42,7 +43,7 @@ export function PolicyEditor({ clientId, clientName, policy, onSaved }: Props) {
     <div className="settings-stack">
       {CLASSES.map((name) => (
         <label key={name} className="field">
-          <span>{p.classes[name]}</span>
+          <span className="field-label">{p.classes[name]}</span>
           <select className="input"
             value={draft[name]}
             onChange={(e) => {
@@ -57,12 +58,12 @@ export function PolicyEditor({ clientId, clientName, policy, onSaved }: Props) {
         </label>
       ))}
       <div className="field" data-testid="policy-permission-admin">
-        <span>{p.admin}</span>
+        <span className="field-label">{p.admin}</span>
         <strong>{p.never}</strong>
       </div>
       {risky && (
         <p className="alert" data-testid="risk-warning">
-          {fill(p.warning, { client: clientName })}
+          {fill(p.warning, { client: subject })}
         </p>
       )}
       {failure && (

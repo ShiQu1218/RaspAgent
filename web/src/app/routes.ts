@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-export type RouteName = "new" | "work" | "files" | "computer" | "approvals" | "settings" | "welcome";
+export type RouteName = "new" | "work" | "files" | "computer" | "approvals" | "settings" | "topology" | "welcome";
 
 export interface Route {
   name: RouteName;
@@ -19,7 +19,7 @@ const REDIRECTS: Record<string, string> = {
   activity: "settings/activity",
 };
 
-const NAMES: RouteName[] = ["work", "files", "computer", "approvals", "settings", "welcome"];
+const NAMES: RouteName[] = ["work", "files", "computer", "approvals", "settings", "topology", "welcome"];
 
 /** A hand-edited or truncated link must not throw during render. */
 export function safeDecode(part: string): string {

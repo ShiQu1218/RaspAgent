@@ -120,9 +120,9 @@ export function AIClients() {
             <li className="list-row settings-stack" key={client.id} data-testid="ai-client-row">
               <strong>{client.name}</strong>
               <PolicyEditor
-                clientId={client.id}
-                clientName={client.name}
+                subject={client.name}
                 policy={client.policy}
+                save={(draft) => api<AiClient["policy"]>(`/ai-clients/${encodeURIComponent(client.id)}/policy`, { method: "PUT", body: draft })}
                 onSaved={(policy) =>
                   setClients((current) => current?.map((item) => (item.id === client.id ? { ...item, policy } : item)) ?? null)
                 }

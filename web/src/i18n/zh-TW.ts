@@ -428,8 +428,23 @@ export const zhTW: Messages = {
     wakeWorked: "成功了，電腦已從這裡開啟。",
     wakeFailed: "電腦沒有回應。請確認 BIOS 已開啟 Wake-on-LAN 並關閉 ErP，然後再測試一次。",
   },
+  topology: {
+    usesModel: "使用模型",
+    mayOperate: "可以操作",
+    noModel: "無",
+    classes: { read: "讀取", control: "控制", "high-risk": "高風險", "engine-config": "模型設定" },
+    needsApproval: "{name}需核准",
+    highRiskAllowed: "高風險不需核准",
+    noAccess: "沒有權限",
+    finding: "{assistant} 不需核准就能在 {computer} 上執行高風險操作。",
+    pairFirst: "請先配對電腦",
+    empty: "這裡還沒有 AI 助手。",
+    unplaced: "未放置",
+    policyTitle: "{assistant} 可以操作 {computer}",
+  },
   settings: {
     "sections": {
+      "topology": "裝置拓樸",
       "capture": "畫面擷取",
         "assistants": "AI 助手",
         "models": "本機模型",

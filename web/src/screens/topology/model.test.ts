@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import { en } from "../../i18n/en";
+import { zhTW } from "../../i18n/zh-TW";
+import { computerLabel, findingText, policySummary, type Topology } from "./model";
+
+const studio = { id: 2, mac: "aa:bb:cc:dd:ee:02", agentUrl: "https://studio.tail:8443", state: "online-ready" };
+
+const topology: Topology = {
+  computers: [studio],
+  assistants: [{ id: "a1", name: "Claude Code", host: "pi", start: "claude", localModelEnv: {} }],
+  models: [],
+  grants: [],
+  layout: {},
+  finding: { kind: "high-risk-without-approval", agentId: "a1", computerId: 2 },
+};
+
+describe("computerLabel", () => {
+  it("joins the hostname and the MAC address", () => {
+    expect(computerLabel(studio)).toBe("studio.tail / aa:bb:cc:dd:ee:02");
+  });
+});
+
+describe("policySummary", () => {
+  it("lists allowed classes and the ones needing approval in order", () => {
+    const policy = { read: "allow", control: "approve", "high-risk": "approve", "engine-config": "deny" } as const;
+    expect(policySummary(policy, en)).toEqual({ text: "Read · Control needs approval · High risk needs approval", risky: false });
+    expect(policySummary(policy, zhTW)).toEqual({ text: "讀取 · 控制需核准 · 高風險需核准", risky: false });
+  });
+
+  it("flags high risk without approval", () => {
+    const policy = { read: "allow", control: "allow", "high-risk": "allow", "engine-config": "approve" } as const;
+    expect(policySummary(policy, en)).toEqual({ text: "Read · Control · High risk without approval · Model settings needs approval", risky: true });
+    expect(policySummary(policy, zhTW)).toEqual({ text: "讀取 · 控制 · 高風險不需核准 · 模型設定需核准", risky: true });
+  });
+
+  it("says no access when every class is denied", () => {
+    const policy = { read: "deny", control: "deny", "high-risk": "deny", "engine-config": "deny" } as const;
+    expect(policySummary(policy, en)).toEqual({ text: "No access", risky: false });
+    expect(policySummary(policy, zhTW)).toEqual({ text: "沒有權限", risky: false });
+  });
+});
+
+describe("findingText", () => {
+  it("names the assistant and the computer", () => {
+    expect(findingText(topology.finding!, topology, en)).toBe(
+      "Claude Code can run high-risk actions on studio.tail / aa:bb:cc:dd:ee:02 without approval.",
+    );
+    expect(findingText(topology.finding!, topology, zhTW)).toBe("Claude Code 不需核准就能在 studio.tail / aa:bb:cc:dd:ee:02 上執行高風險操作。");
+  });
+
+  it("returns nothing when the assistant was deleted", () => {
+    expect(findingText(topology.finding!, { ...topology, assistants: [] }, en)).toBe("");
+  });
+});

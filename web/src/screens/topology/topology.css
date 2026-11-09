@@ -1,0 +1,46 @@
+.topology-list > .alert,
+.topology-list > [data-testid="topology-finding"] {
+  margin-bottom: var(--space-5);
+}
+
+.topology-frame-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.topology-frame[data-offline] .list-group,
+.topology-frame[data-offline] .topology-empty {
+  opacity: 0.6;
+}
+
+.topology-frame .list-group {
+  margin-bottom: var(--space-3);
+}
+
+.topology-frame + .topology-frame,
+.topology-frame + .list-group {
+  margin-top: var(--space-5);
+}
+
+.topology-empty {
+  margin: 0;
+}
+
+.topology-lines > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topology-risky {
+  color: var(--warn);
+}
+
+.topology-skeleton {
+  height: 156px;
+  margin-bottom: var(--space-5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
