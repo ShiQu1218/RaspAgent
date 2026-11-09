@@ -139,7 +139,13 @@ chown "$USER_NAME:$USER_GROUP" /var/lib/raspagent
 
 install -d -m 0755 /etc/raspagent
 if [ ! -f /etc/raspagent/node.yaml ]; then
-  printf 'data_dir: /var/lib/raspagent\n' > /etc/raspagent/node.yaml
+  printf '%s\n' 'data_dir: /var/lib/raspagent' \
+    '# Optional plugins; remove the leading # to switch one on, then restart raspagent.' \
+    '# plugins:' \
+    '#   monitor: true          # show this computer'"'"'s CPU and memory' \
+    '#   wol:' \
+    '#     interface: eth0      # wake other computers on this LAN' \
+    '#   capture: true          # HDMI capture card on this computer' > /etc/raspagent/node.yaml
 fi
 chown "$USER_NAME:$USER_GROUP" /etc/raspagent/node.yaml
 chmod 0640 /etc/raspagent/node.yaml

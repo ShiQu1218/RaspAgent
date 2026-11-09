@@ -67,7 +67,14 @@ function Register-Agent {
     New-Item -ItemType Directory -Path $ConfigDir -Force | Out-Null
     New-Item -ItemType Directory -Path $DataDir -Force | Out-Null
     if (-not (Test-Path $ConfigPath)) {
-        Set-Content -LiteralPath $ConfigPath -Value "data_dir: $DataDir" -Encoding UTF8
+        Set-Content -LiteralPath $ConfigPath -Encoding UTF8 -Value @(
+            "data_dir: $DataDir",
+            '# Optional plugins; remove the leading # to switch one on, then restart the RaspAgent service.',
+            '# plugins:',
+            '#   monitor: true          # show this computer''s CPU and memory',
+            '#   wol:',
+            '#     interface: Ethernet  # wake other computers on this LAN'
+        )
     }
 
     if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {
