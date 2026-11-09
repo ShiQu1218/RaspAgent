@@ -427,6 +427,10 @@ export const en = {
     zoomOut: "Zoom out",
     fit: "Fit to screen",
     close: "Close",
+    off: "Off",
+    notAnswering: "Not answering",
+    lastSeen: "{state} · last seen {time}",
+    openOn: "Open on {name}",
   },
   settings: {
     "sections": {

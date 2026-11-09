@@ -429,6 +429,10 @@ export const zhTW: Messages = {
     zoomOut: "縮小",
     fit: "符合畫面",
     close: "關閉",
+    off: "已關機",
+    notAnswering: "沒有回應",
+    lastSeen: "{state} · 最後上線 {time}",
+    openOn: "在 {name} 上開啟",
   },
   settings: {
     "sections": {

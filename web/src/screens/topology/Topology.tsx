@@ -2,13 +2,15 @@ import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../../api/client";
 import { useI18n } from "../../i18n";
 import { SettingsHeader } from "../settings/SettingsHeader";
-import type { Topology as TopologyData } from "./model";
+import type { Peer, Topology as TopologyData } from "./model";
 import { TopologyCanvas } from "./TopologyCanvas";
 import { TopologyList } from "./TopologyList";
 import "./topology.css";
 
 export interface TopologyState {
   data: TopologyData | null;
+  /** The owner's other nodes; read-only. */
+  peers: Peer[];
   error: string | null;
   reload: () => Promise<void>;
 }
@@ -16,20 +18,32 @@ export interface TopologyState {
 export function useTopology(): TopologyState {
   const { t } = useI18n();
   const [data, setData] = useState<TopologyData | null>(null);
+  const [peers, setPeers] = useState<Peer[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const reload = useCallback(async () => {
-    try {
-      // Computer 1 is the unscoped URL; the topology spans every computer.
-      setData(await api<TopologyData>("/topology", { computer: 1 }));
-      setError(null);
-    } catch (failure) {
-      setError(failure instanceof ApiError ? failure.message : t.error.unreachable);
-    }
-  }, [t]);
+  const load = useCallback(
+    async (withPeers: boolean) => {
+      try {
+        const [topology, others] = await Promise.all([
+          // Computer 1 is the unscoped URL; the topology spans every computer.
+          api<TopologyData>("/topology", { computer: 1 }),
+          // Peers are extra: a failure shows this computer alone, with no error.
+          withPeers ? api<Peer[]>("/peers", { computer: 1 }).catch(() => []) : null,
+        ]);
+        if (others) setPeers(Array.isArray(others) ? others : []);
+        setData(topology);
+        setError(null);
+      } catch (failure) {
+        setError(failure instanceof ApiError ? failure.message : t.error.unreachable);
+      }
+    },
+    [t],
+  );
+  // Edits only change this computer, so later reloads skip the slower peer fetch.
+  const reload = useCallback(() => load(false), [load]);
   useEffect(() => {
-    void reload();
-  }, [reload]);
-  return { data, error, reload };
+    void load(true);
+  }, [load]);
+  return { data, peers, error, reload };
 }
 
 const DESKTOP = "(min-width: 900px)";

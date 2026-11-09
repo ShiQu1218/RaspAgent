@@ -69,3 +69,29 @@ export function agentBody(a: Assistant, change: { place?: Place; engineId?: stri
 export function modelUsable(a: Assistant, m: Model): boolean {
   return a.host === "pc" && m.host === "pc" && m.computerId === a.computerId;
 }
+
+export type Peer = Schemas["Peer"];
+
+const UNITS = [
+  ["day", 86_400],
+  ["hour", 3_600],
+  ["minute", 60],
+] as const;
+
+/** "2 hours ago" in the page language. */
+export function relativeTime(iso: string, lang: string, now = Date.now()): string {
+  const seconds = (Date.parse(iso) - now) / 1000;
+  const format = new Intl.RelativeTimeFormat(lang, { numeric: "auto" });
+  for (const [unit, size] of UNITS) if (Math.abs(seconds) >= size) return format.format(Math.round(seconds / size), unit);
+  return format.format(Math.round(seconds), "second");
+}
+
+/** The frame badge: empty when online, otherwise why it is stale and since when. */
+export function peerStatus(p: Peer, t: Strings, lang: string, now = Date.now()): string {
+  if (p.state === "online") return "";
+  const state = p.state === "offline" ? t.topology.off : t.topology.notAnswering;
+  return p.fetchedAt ? fill(t.topology.lastSeen, { state, time: relativeTime(p.fetchedAt, lang, now) }) : state;
+}
+
+/** Only an https peer URL becomes a link; anything else could run script. */
+export const peerLink = (p: Peer) => (p.url.startsWith("https://") ? `${p.url}/#/topology` : null);

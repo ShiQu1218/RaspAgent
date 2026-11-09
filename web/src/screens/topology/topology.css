@@ -14,6 +14,13 @@
   opacity: 0.6;
 }
 
+.topology-peer-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+}
+
 .topology-frame .list-group {
   margin-bottom: var(--space-3);
 }
@@ -279,6 +286,42 @@
 .topology-frame-node[data-offline] .topology-slot,
 .topology-card[data-offline] {
   opacity: 0.6;
+}
+
+.topology-peer-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 32px;
+  padding: 0 var(--space-4);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.topology-peer-meta a {
+  margin-left: auto;
+  color: var(--text);
+}
+
+.topology-peer-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+}
+
+.topology-peer .topology-card {
+  cursor: default;
+}
+
+/* Greyed by colour, not opacity, so text keeps at least 4.5:1 contrast. */
+.topology-peer[data-greyed],
+.topology-peer[data-greyed] * {
+  color: var(--muted);
+}
+
+.topology-peer[data-greyed] .topology-card {
+  background: var(--bg);
 }
 
 .topology-slot {

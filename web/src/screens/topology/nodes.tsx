@@ -1,9 +1,9 @@
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { useI18n } from "../../i18n";
+import { fill, useI18n } from "../../i18n";
 import { StatusDot } from "../../ui/primitives";
 import { useTopologyActions } from "./edges";
-import type { AssistantNode, FrameNode, ModelNode } from "./graph";
-import { computerLabel } from "./model";
+import { cardHeight, peerCardRows, type AssistantNode, type FrameNode, type ModelNode, type PeerNode } from "./graph";
+import { computerLabel, peerLink, peerStatus } from "./model";
 
 export function ComputerFrame({ data }: NodeProps<FrameNode>) {
   const { t } = useI18n();
@@ -88,4 +88,67 @@ export function ModelCard({ data }: NodeProps<ModelNode>) {
   );
 }
 
-export const nodeTypes = { frame: ComputerFrame, assistant: AssistantCard, model: ModelCard };
+/** Another node's frame: its cards drawn inside, read-only, with a link to edit them there. */
+export function PeerFrame({ data }: NodeProps<PeerNode>) {
+  const { t, lang } = useI18n();
+  const s = t.topology;
+  const p = data.peer;
+  const status = peerStatus(p, t, lang);
+  const link = peerLink(p);
+  const labelOf = (id: number) => {
+    const computer = p.topology?.computers.find((c) => c.id === id);
+    return computer ? computerLabel(computer, p.name) : "";
+  };
+  return (
+    <div className="topology-frame-node topology-peer" role="group" aria-label={p.name} data-testid={`topology-peer-${p.dnsName}`} data-greyed={p.state === "online" ? undefined : ""}>
+      <div className="topology-frame-header">
+        <StatusDot tone={p.state === "online" ? "ok" : "neutral"} />
+        <span>{p.name}</span>
+      </div>
+      <div className="topology-peer-meta">
+        {status && <span data-testid={`peer-state-${p.dnsName}`}>{status}</span>}
+        {link && (
+          <a className="nodrag" href={link} target="_blank" rel="noopener" data-testid={`peer-open-${p.dnsName}`}>
+            {fill(s.openOn, { name: p.name })}
+          </a>
+        )}
+      </div>
+      {data.cards.length === 0 && <div className="topology-slot">{s.empty}</div>}
+      {data.cards.length > 0 && (
+        <div className="topology-peer-cards">
+          {data.cards.map((c) =>
+            c.kind === "assistant" ? (
+              <div className="topology-card" key={`assistant:${c.assistant.id}`} style={{ height: cardHeight(peerCardRows(c)) }}>
+                <CardHead title={c.assistant.name} kind={s.assistant} />
+                <dl className="topology-rows">
+                  <div className="topology-row">
+                    <dt>{s.usesModel}</dt>
+                    <dd>{c.model?.name ?? s.noModel}</dd>
+                  </div>
+                  {c.grants.map((g) => (
+                    <div className="topology-row" key={g.computerId}>
+                      <dt>{s.mayOperate}</dt>
+                      <dd title={labelOf(g.computerId)}>{labelOf(g.computerId)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            ) : (
+              <div className="topology-card" key={`model:${c.model.id}`} style={{ height: cardHeight(1) }}>
+                <CardHead title={c.model.name} kind={s.model} />
+                <dl className="topology-rows">
+                  <div className="topology-row">
+                    <dt>{s.usedBy}</dt>
+                    <dd className="mono">{c.usedBy}</dd>
+                  </div>
+                </dl>
+              </div>
+            ),
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export const nodeTypes = { frame: ComputerFrame, assistant: AssistantCard, model: ModelCard, peer: PeerFrame };

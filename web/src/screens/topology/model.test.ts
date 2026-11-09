@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { en } from "../../i18n/en";
 import { zhTW } from "../../i18n/zh-TW";
 import { buildGraph } from "./graph";
-import { agentBody, computerLabel, findingText, modelUsable, policySummary, type Topology } from "./model";
+import { agentBody, computerLabel, findingText, modelUsable, peerLink, peerStatus, policySummary, type Topology } from "./model";
 
 const node = { id: 1, mac: "02:00:00:00:00:01", agentUrl: "http://127.0.0.1:41234", state: "online-ready" };
 const studio = { id: 2, mac: "aa:bb:cc:dd:ee:02", agentUrl: "https://studio.tail:8443", state: "online-ready" };
@@ -79,5 +79,22 @@ describe("topology edits", () => {
     expect(graph.nodes.find((n) => n.id === "computer:1")?.data).toMatchObject({ title: "This computer" });
     expect(graph.nodes.find((n) => n.id === "assistant:a9")?.parentId).toBe("computer:2");
     expect(graph.edges).toEqual([]);
+  });
+});
+
+describe("peerStatus", () => {
+  const now = Date.parse("2026-11-09T12:00:00Z");
+  const peer = { name: "nas", dnsName: "nas.tail1.ts.net", url: "https://nas.tail1.ts.net:8443", os: "linux", state: "offline", fetchedAt: "2026-11-09T10:00:00Z" };
+
+  it("says nothing for an online peer and when an off one was last seen", () => {
+    expect(peerStatus({ ...peer, state: "online" }, en, "en", now)).toBe("");
+    expect(peerStatus(peer, en, "en", now)).toBe("Off · last seen 2 hours ago");
+    expect(peerStatus({ ...peer, state: "unreachable", fetchedAt: "2026-11-09T11:59:30Z" }, en, "en", now)).toBe("Not answering · last seen 30 seconds ago");
+    expect(peerStatus({ ...peer, fetchedAt: undefined }, zhTW, "zh-TW", now)).toBe("已關機");
+  });
+
+  it("links only https peers", () => {
+    expect(peerLink(peer)).toBe("https://nas.tail1.ts.net:8443/#/topology");
+    expect(peerLink({ ...peer, url: "javascript:alert(1)" })).toBeNull();
   });
 });

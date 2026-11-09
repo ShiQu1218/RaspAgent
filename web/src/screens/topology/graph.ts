@@ -1,6 +1,6 @@
 import type { Edge, Node } from "@xyflow/react";
 import type { components } from "../../api/schema";
-import { computerLabel, type Topology } from "./model";
+import { computerLabel, type Peer, type Topology } from "./model";
 
 type Schemas = components["schemas"];
 export type Assistant = Schemas["Agent"];
@@ -23,6 +23,8 @@ const SLOT_H = 88;
 /** Room beside a column for the May operate labels; they sit on the links' first segment. */
 export const GUTTER = 300;
 const FRAME_GAP = 48;
+/** A peer frame's header plus its state and link line. */
+export const PEER_HEADER = 76;
 
 export type FrameData = { title: string; computerId: number; state?: string; empty: boolean };
 export type AssistantData = { assistant: Assistant; model?: Model; grants: Grant[]; computers: Topology["computers"]; offline: boolean };
@@ -33,7 +35,10 @@ export type ModelLinkData = { assistant: Assistant; model: Model };
 export type FrameNode = Node<FrameData, "frame">;
 export type AssistantNode = Node<AssistantData, "assistant">;
 export type ModelNode = Node<ModelData, "model">;
-export type TopologyNode = FrameNode | AssistantNode | ModelNode;
+export type PeerCard = { kind: "assistant"; assistant: Assistant; model?: Model; grants: Grant[] } | { kind: "model"; model: Model; usedBy: number };
+export type PeerData = { peer: Peer; cards: PeerCard[] };
+export type PeerNode = Node<PeerData, "peer">;
+export type TopologyNode = FrameNode | AssistantNode | ModelNode | PeerNode;
 
 export interface FrameBox extends XY {
   key: string;
@@ -42,14 +47,38 @@ export interface FrameBox extends XY {
 
 export const frameKeyOf = (host: string, computerId?: number) => (host === "pi" ? "pi" : `computer:${computerId ?? 0}`);
 
-const cardHeight = (rows: number) => CARD_HEAD + rows * ROW + CARD_FOOT;
+export const cardHeight = (rows: number) => CARD_HEAD + rows * ROW + CARD_FOOT;
 
-/** Computers stacked in id order in one column. */
-export function defaultPositions(data: Topology, heights: Record<string, number>): Record<string, XY> {
+export const peerKey = (p: Peer) => `peer:${p.dnsName}`;
+export const peerCardRows = (c: PeerCard) => (c.kind === "assistant" ? 1 + c.grants.length : 1);
+
+/** A peer's cards in the order a local frame shows them: assistants, then models. */
+export function peerCards(p: Peer): PeerCard[] {
+  const t = p.topology;
+  if (!t) return [];
+  const known = new Set(t.computers.map((c) => c.id));
+  return [
+    ...t.assistants.map((a) => ({
+      kind: "assistant" as const,
+      assistant: a,
+      model: t.models.find((m) => m.id === a.engineId),
+      grants: t.grants.filter((g) => g.agentId === a.id && known.has(g.computerId)),
+    })),
+    ...t.models.map((m) => ({ kind: "model" as const, model: m, usedBy: t.assistants.filter((a) => a.engineId === m.id).length })),
+  ];
+}
+
+function peerHeight(cards: PeerCard[]): number {
+  if (!cards.length) return PEER_HEADER + FRAME_PAD + SLOT_H + FRAME_PAD;
+  return PEER_HEADER + FRAME_PAD + cards.reduce((sum, c) => sum + cardHeight(peerCardRows(c)) + CARD_GAP, 0) - CARD_GAP + FRAME_PAD;
+}
+
+/** Computers stacked in id order in one column, then the owner's other nodes. */
+export function defaultPositions(data: Topology, heights: Record<string, number>, peers: Peer[] = []): Record<string, XY> {
   const positions: Record<string, XY> = {};
   let y = 0;
-  for (const c of [...data.computers].sort((a, b) => a.id - b.id)) {
-    const key = `computer:${c.id}`;
+  const keys = [...[...data.computers].sort((a, b) => a.id - b.id).map((c) => `computer:${c.id}`), ...peers.map(peerKey)];
+  for (const key of keys) {
     positions[key] = { x: 0, y };
     y += heights[key] + FRAME_GAP;
   }
@@ -65,7 +94,7 @@ export interface Graph {
   bounds: { x: number; y: number; width: number; height: number };
 }
 
-export function buildGraph(data: Topology, saved: Record<string, XY>, selfTitle: string): Graph {
+export function buildGraph(data: Topology, saved: Record<string, XY>, selfTitle: string, peers: Peer[] = []): Graph {
   const computers = new Map(data.computers.map((c) => [c.id, c]));
   const keys = data.computers.map((c) => `computer:${c.id}`);
   const placed = (host: string, computerId?: number) => keys.includes(frameKeyOf(host, computerId));
@@ -92,9 +121,18 @@ export function buildGraph(data: Topology, saved: Record<string, XY>, selfTitle:
     heights[key] = cards.get(key)!.length ? y - CARD_GAP + FRAME_PAD : HEADER + FRAME_PAD + SLOT_H + FRAME_PAD;
   }
 
-  const positions = { ...defaultPositions(data, heights), ...saved };
+  const peerCardsOf = new Map(peers.map((p) => [peerKey(p), peerCards(p)]));
+  for (const [key, list] of peerCardsOf) heights[key] = peerHeight(list);
+
+  const positions = { ...defaultPositions(data, heights, peers), ...saved };
   const frames: FrameBox[] = keys.map((key) => ({ key, ...positions[key], height: heights[key] }));
-  const nodes: TopologyNode[] = keys.flatMap((key, index) => {
+  // Peer frames are drawn and fitted but are never drop targets.
+  const peerNodes: PeerNode[] = peers.map((peer) => {
+    const key = peerKey(peer);
+    return { id: key, type: "peer", position: positions[key], width: FRAME_W, height: heights[key], dragHandle: ".topology-frame-header", connectable: false, data: { peer, cards: peerCardsOf.get(key)! } };
+  });
+  const boxes = [...frames, ...peerNodes.map((n) => ({ ...n.position, height: n.height! }))];
+  const localNodes: TopologyNode[] = keys.flatMap((key, index) => {
     const computer = data.computers[index];
     const frame: FrameNode = {
       id: key,
@@ -106,6 +144,7 @@ export function buildGraph(data: Topology, saved: Record<string, XY>, selfTitle:
     };
     return [frame, ...cards.get(key)!];
   });
+  const nodes = [...localNodes, ...peerNodes];
 
   const lanes = { left: 0, right: 0 };
   const edges: Edge[] = [];
@@ -122,9 +161,9 @@ export function buildGraph(data: Topology, saved: Record<string, XY>, selfTitle:
       edges.push({ id: `operate:${a.id}:${grant.computerId}`, type: "operate", source: `assistant:${a.id}`, sourceHandle: `op-${grant.computerId}`, target: `computer:${grant.computerId}`, targetHandle: side, data: { grant, side, lane: lanes[side]++ } });
     }
   }
-  const right = Math.max(...frames.map((f) => f.x + FRAME_W)) + (lanes.right ? GUTTER : 0);
-  const top = Math.min(...frames.map((f) => f.y));
-  const left = Math.min(...frames.map((f) => f.x));
-  const bottom = Math.max(...frames.map((f) => f.y + f.height));
+  const right = Math.max(...boxes.map((f) => f.x + FRAME_W)) + (lanes.right ? GUTTER : 0);
+  const top = Math.min(...boxes.map((f) => f.y));
+  const left = Math.min(...boxes.map((f) => f.x));
+  const bottom = Math.max(...boxes.map((f) => f.y + f.height));
   return { nodes, edges, frames, heights, bounds: { x: left, y: top, width: right - left, height: bottom - top } };
 }

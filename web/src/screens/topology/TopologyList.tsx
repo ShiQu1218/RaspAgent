@@ -6,7 +6,8 @@ import { Icon } from "../../ui/Icon";
 import { Alert, Button, ListGroup, ListRow, StatusDot } from "../../ui/primitives";
 import { Sheet } from "../../ui/Sheet";
 import { PolicyEditor } from "../settings/PolicyEditor";
-import { computerLabel, findingText, policySummary, type Topology } from "./model";
+import { peerCards } from "./graph";
+import { computerLabel, findingText, peerLink, peerStatus, policySummary, type Peer, type Topology } from "./model";
 import type { TopologyState } from "./Topology";
 
 type Schemas = components["schemas"];
@@ -47,8 +48,8 @@ function framesOf(data: Topology, t: ReturnType<typeof useI18n>["t"]): Frame[] {
   ];
 }
 
-export function TopologyList({ data, error, reload }: TopologyState) {
-  const { t } = useI18n();
+export function TopologyList({ data, peers, error, reload }: TopologyState) {
+  const { t, lang } = useI18n();
   const s = t.topology;
   const [open, setOpen] = useState<{ agentId: string; computerId: number } | null>(null);
 
@@ -129,6 +130,9 @@ export function TopologyList({ data, error, reload }: TopologyState) {
           ))}
         </section>
       ))}
+      {peers.map((p) => (
+        <PeerSection key={p.dnsName} peer={p} t={t} lang={lang} />
+      ))}
       {selected && selectedAssistant && selectedComputer && (
         <Sheet
           title={fill(s.policyTitle, { assistant: selectedAssistant.name, computer: computerLabel(selectedComputer, t.thisComputer) })}
@@ -152,5 +156,55 @@ export function TopologyList({ data, error, reload }: TopologyState) {
         </Sheet>
       )}
     </div>
+  );
+}
+
+/** Another node's assistants, read-only: editing happens on that node's own site. */
+function PeerSection({ peer, t, lang }: { peer: Peer; t: ReturnType<typeof useI18n>["t"]; lang: string }) {
+  const s = t.topology;
+  const status = peerStatus(peer, t, lang);
+  const link = peerLink(peer);
+  const assistants = peerCards(peer).flatMap((c) => (c.kind === "assistant" ? [c] : []));
+  const labelOf = (id: number) => {
+    const computer = peer.topology?.computers.find((c) => c.id === id);
+    return computer ? computerLabel(computer, peer.name) : "";
+  };
+  return (
+    <section className="topology-frame topology-peer" data-testid={`topology-peer-${peer.dnsName}`} data-greyed={peer.state === "online" ? undefined : ""}>
+      <h2 className="section-title topology-frame-title">
+        <StatusDot tone={peer.state === "online" ? "ok" : "neutral"} />
+        <span>{peer.name}</span>
+      </h2>
+      <p className="meta topology-peer-line">
+        {status && <span data-testid={`peer-state-${peer.dnsName}`}>{status}</span>}
+        {link && (
+          <a href={link} target="_blank" rel="noopener" data-testid={`peer-open-${peer.dnsName}`}>
+            {fill(s.openOn, { name: peer.name })}
+          </a>
+        )}
+      </p>
+      {assistants.length === 0 && <p className="meta topology-empty">{s.empty}</p>}
+      {assistants.map(({ assistant: a, model, grants }) => (
+        <ListGroup key={a.id}>
+          <ListRow label={<strong>{a.name}</strong>} />
+          <ListRow label={s.usesModel} detail={model ? <>{model.name} · {labelOf(model.computerId ?? 0) || s.unplaced}</> : s.noModel} />
+          {grants.map((g) => {
+            const summary = policySummary(g.policy, t);
+            return (
+              <ListRow
+                key={g.computerId}
+                label={s.mayOperate}
+                detail={
+                  <span className="topology-lines">
+                    <span>{labelOf(g.computerId)}</span>
+                    <span>{summary.risky ? warnPhrase(summary.text, s.highRiskAllowed) : summary.text}</span>
+                  </span>
+                }
+              />
+            );
+          })}
+        </ListGroup>
+      ))}
+    </section>
   );
 }

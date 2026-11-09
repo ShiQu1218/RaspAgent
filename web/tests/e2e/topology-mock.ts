@@ -41,6 +41,31 @@ export function sampleTopology(): Schemas["Topology"] {
   };
 }
 
+const HOUR_MS = 3600_000;
+
+/** One online peer with an assistant, and one that is off with no cached topology. */
+export function samplePeers(): Schemas["Peer"][] {
+  return [
+    {
+      name: "desk",
+      dnsName: "desk.tail1.ts.net",
+      url: "https://desk.tail1.ts.net:8443",
+      os: "windows",
+      state: "online",
+      fetchedAt: new Date().toISOString(),
+      topology: {
+        computers: [{ id: 1, mac: "aa:bb:cc:dd:ee:10", agentUrl: "https://desk.tail1.ts.net:8443", state: "online-ready" }],
+        assistants: [{ id: "c1", name: "Codex", host: "pc", computerId: 1, start: "codex acp", engineId: "d1", localModelEnv: {} }],
+        models: [{ id: "d1", name: "Ollama", host: "pc", computerId: 1 }],
+        grants: [{ agentId: "c1", computerId: 1, policy: reviewed }],
+        layout: {},
+        finding: null,
+      },
+    },
+    { name: "nas", dnsName: "nas.tail1.ts.net", url: "https://nas.tail1.ts.net:8443", os: "linux", state: "offline", fetchedAt: new Date(Date.now() - 2 * HOUR_MS).toISOString() },
+  ];
+}
+
 interface Sent {
   path: string;
   /** The `computer` query parameter, or null for the unscoped URL. */
@@ -60,7 +85,8 @@ export interface TopologyMock {
   agentFailure: { status: number; code: string; message: string } | null;
 }
 
-export async function mockTopology(page: Page, topology = sampleTopology()): Promise<TopologyMock> {
+/** `peers` is the /peers answer, or an HTTP status to fail it with. */
+export async function mockTopology(page: Page, topology = sampleTopology(), peers: Schemas["Peer"][] | number = samplePeers()): Promise<TopologyMock> {
   const mock: TopologyMock = {
     topology,
     fetches: 0,
@@ -79,6 +105,9 @@ export async function mockTopology(page: Page, topology = sampleTopology()): Pro
     mock.fetches++;
     return route.fulfill({ json: mock.topology });
   });
+  await page.route("**/api/v1/peers", (route) =>
+    typeof peers === "number" ? route.fulfill({ status: peers, json: { error: { code: "internal", message: "boom" } } }) : route.fulfill({ json: peers }),
+  );
   await page.route("**/api/v1/topology/layout", (route) => {
     mock.layoutPuts.push(route.request().postDataJSON());
     return route.fulfill({ status: 204 });

@@ -55,7 +55,7 @@ export function TopologyCanvas(props: TopologyState) {
   );
 }
 
-function Editor({ data, error, reload }: TopologyState) {
+function Editor({ data, peers, error, reload }: TopologyState) {
   const { t } = useI18n();
   const s = t.topology;
   const flow = useReactFlow();
@@ -68,7 +68,7 @@ function Editor({ data, error, reload }: TopologyState) {
   const [moving, setMoving] = useState<{ key: string; frame: string } | null>(null);
   const pending = useRef<Record<string, XY>>({});
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const graph = useMemo(() => (data ? buildGraph(data, { ...data.layout, ...positions }, t.pc) : null), [data, positions, t.pc]);
+  const graph = useMemo(() => (data ? buildGraph(data, { ...data.layout, ...positions }, t.pc, peers) : null), [data, positions, t.pc, peers]);
   const [nodes, setNodes, onNodesChange] = useNodesState<TopologyNode>([]);
 
   useEffect(() => {
@@ -159,7 +159,8 @@ function Editor({ data, error, reload }: TopologyState) {
   };
 
   const onNodeDragStop = (_: unknown, node: TopologyNode) => {
-    if (node.type === "frame") {
+    // A peer frame's position is this node's own layout, saved under peer:<dnsName>.
+    if (node.type === "frame" || node.type === "peer") {
       setPositions((current) => ({ ...current, [node.id]: node.position }));
       queueSave({ [node.id]: node.position });
       return;
@@ -225,7 +226,7 @@ function Editor({ data, error, reload }: TopologyState) {
   };
 
   const autoLayout = () => {
-    const next = defaultPositions(data, graph.heights);
+    const next = defaultPositions(data, graph.heights, peers);
     setPositions(next);
     queueSave(next);
   };

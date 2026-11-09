@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mockHub } from "./mock";
-import { mockTopology, sampleTopology } from "./topology-mock";
+import { mockTopology, samplePeers, sampleTopology } from "./topology-mock";
 
 function singleNode() {
   const topology = sampleTopology();
@@ -13,9 +13,9 @@ function singleNode() {
   };
 }
 
-async function open(page: Page, topology = sampleTopology()) {
+async function open(page: Page, topology = sampleTopology(), peers: Parameters<typeof mockTopology>[2] = samplePeers()) {
   await mockHub(page, "online-ready");
-  const mock = await mockTopology(page, topology);
+  const mock = await mockTopology(page, topology, peers);
   await page.goto("/#/topology");
   return mock;
 }
@@ -38,6 +38,8 @@ test.describe("phone", () => {
     await expect(page.getByRole("heading", { level: 2 })).toHaveText([
       /^This computer/,
       /laptop \/ aa:bb:cc:dd:ee:02/,
+      "desk",
+      "nas",
     ]);
     await expect(page.getByTestId("topology-frame-pi")).toHaveCount(0);
     await expect(page.getByText("Raspberry Pi")).toHaveCount(0);
@@ -90,10 +92,28 @@ test.describe("phone", () => {
   });
 
   test("a single node shows only its own frame", async ({ page }) => {
-    await open(page, singleNode());
+    await open(page, singleNode(), []);
     await expect(page.getByRole("heading", { level: 2 })).toHaveText([/^This computer/]);
     await expect(page.getByTestId("topology-frame-pi")).toHaveCount(0);
     await expect(page.getByText("Pair a computer first")).toHaveCount(0);
+  });
+
+  test("lists the owner's other nodes after this computer, read-only", async ({ page }) => {
+    await open(page, singleNode());
+    await expect(page.getByRole("heading", { level: 2 })).toHaveText([/^This computer/, "desk", "nas"]);
+    await expect(page.getByTestId("peer-state-nas.tail1.ts.net")).toContainText("Off · last seen 2 hours ago");
+    await expect(page.getByTestId("peer-state-desk.tail1.ts.net")).toHaveCount(0);
+    const desk = page.getByTestId("topology-peer-desk.tail1.ts.net");
+    await expect(desk).toContainText("Codex");
+    await expect(desk).toContainText("May operate");
+    await expect(desk.getByRole("button")).toHaveCount(0);
+    await expect(page.getByTestId("peer-open-desk.tail1.ts.net")).toHaveAttribute("href", "https://desk.tail1.ts.net:8443/#/topology");
+  });
+
+  test("a failed peers request still shows this computer without an error", async ({ page }) => {
+    await open(page, singleNode(), 500);
+    await expect(page.getByRole("heading", { level: 2 })).toHaveText([/^This computer/]);
+    await expect(page.getByRole("alert")).toHaveCount(0);
   });
 });
 
@@ -209,6 +229,46 @@ test.describe("desktop", () => {
     await drag(page, page.getByTestId("model-handle-a2"), page.getByTestId("model-target-e1"));
     await expect(page.getByRole("alert")).toHaveText("Using a model on another computer is not supported yet.");
     expect(mock.agentPuts).toEqual([]);
+  });
+
+  test("shows the owner's other nodes as read-only frames", async ({ page }) => {
+    const mock = await open(page, singleNode());
+    const desk = page.getByTestId("topology-peer-desk.tail1.ts.net");
+    await expect(desk).toContainText("desk");
+    await expect(desk).toContainText("Codex");
+    await expect(desk).toContainText("Ollama");
+    await expect(desk).toContainText("May operate");
+    await expect(desk.locator(".react-flow__handle")).toHaveCount(0);
+    await expect(page.getByTestId("peer-state-nas.tail1.ts.net")).toContainText("Off · last seen 2 hours ago");
+    const link = page.getByTestId("peer-open-desk.tail1.ts.net");
+    await expect(link).toHaveText("Open on desk");
+    await expect(link).toHaveAttribute("href", "https://desk.tail1.ts.net:8443/#/topology");
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", "noopener");
+    await drag(page, desk.getByText("Codex"), page.getByTestId("topology-frame-1"));
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(mock.agentPuts).toEqual([]);
+  });
+
+  for (const [name, peers] of [["no peers", []], ["a failed peers request", 500]] satisfies [string, Parameters<typeof mockTopology>[2]][]) {
+    test(`${name} shows only this computer`, async ({ page }) => {
+      await open(page, singleNode(), peers);
+      await expect(page.getByTestId("topology-frame-1")).toBeVisible();
+      await expect(page.locator("[data-testid^='topology-peer-']")).toHaveCount(0);
+      await expect(page.getByRole("alert")).toHaveCount(0);
+    });
+  }
+
+  test("moving a peer frame saves its position under the peer key", async ({ page }) => {
+    const mock = await open(page, singleNode());
+    const header = page.getByTestId("topology-peer-desk.tail1.ts.net").locator(".topology-frame-header");
+    const box = (await header.boundingBox())!;
+    await page.mouse.move(box.x + 40, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 60, box.y + 80, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(() => mock.layoutPuts.length).toBe(1);
+    expect(Object.keys(mock.layoutPuts[0].positions)).toEqual(["peer:desk.tail1.ts.net"]);
   });
 
   test("moving a frame saves its position", async ({ page }) => {
