@@ -28,8 +28,7 @@ jobs:
             exit 1
           fi
       - run: bash scripts/dev.sh test
-      - run: bash packaging/pi/install_test.sh
+      - run: bash -n packaging/linux/install.sh
       - run: npx --prefix web playwright install --with-deps chromium
       - run: bash scripts/dev.sh e2e
-      - run: bash scripts/dev.sh build-hub
-      - run: bash scripts/dev.sh build-agent
+      - run: bash scripts/dev.sh build
