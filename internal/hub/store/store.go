@@ -59,6 +59,9 @@ var controlGrantsMigration string
 //go:embed migrations/0014_graph_layout.sql
 var graphLayoutMigration string
 
+//go:embed migrations/0015_peer_cache.sql
+var peerCacheMigration string
+
 type Store struct {
 	DB     *sql.DB
 	path   string
@@ -148,7 +151,7 @@ func (s *Store) initialize() error {
 	case 8:
 	case 9:
 	case 10:
-	case 11, 12, 13, 14:
+	case 11, 12, 13, 14, 15:
 	default:
 		return fmt.Errorf("unsupported schema version: %d", version)
 	}
@@ -249,6 +252,14 @@ func (s *Store) initialize() error {
 			return fmt.Errorf("apply graph layout migration: %w", err)
 		}
 		if _, err := tx.Exec("PRAGMA user_version = 14"); err != nil {
+			return err
+		}
+	}
+	if version < 15 {
+		if _, err := tx.Exec(peerCacheMigration); err != nil {
+			return fmt.Errorf("apply peer cache migration: %w", err)
+		}
+		if _, err := tx.Exec("PRAGMA user_version = 15"); err != nil {
 			return err
 		}
 	}

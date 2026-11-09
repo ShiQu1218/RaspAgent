@@ -19,7 +19,7 @@ func TestMigrationsAreIdempotent(t *testing.T) {
 			t.Fatalf("journal mode = %q, error = %v", mode, err)
 		}
 		var version int
-		if err := s.DB.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 14 {
+		if err := s.DB.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 15 {
 			t.Fatalf("schema version = %d, error = %v", version, err)
 		}
 		if err := s.Close(); err != nil {
@@ -166,7 +166,7 @@ func TestCaptureSettingsUpgradeFromEleven(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.DB.Exec(`INSERT INTO file_shares VALUES(1,'[]'); DROP TABLE capture_settings; DROP TABLE control_grants; DROP TABLE graph_layout; ALTER TABLE ai_clients DROP COLUMN computer_id; ALTER TABLE ai_clients DROP COLUMN agent_id; PRAGMA user_version=11;`); err != nil {
+	if _, err = s.DB.Exec(`INSERT INTO file_shares VALUES(1,'[]'); DROP TABLE capture_settings; DROP TABLE control_grants; DROP TABLE graph_layout; DROP TABLE IF EXISTS peer_cache; ALTER TABLE ai_clients DROP COLUMN computer_id; ALTER TABLE ai_clients DROP COLUMN agent_id; PRAGMA user_version=11;`); err != nil {
 		s.Close()
 		t.Fatal(err)
 	}
