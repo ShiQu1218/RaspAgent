@@ -721,6 +721,25 @@ type PcStatus struct {
 // PcStatusUpdateTarget Which side needs updating when state is incompatible.
 type PcStatusUpdateTarget string
 
+// Peer defines model for Peer.
+type Peer struct {
+	DnsName string `json:"dnsName"`
+
+	// FetchedAt When topology was last fetched; absent only if never.
+	FetchedAt *time.Time `json:"fetchedAt,omitempty"`
+
+	// Name Short host name, the first label of dnsName.
+	Name string `json:"name"`
+	Os   string `json:"os"`
+
+	// State online: fetched just now. offline: Tailscale reports the device off. unreachable: the device is on but its node did not answer.
+	State    string    `json:"state"`
+	Topology *Topology `json:"topology,omitempty"`
+
+	// Url https://<dnsName>:<port>
+	Url string `json:"url"`
+}
+
 // PolicyDecision defines model for PolicyDecision.
 type PolicyDecision string
 

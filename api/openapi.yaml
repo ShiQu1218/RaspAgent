@@ -88,6 +88,20 @@ paths:
       responses:
         "204": { description: Layout saved }
         default: { $ref: "#/components/responses/Error" }
+  /peers:
+    get:
+      operationId: listPeers
+      x-op-class: read
+      description: Human owner only. The owner's other RaspAgent nodes with their latest topology, read-only. A node that is off keeps its last cached topology.
+      responses:
+        "200":
+          description: Peer nodes in name order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Peer" }
+        default: { $ref: "#/components/responses/Error" }
   /computers:
     get:
       operationId: listComputers
@@ -1264,6 +1278,19 @@ components:
         kind: { type: string, enum: [high-risk-without-approval] }
         agentId: { type: string }
         computerId: { type: integer, format: int64 }
+    Peer:
+      type: object
+      required: [name, dnsName, url, os, state]
+      properties:
+        name: { type: string, description: "Short host name, the first label of dnsName." }
+        dnsName: { type: string }
+        url: { type: string, description: "https://<dnsName>:<port>" }
+        os: { type: string }
+        state:
+          type: string
+          description: "online: fetched just now. offline: Tailscale reports the device off. unreachable: the device is on but its node did not answer."
+        fetchedAt: { type: string, format: date-time, description: "When topology was last fetched; absent only if never." }
+        topology: { $ref: "#/components/schemas/Topology" }
     Topology:
       type: object
       required: [computers, assistants, models, grants, layout]

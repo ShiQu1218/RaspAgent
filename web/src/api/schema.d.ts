@@ -76,6 +76,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/peers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Human owner only. The owner's other RaspAgent nodes with their latest topology, read-only. A node that is off keeps its last cached topology. */
+        get: operations["listPeers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/computers": {
         parameters: {
             query?: never;
@@ -1140,6 +1157,22 @@ export interface components {
             /** Format: int64 */
             computerId: number;
         };
+        Peer: {
+            /** @description Short host name, the first label of dnsName. */
+            name: string;
+            dnsName: string;
+            /** @description https://<dnsName>:<port> */
+            url: string;
+            os: string;
+            /** @description online: fetched just now. offline: Tailscale reports the device off. unreachable: the device is on but its node did not answer. */
+            state: string;
+            /**
+             * Format: date-time
+             * @description When topology was last fetched; absent only if never.
+             */
+            fetchedAt?: string;
+            topology?: components["schemas"]["Topology"];
+        };
         Topology: {
             computers: components["schemas"]["TopologyComputer"][];
             assistants: components["schemas"]["Agent"][];
@@ -1728,6 +1761,27 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listPeers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Peer nodes in name order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Peer"][];
+                };
             };
             default: components["responses"]["Error"];
         };
