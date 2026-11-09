@@ -5,12 +5,15 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"regexp"
 	"strconv"
 
 	"github.com/ShiQu1218/RaspAgent/internal/hub/grants"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
 )
+
+var remoteAgentID = regexp.MustCompile(`^[A-Za-z0-9]{1,64}$`)
 
 func registerGrants(mux *http.ServeMux, deps Deps, runner *ops.Runner) {
 	repo := grants.Repository{DB: deps.Store.DB}
@@ -75,6 +78,51 @@ func registerGrants(mux *http.ServeMux, deps Deps, runner *ops.Runner) {
 		}
 		agent := r.PathValue("agentId")
 		_, ok := run(w, r, "grant_delete", map[string]any{"agentId": agent, "computerId": id}, func(ctx context.Context) (any, error) { return nil, repo.Delete(ctx, agent, id) })
+		if ok {
+			w.WriteHeader(204)
+		}
+	})
+	mux.HandleFunc("PUT /api/v1/remote-grants/{peer}/{agentId}", func(w http.ResponseWriter, r *http.Request) {
+		peer := r.PathValue("peer")
+		if !grants.ValidPeerName(peer) {
+			identity.Error(w, 400, "invalid_peer", "A valid peer MagicDNS name is required")
+			return
+		}
+		agent := r.PathValue("agentId")
+		if !remoteAgentID.MatchString(agent) {
+			identity.Error(w, 400, "invalid_agent", "A valid agent ID is required")
+			return
+		}
+		var body struct {
+			Policy ops.Policy `json:"policy"`
+		}
+		if err := decodeAI(w, r, &body); err != nil {
+			identity.Error(w, 400, "invalid_policy", "A valid policy is required")
+			return
+		}
+		value, ok := run(w, r, "remote_grant_set", map[string]any{"peer": peer, "agentId": agent, "policy": body.Policy}, func(ctx context.Context) (any, error) {
+			if err := repo.SetRemote(ctx, peer, agent, body.Policy); err != nil {
+				return nil, err
+			}
+			policy, _ := ops.NormalizePolicy(body.Policy)
+			return grants.RemoteGrant{Peer: peer, AgentID: agent, Policy: policy}, nil
+		})
+		if ok {
+			pairingJSON(w, 200, value)
+		}
+	})
+	mux.HandleFunc("DELETE /api/v1/remote-grants/{peer}/{agentId}", func(w http.ResponseWriter, r *http.Request) {
+		peer := r.PathValue("peer")
+		if !grants.ValidPeerName(peer) {
+			identity.Error(w, 400, "invalid_peer", "A valid peer MagicDNS name is required")
+			return
+		}
+		agent := r.PathValue("agentId")
+		if !remoteAgentID.MatchString(agent) {
+			identity.Error(w, 400, "invalid_agent", "A valid agent ID is required")
+			return
+		}
+		_, ok := run(w, r, "remote_grant_delete", map[string]any{"peer": peer, "agentId": agent}, func(ctx context.Context) (any, error) { return nil, repo.DeleteRemote(ctx, peer, agent) })
 		if ok {
 			w.WriteHeader(204)
 		}

@@ -179,6 +179,10 @@ func readTopology(ctx context.Context, deps Deps) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	remoteGrants, err := (grants.Repository{DB: db}).ListRemote(ctx)
+	if err != nil {
+		return nil, err
+	}
 	layout := map[string]position{}
 	layoutRows, err := db.QueryContext(ctx, "SELECT node_key,x,y FROM graph_layout")
 	if err != nil {
@@ -204,5 +208,5 @@ func readTopology(ctx context.Context, deps Deps) (map[string]any, error) {
 			break
 		}
 	}
-	return map[string]any{"computers": computers, "assistants": assistants, "models": models, "grants": grantList, "layout": layout, "finding": finding}, nil
+	return map[string]any{"computers": computers, "assistants": assistants, "models": models, "grants": grantList, "remoteGrants": remoteGrants, "layout": layout, "finding": finding}, nil
 }

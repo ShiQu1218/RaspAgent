@@ -45,7 +45,7 @@ PRAGMA user_version=12;`); err != nil {
 	}
 	defer s.Close()
 	var version int
-	if err := s.DB.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 15 {
+	if err := s.DB.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 16 {
 		t.Fatalf("user version: %d %v", version, err)
 	}
 	for _, check := range []struct {

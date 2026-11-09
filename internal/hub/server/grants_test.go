@@ -99,3 +99,64 @@ func TestGrantsRefuseNonOwnerHuman(t *testing.T) {
 		}
 	}
 }
+
+func TestRemoteGrantsServerAndTopology(t *testing.T) {
+	h, _ := grantHandler(t)
+	body := `{"policy":{"read":"allow","control":"deny","high-risk":"approve","engine-config":"deny"}}`
+
+	// Empty topology has remoteGrants: [].
+	w := setupRequest(h, "owner@example.com", "GET", "/api/v1/topology", "")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"remoteGrants":[]`) {
+		t.Fatalf("initial topology: %d %s", w.Code, w.Body)
+	}
+
+	// Owner PUT -> 200 body RemoteGrant.
+	w = setupRequest(h, "owner@example.com", "PUT", "/api/v1/remote-grants/desk.tail1.ts.net/remote1", body)
+	if w.Code != 200 {
+		t.Fatalf("PUT remote grant: %d %s", w.Code, w.Body)
+	}
+	var rg grants.RemoteGrant
+	if err := json.Unmarshal(w.Body.Bytes(), &rg); err != nil || rg.Peer != "desk.tail1.ts.net" || rg.AgentID != "remote1" || rg.Policy[ops.Control] != ops.Deny || rg.Policy[ops.PermissionAdmin] != ops.Deny {
+		t.Fatalf("PUT body: %+v %v", rg, err)
+	}
+
+	// Topology contains remoteGrants.
+	w = setupRequest(h, "owner@example.com", "GET", "/api/v1/topology", "")
+	if w.Code != 200 {
+		t.Fatalf("GET topology: %d %s", w.Code, w.Body)
+	}
+	var topo struct {
+		RemoteGrants []grants.RemoteGrant `json:"remoteGrants"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &topo); err != nil || len(topo.RemoteGrants) != 1 || topo.RemoteGrants[0].Peer != "desk.tail1.ts.net" || topo.RemoteGrants[0].AgentID != "remote1" {
+		t.Fatalf("topology remoteGrants: %+v %v", topo.RemoteGrants, err)
+	}
+
+	// Bad peer -> 400 invalid_peer.
+	for _, badPeer := range []string{"Desk.ts.net", "desk", "-bad.ts.net"} {
+		w = setupRequest(h, "owner@example.com", "PUT", "/api/v1/remote-grants/"+badPeer+"/remote1", body)
+		if w.Code != 400 || !strings.Contains(w.Body.String(), "invalid_peer") {
+			t.Fatalf("bad peer %q PUT: %d %s", badPeer, w.Code, w.Body)
+		}
+		w = setupRequest(h, "owner@example.com", "DELETE", "/api/v1/remote-grants/"+badPeer+"/remote1", "")
+		if w.Code != 400 || !strings.Contains(w.Body.String(), "invalid_peer") {
+			t.Fatalf("bad peer %q DELETE: %d %s", badPeer, w.Code, w.Body)
+		}
+	}
+
+	// Bad agentId -> 400.
+	for _, badAgent := range []string{"bad_id", "bad-id", strings.Repeat("a", 65)} {
+		w = setupRequest(h, "owner@example.com", "PUT", "/api/v1/remote-grants/desk.tail1.ts.net/"+badAgent, body)
+		if w.Code != 400 {
+			t.Fatalf("bad agent %q PUT: %d %s", badAgent, w.Code, w.Body)
+		}
+	}
+
+	// DELETE existing -> 204, DELETE missing -> 404.
+	if w = setupRequest(h, "owner@example.com", "DELETE", "/api/v1/remote-grants/desk.tail1.ts.net/remote1", ""); w.Code != 204 {
+		t.Fatalf("DELETE remote grant: %d %s", w.Code, w.Body)
+	}
+	if w = setupRequest(h, "owner@example.com", "DELETE", "/api/v1/remote-grants/desk.tail1.ts.net/remote1", ""); w.Code != 404 {
+		t.Fatalf("DELETE missing remote grant: %d %s", w.Code, w.Body)
+	}
+}

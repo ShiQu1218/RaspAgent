@@ -65,7 +65,7 @@ func (r Repository) Set(ctx context.Context, agentID string, computerID int64, p
 			return err
 		}
 		// Live tasks of this assistant follow the edited grant immediately.
-		_, err = tx.ExecContext(ctx, "UPDATE ai_clients SET policy=? WHERE agent_id=? AND computer_id=?", string(raw), agentID, computerID)
+		_, err = tx.ExecContext(ctx, "UPDATE ai_clients SET policy=? WHERE agent_id=? AND computer_id=? AND peer IS NULL", string(raw), agentID, computerID)
 		return err
 	})
 }
@@ -77,10 +77,10 @@ func (r Repository) Delete(ctx context.Context, agentID string, computerID int64
 			return err
 		}
 		// Revoke live task clients the same way PolicyDecider.Revoke does.
-		if _, err := tx.ExecContext(ctx, "UPDATE approvals SET decision='deny' WHERE decision='pending' AND client_id IN (SELECT id FROM ai_clients WHERE agent_id=? AND computer_id=?)", agentID, computerID); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE approvals SET decision='deny' WHERE decision='pending' AND client_id IN (SELECT id FROM ai_clients WHERE agent_id=? AND computer_id=? AND peer IS NULL)", agentID, computerID); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, "DELETE FROM ai_clients WHERE agent_id=? AND computer_id=?", agentID, computerID)
+		_, err = tx.ExecContext(ctx, "DELETE FROM ai_clients WHERE agent_id=? AND computer_id=? AND peer IS NULL", agentID, computerID)
 		return err
 	})
 }
