@@ -64,6 +64,8 @@ function Editor({ data, error, reload }: TopologyState) {
   const [toast, setToast] = useState<string | null>(null);
   const [open, setOpen] = useState<LinkRef | null>(null);
   const [removing, setRemoving] = useState<LinkRef | null>(null);
+  // A drop on another frame changes where a command runs, so it waits for confirmation.
+  const [moving, setMoving] = useState<{ key: string; frame: string } | null>(null);
   const pending = useRef<Record<string, XY>>({});
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const graph = useMemo(() => (data ? buildGraph(data, { ...data.layout, ...positions }, t.pi) : null), [data, positions, t.pi]);
@@ -166,7 +168,7 @@ function Editor({ data, error, reload }: TopologyState) {
     const parent = graph.frames.find((f) => f.key === node.parentId)!;
     const target = frameAt(graph, parent.x + node.position.x + CARD_W / 2, parent.y + node.position.y + 20);
     if (!target || target.key === node.parentId) setNodes(graph.nodes);
-    else void moveCard(node.id, target.key);
+    else setMoving({ key: node.id, frame: target.key });
   };
 
   const isValidConnection = (c: Edge | Connection) => {
@@ -331,6 +333,17 @@ function Editor({ data, error, reload }: TopologyState) {
           </aside>
         )}
       </div>
+      {moving && (() => {
+        const name = (assistantOf(moving.key) ?? modelOf(moving.key))?.name ?? "";
+        const computer = data.computers.find((c) => `computer:${c.id}` === moving.frame);
+        const target = computer ? computerLabel(computer) : t.pi;
+        const cancel = () => { setMoving(null); setNodes(graph.nodes); };
+        return (
+          <ConfirmDialog title={fill(s.moveTitle, { name, target })} confirmLabel={s.move} onCancel={cancel} onConfirm={() => { setMoving(null); void moveCard(moving.key, moving.frame); }}>
+            <p>{fill(s.moveBody, { target })}</p>
+          </ConfirmDialog>
+        );
+      })()}
       {removing && confirming && (
         <ConfirmDialog title={s.removeLink} confirmLabel={s.removeLink} danger onCancel={() => setRemoving(null)} onConfirm={() => { setRemoving(null); remove(removing); }}>
           <p>{fill(s.removeLinkBody, { link: confirming.title })}</p>

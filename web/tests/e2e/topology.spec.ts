@@ -126,11 +126,25 @@ test.describe("desktop", () => {
     const mock = await open(page);
     const before = mock.fetches;
     await drag(page, page.getByTestId("card-assistant-a1"), page.getByTestId("topology-frame-2"));
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("Its start command will run on");
+    expect(mock.agentPuts).toHaveLength(0);
+    await dialog.getByRole("button", { name: "Move" }).click();
     await expect.poll(() => mock.agentPuts.length).toBe(1);
     expect(mock.agentPuts[0]).toMatchObject({ path: "/api/v1/agents/a1", computer: null, body: { name: "Claude Code", host: "pc", computerId: 2, engineId: "e1", confirmed: true } });
     await expect.poll(() => mock.fetches).toBeGreaterThan(before);
     await expect(page.getByTestId("topology-frame-2").getByTestId("card-assistant-a1")).toHaveCount(0);
     await expect(page.getByTestId("card-assistant-a1")).toBeVisible();
+  });
+
+  test("cancelling a move sends nothing and puts the card back", async ({ page }) => {
+    const mock = await open(page);
+    const card = page.getByTestId("card-assistant-a1");
+    const start = (await card.boundingBox())!;
+    await drag(page, card, page.getByTestId("topology-frame-2"));
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+    await expect.poll(async () => (await card.boundingBox())!.x).toBeCloseTo(start.x, 0);
+    expect(mock.agentPuts).toHaveLength(0);
   });
 
   test("a busy assistant returns to its frame with the server message", async ({ page }) => {
@@ -139,6 +153,7 @@ test.describe("desktop", () => {
     const card = page.getByTestId("card-assistant-a1");
     const start = (await card.boundingBox())!;
     await drag(page, card, page.getByTestId("topology-frame-2"));
+    await page.getByRole("dialog").getByRole("button", { name: "Move" }).click();
     await expect(page.getByRole("alert")).toHaveText("This assistant is working. End its task first.");
     await expect.poll(async () => (await card.boundingBox())!.x).toBeCloseTo(start.x, 0);
   });

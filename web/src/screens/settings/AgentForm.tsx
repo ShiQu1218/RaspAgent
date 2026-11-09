@@ -33,7 +33,7 @@ function toEnv(rows: EnvRow[]): Record<string, string> {
   );
 }
 
-function toDefinition(draft: Definition, rows: EnvRow[]): Definition {
+export function toDefinition(draft: Definition, rows: EnvRow[]): Definition {
   const env = toEnv(rows);
   return {
     name: draft.name,
@@ -43,6 +43,9 @@ function toDefinition(draft: Definition, rows: EnvRow[]): Definition {
     ...(draft.attachmentFolder ? { attachmentFolder: draft.attachmentFolder } : {}),
     ...(draft.reasoningParameter ? { reasoningParameter: draft.reasoningParameter } : {}),
     ...(Object.keys(env).length ? { localModelEnv: env } : {}),
+    // Set on the topology screen; the form must carry them through or a save would clear them.
+    ...(draft.host === "pc" && draft.computerId ? { computerId: draft.computerId } : {}),
+    ...(draft.engineId ? { engineId: draft.engineId } : {}),
   };
 }
 
