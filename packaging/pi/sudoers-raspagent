@@ -1,2 +1,0 @@
-# The Hub may run processes only as raspagent-exec, never as root or any other user.
-raspagent ALL=(raspagent-exec) NOPASSWD: ALL

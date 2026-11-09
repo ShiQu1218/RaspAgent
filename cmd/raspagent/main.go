@@ -267,3 +267,43 @@ func writeSecretFile(target string, data []byte) error {
 	}
 	return os.Rename(f.Name(), target)
 }
+
+const (
+	serviceLogMaxBytes  = 5 << 20
+	serviceLogKeepBytes = 1 << 20
+)
+
+func rotateServiceLog(path string) (*os.File, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return nil, err
+	}
+	if info, err := os.Stat(path); err == nil && info.Size() > serviceLogMaxBytes {
+		f, err := os.OpenFile(path, os.O_RDWR, 0600)
+		if err != nil {
+			return nil, err
+		}
+		tail := make([]byte, serviceLogKeepBytes)
+		if _, err := f.ReadAt(tail, info.Size()-serviceLogKeepBytes); err != nil {
+			_ = f.Close()
+			return nil, err
+		}
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			_ = f.Close()
+			return nil, err
+		}
+		if _, err := f.Write(tail); err != nil {
+			_ = f.Close()
+			return nil, err
+		}
+		if err := f.Truncate(serviceLogKeepBytes); err != nil {
+			_ = f.Close()
+			return nil, err
+		}
+		if err := f.Close(); err != nil {
+			return nil, err
+		}
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	return os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
+}

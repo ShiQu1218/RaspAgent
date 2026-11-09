@@ -6,62 +6,40 @@ Use a private website on a Raspberry Pi to wake, monitor and shut down a Windows
 
 **Hardware verification status:** installer flows end to end, release update and rollback on a real Pi, and Android browsers have not been verified on real hardware.
 
-Windows keeps the original `RaspberryAgent` service, task, pipe and directory identifiers, firewall rule name, and installer identity so upgrades preserve pairing and reuse the existing installation. The displayed product name is RaspAgent.
+Windows keeps the original `Raspberry Agent` installer identity and default directory so upgrades reuse the existing installation, while replacing the legacy `RaspberryAgent` service and helper task with `RaspAgent` and `RaspAgentHelper`.
 
 ## Requirements
 
-- Raspberry Pi 5 with a 64-bit Debian-based system for the Hub. The image build uses Raspberry Pi OS Bookworm arm64.
-- A Windows x64 PC and a phone with a browser.
-- Tailscale installed and signed in on every device, on the same tailnet (your private Tailscale network).
-- The Pi and PC on the same LAN. The PC needs wired Ethernet and BIOS/UEFI support for Wake-on-LAN; Wi-Fi wake is not supported.
-- The Pi installer/image and Windows installer bundle a private Node.js LTS runtime with `npx` for the Claude Code ACP adapter; no manual Node.js installation is needed. A missing Claude Code CLI is installed automatically on first use; sign in there when using its own service.
-- Install other model servers or agents you want to use separately. None is required for power, monitoring or file transfer.
+- Any Linux (`amd64` or `arm64`, including a Raspberry Pi) or Windows x64 computer, and a phone or browser on the same tailnet.
+- Tailscale installed and signed in on every device, on the same tailnet, with MagicDNS and HTTPS certificates enabled in the Tailscale admin console.
+- The Windows installer bundles a private Node.js LTS runtime with `npx` for the Claude Code ACP adapter; no manual Node.js installation is needed on Windows. A missing Claude Code CLI is installed automatically on first use; sign in there when using its own service.
+- Install other model servers or agents you want to use separately.
 
-## Install the Pi Hub
+## Install on Linux
 
 Release filenames below match the [release workflow](.github/workflows/release.yml). It creates drafts; assets are available to users only after a maintainer publishes a release. Download from [Releases](https://github.com/ShiQu1218/RaspAgent/releases) and check `SHA256SUMS` before running downloaded software.
 
-### New Pi
-
-1. Download `raspagent-hub.img.xz` and write it with Raspberry Pi Imager.
-2. On the card's boot partition, create a plain text file named `raspagent-authkey` containing your Tailscale auth key. Linux mounts this partition at `/boot/firmware`.
-3. Boot the Pi. `packaging/pi/firstboot.sh` removes the key file before attempting to join Tailscale, then publishes the Hub with Tailscale Serve. A failed join needs a new key file. SSH is disabled in the image build.
-
-The scripts do not read a Tailscale auth key from Imager customization fields; use the file above.
-
-### Existing Pi
-
-Use a terminal on the Pi. Download `install.sh` from the release, inspect it, and install and sign in to Tailscale before running it:
+Install and sign in to Tailscale, then run [packaging/linux/install.sh](packaging/linux/install.sh) as root with `--user <name>` set to the local account that should own and run the node:
 
 ```sh
 sudo tailscale up
-sudo bash install.sh
+sudo bash install.sh --user "$USER"
 ```
 
-The actual script is [packaging/pi/install.sh](packaging/pi/install.sh). It can install Tailscale if missing, but completing setup requires Tailscale to be signed in. In that case, run `sudo tailscale up`, then finish with:
-
-```sh
-sudo bash /usr/local/lib/raspagent/install.sh --finish
-```
-
-The installer downloads the Hub and service files, checks downloaded assets against release checksums, creates service accounts, and publishes `/run/raspagent/hub.sock` through `tailscale serve --bg`. Configuration is in `/etc/raspagent/hub.yaml`.
+`install.sh --user <name>` copies the `raspagent` binary (`raspagent-linux-amd64` or `raspagent-linux-arm64`) to `/usr/local/bin/raspagent`, writes `/etc/raspagent/node.yaml` with `data_dir: /var/lib/raspagent` owned by `<name>`, runs `tailscale set --operator=<name>`, installs and starts [packaging/linux/raspagent.service](packaging/linux/raspagent.service), and prints the site URL (`https://<DNSName>:8443`). It refuses to run without root or when `tailscale status` fails.
 
 ## First run and Windows installation
 
-Open the HTTPS URL printed by the Pi installer, such as `https://<your-pi>.tailnet.ts.net`, from a device connected to Tailscale.
-
-The first visit has four steps: create the owner, connect your computer (installer, Raspberry Pi address and pairing code), test wake, then optionally add an AI assistant. Pairing advances automatically. Wake troubleshooting stays closed until requested or wake fails. Leave and resume from the drawer in the same browser. Folders, local models and external AI access live in Settings.
+Open the HTTPS URL for the node, such as `https://<your-node>.<tailnet>.ts.net:8443`, from a device connected to Tailscale under the owner login. Only the tailnet owner (or `owner_login` in `node.yaml` on a tagged device) is accepted.
 
 The Windows installer is built from [packaging/windows/setup.iss](packaging/windows/setup.iss):
 
-1. Install and sign in to Tailscale on the PC.
+1. Install and sign in to Tailscale on the PC, and ensure MagicDNS and HTTPS certificates are enabled on your tailnet.
 2. Download and run `RaspAgentSetup.exe` from the release. Administrator rights are required.
 3. For an unsigned installer, Windows SmartScreen may show “Windows protected your PC.” After checking the download source and checksum, use **More info → Run anyway** if you trust it. Do not disable SmartScreen globally.
-4. Enter the Hub HTTPS URL without a port and a current pairing code. The wizard's pairing step shows both.
-5. Choose whether to keep Tailscale running at the Windows login screen and whether to enable network adapter wake and disable Fast Startup. Both changes require your consent. BIOS settings remain manual.
-6. Sign out and back in to start the session helper registered by the installer. Engines, PC agents, commands and clipboard operations need a signed-in user.
-
-Pairing codes last 10 minutes, work once, and are invalidated after five failed attempts. The installer supports retrying with a new code. See [troubleshooting](docs/troubleshooting.md).
+4. Choose whether to keep Tailscale running at the Windows login screen (`tailscale set --unattended`) and whether to enable network adapter wake and disable Fast Startup. Both changes require your consent. BIOS settings remain manual.
+5. The installer stops and removes the old `RaspberryAgent` service and `RaspberryAgentHelper` scheduled task if present, installs `raspagent.exe`, registers and starts the `RaspAgent` service (automatic start, `LocalSystem`) and `RaspAgentHelper` logon task, and writes `%ProgramData%\RaspAgent\node.yaml` (`data_dir: C:\ProgramData\RaspAgent\data`) if it does not exist yet. Service logs are written to `%ProgramData%\RaspAgent\node.log`. No Hub URL or pairing code is requested.
+6. Sign out and back in if needed to start the session helper registered by the installer. Engines, PC agents, commands and clipboard operations need a signed-in user. See [troubleshooting](docs/troubleshooting.md).
 
 ## Add engines and agents on the website
 

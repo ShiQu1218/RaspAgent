@@ -151,7 +151,7 @@ func Supervise(ctx context.Context) error {
 	}, func(ctx context.Context) error {
 		run, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
-		return exec.CommandContext(run, filepath.Join(os.Getenv("SystemRoot"), "System32", "schtasks.exe"), "/Run", "/TN", "RaspberryAgentHelper").Run()
+		return exec.CommandContext(run, filepath.Join(os.Getenv("SystemRoot"), "System32", "schtasks.exe"), "/Run", "/TN", "RaspAgentHelper").Run()
 	})
 	return nil
 }

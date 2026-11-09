@@ -19,7 +19,7 @@
   </Settings>
   <Actions Context="User">
     <Exec>
-      <Command>%ProgramFiles%\RaspberryAgent\raspagent-agent.exe</Command>
+      <Command>%ProgramFiles%\RaspberryAgent\raspagent.exe</Command>
       <Arguments>helper</Arguments>
     </Exec>
   </Actions>

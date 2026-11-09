@@ -1,8 +1,8 @@
 #Requires -RunAsAdministrator
 # Install-time helper for RaspAgentSetup.exe. Run elevated.
-#   -Action Stop        stop the service and any running helper (they lock the binary)
-#   -Action Register    create the service, logon task and firewall rule; optional -Unattended
-#   -Action Start       start the service
+#   -Action Stop        stop the old and new services and any running helper (they lock the binary)
+#   -Action Register    remove legacy service/task, write node.yaml, create RaspAgent service, logon task and firewall rule; optional -Unattended
+#   -Action Start       start the service and helper task
 #   -Action Unregister  remove all of the above
 param(
     [Parameter(Mandatory)][ValidateSet('Stop', 'Register', 'Start', 'Unregister')][string]$Action,
@@ -10,20 +10,48 @@ param(
     [switch]$Unattended
 )
 $ErrorActionPreference = 'Stop'
-$ServiceName = 'RaspberryAgent'
-$TaskName = 'RaspberryAgentHelper'
-$FirewallName = 'Raspberry Agent (Tailscale)'
-$AgentPort = 8765
-$Exe = Join-Path $InstallDir 'raspagent-agent.exe'
+$OldServiceName = 'RaspberryAgent'
+$OldTaskName = 'RaspberryAgentHelper'
+$OldFirewallName = 'Raspberry Agent (Tailscale)'
+$ServiceName = 'RaspAgent'
+$TaskName = 'RaspAgentHelper'
+$FirewallName = 'RaspAgent (Tailscale)'
+$NodePort = 8443
+$Exe = Join-Path $InstallDir 'raspagent.exe'
+$ProgramDataDir = if ($env:ProgramData) { $env:ProgramData } else { 'C:\ProgramData' }
+$ConfigDir = Join-Path $ProgramDataDir 'RaspAgent'
+$ConfigPath = Join-Path $ConfigDir 'node.yaml'
+$DataDir = Join-Path $ConfigDir 'data'
 
 function Stop-Agent {
-    $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
-    if ($svc -and $svc.Status -ne 'Stopped') { Stop-Service -Name $ServiceName -Force }
-    Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue | Stop-ScheduledTask -ErrorAction SilentlyContinue
-    Get-Process -Name 'raspagent-agent' -ErrorAction SilentlyContinue | Stop-Process -Force
+    foreach ($svcName in @($OldServiceName, $ServiceName)) {
+        $svc = Get-Service -Name $svcName -ErrorAction SilentlyContinue
+        if ($svc -and $svc.Status -ne 'Stopped') { Stop-Service -Name $svcName -Force }
+    }
+    foreach ($task in @($OldTaskName, $TaskName)) {
+        Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue | Stop-ScheduledTask -ErrorAction SilentlyContinue
+    }
+    Get-Process -Name 'raspagent-agent', 'raspagent' -ErrorAction SilentlyContinue | Stop-Process -Force
     # Wait for the file lock to clear.
     $deadline = (Get-Date).AddSeconds(15)
-    while ((Get-Process -Name 'raspagent-agent' -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
+    while ((Get-Process -Name 'raspagent-agent', 'raspagent' -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 250
+    }
+}
+
+function Remove-LegacyAgent {
+    $oldSvc = Get-Service -Name $OldServiceName -ErrorAction SilentlyContinue
+    if ($oldSvc) {
+        if ($oldSvc.Status -ne 'Stopped') { Stop-Service -Name $OldServiceName -Force }
+        & sc.exe delete $OldServiceName | Out-Null
+    }
+    if (Get-ScheduledTask -TaskName $OldTaskName -ErrorAction SilentlyContinue) {
+        Stop-ScheduledTask -TaskName $OldTaskName -ErrorAction SilentlyContinue
+        Unregister-ScheduledTask -TaskName $OldTaskName -Confirm:$false -ErrorAction SilentlyContinue
+    }
+    Remove-NetFirewallRule -DisplayName $OldFirewallName -ErrorAction SilentlyContinue
+    $oldExe = Join-Path $InstallDir 'raspagent-agent.exe'
+    if (Test-Path $oldExe) { Remove-Item -LiteralPath $oldExe -Force -ErrorAction SilentlyContinue }
 }
 
 function Register-Agent {
@@ -33,21 +61,30 @@ function Register-Agent {
     if ($LASTEXITCODE -ne 0) { throw 'Bundled Node.js 22 or newer is required; run setup again' }
     & (Join-Path $nodeDir 'npx.cmd') --version
     if ($LASTEXITCODE -ne 0) { throw 'Bundled npx could not run; run setup again' }
-    if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {
-        & sc.exe config $ServiceName binPath= "`"$Exe`" service" start= auto DisplayName= 'RaspAgent' | Out-Null
-    } else {
-        & sc.exe create $ServiceName binPath= "`"$Exe`" service" start= auto DisplayName= 'RaspAgent' | Out-Null
+
+    Remove-LegacyAgent
+
+    New-Item -ItemType Directory -Path $ConfigDir -Force | Out-Null
+    New-Item -ItemType Directory -Path $DataDir -Force | Out-Null
+    if (-not (Test-Path $ConfigPath)) {
+        Set-Content -LiteralPath $ConfigPath -Value "data_dir: $DataDir" -Encoding UTF8
     }
-    if ($LASTEXITCODE -ne 0) { throw 'Could not create the RaspberryAgent service' }
+
+    if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {
+        & sc.exe config $ServiceName binPath= "`"$Exe`" service" start= auto obj= LocalSystem DisplayName= 'RaspAgent' | Out-Null
+    } else {
+        & sc.exe create $ServiceName binPath= "`"$Exe`" service" start= auto obj= LocalSystem DisplayName= 'RaspAgent' | Out-Null
+    }
+    if ($LASTEXITCODE -ne 0) { throw 'Could not create the RaspAgent service' }
 
     # Register-ScheduledTask -Xml rejects the UTF-8 declaration when given a string.
     $xml = (Get-Content -Raw -Encoding UTF8 (Join-Path $InstallDir 'helper-task.xml')) -replace '^\s*<\?xml[^>]*\?>', ''
     Register-ScheduledTask -TaskName $TaskName -Xml $xml -Force | Out-Null
 
-    # The Agent listens on its tailnet address only; the rule is limited to the Tailscale interface.
+    # The node listens on its tailnet address only; the rule is limited to the Tailscale interface.
     Remove-NetFirewallRule -DisplayName $FirewallName -ErrorAction SilentlyContinue
     New-NetFirewallRule -DisplayName $FirewallName -Direction Inbound -Action Allow -Protocol TCP `
-        -LocalPort $AgentPort -InterfaceAlias 'Tailscale' | Out-Null
+        -LocalPort $NodePort -InterfaceAlias 'Tailscale' | Out-Null
 
     if ($Unattended) {
         # Keeps the PC reachable at the login screen; only requested with the user's consent.
@@ -56,8 +93,14 @@ function Register-Agent {
     }
 }
 
+function Start-Agent {
+    Start-Service -Name $ServiceName
+    Start-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+}
+
 function Unregister-Agent {
     Stop-Agent
+    Remove-LegacyAgent
     if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) { & sc.exe delete $ServiceName | Out-Null }
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
     Remove-NetFirewallRule -DisplayName $FirewallName -ErrorAction SilentlyContinue
@@ -66,6 +109,6 @@ function Unregister-Agent {
 switch ($Action) {
     'Stop' { Stop-Agent }
     'Register' { Register-Agent }
-    'Start' { Start-Service -Name $ServiceName }
+    'Start' { Start-Agent }
     'Unregister' { Unregister-Agent }
 }

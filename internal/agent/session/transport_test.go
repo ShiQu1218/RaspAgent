@@ -38,7 +38,7 @@ func TestHelperLogonTask(t *testing.T) {
 	if err := xml.Unmarshal(data, &task); err != nil {
 		t.Fatal(err)
 	}
-	if task.Triggers.LogonTrigger == nil || !task.Triggers.LogonTrigger.Enabled || task.Principals.Principal.GroupId != "S-1-5-32-545" || task.Principals.Principal.RunLevel != "LeastPrivilege" || task.Settings.ExecutionTimeLimit != "PT0S" || task.Settings.DisallowStartIfOnBatteries || task.Actions.Exec.Arguments != "helper" || !strings.Contains(task.Actions.Exec.Command, "raspagent-agent.exe") {
+	if task.Triggers.LogonTrigger == nil || !task.Triggers.LogonTrigger.Enabled || task.Principals.Principal.GroupId != "S-1-5-32-545" || task.Principals.Principal.RunLevel != "LeastPrivilege" || task.Settings.ExecutionTimeLimit != "PT0S" || task.Settings.DisallowStartIfOnBatteries || task.Actions.Exec.Arguments != "helper" || !strings.Contains(task.Actions.Exec.Command, "raspagent.exe") {
 		t.Fatalf("%+v", task)
 	}
 }

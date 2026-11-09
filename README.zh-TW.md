@@ -6,62 +6,40 @@
 
 **實機驗證狀態：**安裝程式的完整流程、實體 Pi 上的版本更新與回復，以及 Android 瀏覽器，均尚未完成實機驗證。
 
-Windows 保留原有 `RaspberryAgent` 服務、排程、管線與目錄識別碼、防火牆規則名稱及安裝程式識別碼，讓升級沿用既有安裝與配對設定；產品顯示名稱為 RaspAgent。
+Windows 保留原有 `Raspberry Agent` 安裝程式識別碼與預設安裝目錄以沿用既有安裝，並在升級時移除舊版 `RaspberryAgent` 服務與 `RaspberryAgentHelper` 排程，改為安裝 `RaspAgent` 服務與 `RaspAgentHelper` 排程。
 
 ## 需求
 
-- Raspberry Pi 5，使用 64 位元 Debian 系統執行 Hub。映像檔建置使用 Raspberry Pi OS Bookworm arm64。
-- Windows x64 電腦，以及具備瀏覽器的手機。
-- 每台裝置都安裝並登入 Tailscale，加入同一個 tailnet（Tailscale 私人網路）。
-- Pi 與電腦位於同一個區域網路。電腦必須使用有線乙太網路，且 BIOS/UEFI 支援 Wake-on-LAN；不支援透過 Wi-Fi 喚醒。
-- Pi 安裝程式／映像檔與 Windows 安裝程式已附帶 Claude Code ACP 轉接器所需的專用 Node.js LTS／`npx`，不必手動安裝 Node.js。Claude Code CLI 若未安裝，首次使用時會自動安裝；使用自有服務時仍須登入。
-- 其他想使用的模型伺服器與 AI 助手須另行安裝。電源控制、監控與檔案傳輸不需要它們。
+- 執行 Linux（`amd64` 或 `arm64`，含 Raspberry Pi）或 Windows x64 的電腦，以及位於同一 tailnet 的手機或瀏覽器。
+- 每台裝置都安裝並登入 Tailscale，加入同一個 tailnet，並在 Tailscale 管理後台啟用 MagicDNS 與 HTTPS 憑證。
+- Windows 安裝程式已附帶 Claude Code ACP 轉接器所需的專用 Node.js LTS／`npx`，在 Windows 上不必手動安裝 Node.js。Claude Code CLI 若未安裝，首次使用時會自動安裝；使用自有服務時仍須登入。
+- 其他想使用的模型伺服器與 AI 助手須另行安裝。
 
-## 安裝 Pi Hub
+## 安裝於 Linux
 
 以下版本檔名均來自[發行工作流程](.github/workflows/release.yml)。工作流程只建立草稿；維護者發布版本後，使用者才能下載。請從 [Releases](https://github.com/ShiQu1218/RaspAgent/releases) 下載，並在執行前核對 `SHA256SUMS`。
 
-### 新的 Pi
-
-1. 下載 `raspagent-hub.img.xz`，以 Raspberry Pi Imager 寫入記憶卡。
-2. 在記憶卡的開機分割區建立純文字檔 `raspagent-authkey`，內容為你的 Tailscale 驗證金鑰。Linux 將此分割區掛載於 `/boot/firmware`。
-3. 啟動 Pi。`packaging/pi/firstboot.sh` 會先刪除金鑰檔，再嘗試加入 Tailscale，然後透過 Tailscale Serve 提供 Hub。若加入失敗，須重新放入金鑰檔。映像檔建置預設停用 SSH。
-
-腳本不會讀取 Imager 自訂欄位中的 Tailscale 驗證金鑰；請使用上述檔案。
-
-### 已有系統的 Pi
-
-在 Pi 的終端機操作。從發行版本下載並檢查 `install.sh`，先安裝並登入 Tailscale，再執行：
+請先安裝並登入 Tailscale，再以 root 權限執行 [packaging/linux/install.sh](packaging/linux/install.sh)，透過 `--user <name>` 指定執行節點的本機使用者帳號：
 
 ```sh
 sudo tailscale up
-sudo bash install.sh
+sudo bash install.sh --user "$USER"
 ```
 
-實際腳本為 [packaging/pi/install.sh](packaging/pi/install.sh)。若缺少 Tailscale，腳本可以安裝，但完成設定前仍須登入。遇到這種情況，執行 `sudo tailscale up`，再執行：
-
-```sh
-sudo bash /usr/local/lib/raspagent/install.sh --finish
-```
-
-安裝程式下載 Hub 與服務檔、核對下載資產的版本校驗碼、建立服務帳號，並使用 `tailscale serve --bg` 對外提供 `/run/raspagent/hub.sock`。設定檔位於 `/etc/raspagent/hub.yaml`。
+`install.sh --user <name>` 會將 `raspagent` 執行檔（`raspagent-linux-amd64` 或 `raspagent-linux-arm64`）複製到 `/usr/local/bin/raspagent`，建立擁有者為 `<name>` 的 `/var/lib/raspagent` 並寫入 `/etc/raspagent/node.yaml`（`data_dir: /var/lib/raspagent`），執行 `tailscale set --operator=<name>`，安裝並啟動 [packaging/linux/raspagent.service](packaging/linux/raspagent.service)，最後印出網站網址（`https://<DNSName>:8443`）。若未使用 root 或 `tailscale status` 失敗則會拒絕執行。
 
 ## 首次使用與 Windows 安裝
 
-從已連上 Tailscale 的裝置，開啟 Pi 安裝程式顯示的 HTTPS 網址，例如 `https://<your-pi>.tailnet.ts.net`。
-
-首次使用共有四步：建立擁有者、連接電腦（安裝程式、Raspberry Pi 位址與配對碼）、測試開機，再選擇是否新增 AI 助手。配對成功會自動前進。開機檢查清單只在測試失敗或主動展開時顯示。中途可先離開，再從同一瀏覽器的選單繼續。資料夾、本機模型與外部 AI 存取移至設定。
+從已連上 Tailscale 且登入為擁有者帳號的裝置，開啟節點的 HTTPS 網址，例如 `https://<your-node>.<tailnet>.ts.net:8443`。節點僅接受 tailnet 擁有者（或標籤裝置在 `node.yaml` 中指定的 `owner_login`）的請求。
 
 Windows 安裝程式由 [packaging/windows/setup.iss](packaging/windows/setup.iss) 建置：
 
-1. 在電腦安裝並登入 Tailscale。
+1. 在電腦安裝並登入 Tailscale，並確認 tailnet 已啟用 MagicDNS 與 HTTPS 憑證。
 2. 從發行版本下載並執行 `RaspAgentSetup.exe`，需要系統管理員權限。
 3. 未簽署的安裝程式可能觸發 Windows SmartScreen，顯示「Windows 已保護您的電腦」。確認下載來源與校驗碼，且信任此檔案後，可選擇「其他資訊 → 仍要執行」。不要全面停用 SmartScreen。
-4. 輸入不含連接埠的 Hub HTTPS 網址與有效配對碼。精靈的配對步驟會顯示這兩項。
-5. 選擇是否讓 Tailscale 在 Windows 登入畫面持續執行，以及是否啟用網卡喚醒並關閉快速啟動。兩項變更都需要你的同意。BIOS 設定仍須手動調整。
-6. 登出再登入，啟動安裝程式登記的工作階段輔助程式。本機模型、電腦上的AI 助手、指令與剪貼簿操作都需要已登入的使用者。
-
-配對碼有效期限為 10 分鐘，只能使用一次；失敗五次後失效。安裝程式允許輸入新碼重試。請參閱[疑難排解](docs/troubleshooting.md)。
+4. 選擇是否讓 Tailscale 在 Windows 登入畫面持續執行（`tailscale set --unattended`），以及是否啟用網卡喚醒並關閉快速啟動。兩項變更都需要你的同意。BIOS 設定仍須手動調整。
+5. 安裝程式若偵測到舊版 `RaspberryAgent` 服務與 `RaspberryAgentHelper` 排程工作，會先停止並刪除，接著安裝 `raspagent.exe`、建立並啟動 `RaspAgent` 服務（自動啟動、`LocalSystem`）與 `RaspAgentHelper` 登入排程，並在 `%ProgramData%\RaspAgent\node.yaml` 尚不存在時寫入設定（`data_dir: C:\ProgramData\RaspAgent\data`）。服務日誌寫入 `%ProgramData%\RaspAgent\node.log`。安裝過程不再詢問 Hub 網址或配對碼。
+6. 如有需要請登出再登入，以啟動安裝程式登記的工作階段輔助程式。本機模型、電腦上的 AI 助手、指令與剪貼簿操作都需要已登入的使用者。請參閱[疑難排解](docs/troubleshooting.md)。
 
 ## 從網站新增本機模型與AI 助手
 

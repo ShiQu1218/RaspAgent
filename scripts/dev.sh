@@ -22,17 +22,15 @@ case "${1:-}" in
   e2e)
     npm --prefix web run test:e2e
     ;;
-  build-hub)
+  build)
     mkdir -p dist
     npm --prefix web run build
-    CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o dist/raspagent-hub ./cmd/hub
-    ;;
-  build-agent)
-    mkdir -p dist
-    CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o dist/raspagent-agent.exe ./cmd/agent
+    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o dist/raspagent-linux-amd64 ./cmd/raspagent
+    CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o dist/raspagent-linux-arm64 ./cmd/raspagent
+    CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o dist/raspagent-windows-amd64.exe ./cmd/raspagent
     ;;
   *)
-    echo "Usage: bash scripts/dev.sh {gen|test|e2e|build-hub|build-agent}" >&2
+    echo "Usage: bash scripts/dev.sh {gen|test|e2e|build}" >&2
     exit 1
     ;;
 esac

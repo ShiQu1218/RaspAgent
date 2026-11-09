@@ -25,12 +25,13 @@ jobs:
       - run: npm ci --prefix web
       - name: Bundle verified Node.js runtimes
         run: bash scripts/bundle-node.sh
-      - name: Build Hub and Agent with the tag as version
+      - name: Build RaspAgent with the tag as version
         run: |
           mkdir -p dist
           npm --prefix web run build
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags "-X main.version=${GITHUB_REF_NAME}" -o dist/raspagent-hub ./cmd/hub
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags "-X main.version=${GITHUB_REF_NAME}" -o dist/raspagent-agent.exe ./cmd/agent
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "-X main.version=${GITHUB_REF_NAME}" -o dist/raspagent-linux-amd64 ./cmd/raspagent
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags "-X main.version=${GITHUB_REF_NAME}" -o dist/raspagent-linux-arm64 ./cmd/raspagent
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags "-X main.version=${GITHUB_REF_NAME}" -o dist/raspagent-windows-amd64.exe ./cmd/raspagent
       - uses: actions/upload-artifact@v4
         with:
           name: binaries
@@ -57,45 +58,8 @@ jobs:
           name: installer
           path: dist/RaspAgentSetup.exe
 
-  image:
-    needs: binaries
-    # Native arm64 runner: the bookworm-arm64 pi-gen branch builds without emulation.
-    runs-on: ubuntu-24.04-arm
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: binaries
-          path: dist
-      - name: Build the Pi image with pi-gen
-        run: |
-          git clone --depth 1 --branch bookworm-arm64 https://github.com/RPi-Distro/pi-gen.git
-          cp -r packaging/pi/pi-gen/stage-raspagent pi-gen/
-          files=pi-gen/stage-raspagent/00-install/files
-          mkdir -p "$files"
-          cp dist/raspagent-hub dist/node-linux-arm64.tar.xz "$files/"
-          (cd packaging/pi && cp raspagent-hub.service raspagent-update.service raspagent-update.path \
-            raspagent-firstboot.service sudoers-raspagent install.sh firstboot.sh "../../$files/")
-          cat > pi-gen/config <<'EOF'
-          IMG_NAME=raspagent-hub
-          RELEASE=bookworm
-          DEPLOY_COMPRESSION=xz
-          STAGE_LIST="stage0 stage1 stage2 stage-raspagent"
-          ENABLE_SSH=0
-          LOCALE_DEFAULT=en_GB.UTF-8
-          FIRST_USER_NAME=pi
-          DISABLE_FIRST_BOOT_USER_RENAME=0
-          EOF
-          touch pi-gen/stage2/SKIP_IMAGES pi-gen/stage2/SKIP_NOOBS
-          (cd pi-gen && ./build-docker.sh)
-          mv pi-gen/deploy/*raspagent-hub*.img.xz raspagent-hub.img.xz
-      - uses: actions/upload-artifact@v4
-        with:
-          name: image
-          path: raspagent-hub.img.xz
-
   draft-release:
-    needs: [binaries, installer, image]
+    needs: [binaries, installer]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -108,8 +72,7 @@ jobs:
           cd assets
           # The Windows runtime is already inside RaspAgentSetup.exe.
           rm -r node-windows
-          cp ../packaging/pi/{raspagent-hub.service,raspagent-update.service,raspagent-update.path,raspagent-firstboot.service,sudoers-raspagent,install.sh,firstboot.sh,install-hermes.sh} .
-          # SHA256SUMS lists every asset; the in-app updater reads the raspagent-hub and raspagent-agent.exe lines.
+          cp ../packaging/linux/{raspagent.service,install.sh} .
           sha256sum * > ../SHA256SUMS
           mv ../SHA256SUMS .
           ls -l

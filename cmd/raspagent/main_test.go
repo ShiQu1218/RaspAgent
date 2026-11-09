@@ -379,3 +379,65 @@ func TestRunServesSiteAndMCP(t *testing.T) {
 		t.Fatalf("POST /mcp without token = %d, want 401", respMCP.StatusCode)
 	}
 }
+
+func TestServiceLogRotation(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "node.log")
+
+	// At or below 5 MiB: preserved as-is and appended to.
+	initial := make([]byte, serviceLogMaxBytes)
+	for i := range initial {
+		initial[i] = byte('a' + (i % 26))
+	}
+	if err := os.WriteFile(logPath, initial, 0600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := rotateServiceLog(logPath)
+	if err != nil {
+		t.Fatalf("rotateServiceLog at 5 MiB: %v", err)
+	}
+	if _, err := f.WriteString("tail-line\n"); err != nil {
+		_ = f.Close()
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != serviceLogMaxBytes+len("tail-line\n") {
+		t.Fatalf("size after append = %d, want %d", len(got), serviceLogMaxBytes+len("tail-line\n"))
+	}
+
+	// Above 5 MiB: truncated to the last 1 MiB at start-up, then appended to.
+	oversized := make([]byte, serviceLogMaxBytes+4096)
+	for i := range oversized {
+		oversized[i] = byte('A' + (i % 26))
+	}
+	wantTail := append([]byte(nil), oversized[len(oversized)-serviceLogKeepBytes:]...)
+	if err := os.WriteFile(logPath, oversized, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	f, err = rotateServiceLog(logPath)
+	if err != nil {
+		t.Fatalf("rotateServiceLog above 5 MiB: %v", err)
+	}
+	if _, err := f.WriteString("after-rotate\n"); err != nil {
+		_ = f.Close()
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	rotated, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := append(wantTail, []byte("after-rotate\n")...)
+	if len(rotated) != len(want) || string(rotated) != string(want) {
+		t.Fatalf("rotated log mismatch: got %d bytes, want %d bytes", len(rotated), len(want))
+	}
+}
