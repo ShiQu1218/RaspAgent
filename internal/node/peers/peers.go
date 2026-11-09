@@ -47,6 +47,7 @@ type View struct {
 	State        string               `json:"state"` // online | offline | unreachable
 	FetchedAt    *time.Time           `json:"fetchedAt,omitempty"`
 	Topology     json.RawMessage      `json:"topology,omitempty"`
+	Metrics      json.RawMessage      `json:"metrics,omitempty"`
 	RemoteGrants []grants.RemoteGrant `json:"remoteGrants"`
 }
 
@@ -100,8 +101,9 @@ func (c *Collector) Views(ctx context.Context) ([]View, error) {
 	}
 
 	type fetchResult struct {
-		body  []byte
-		valid bool
+		body    []byte
+		metrics []byte
+		valid   bool
 	}
 	results := make([]fetchResult, len(candidates))
 
@@ -115,12 +117,18 @@ func (c *Collector) Views(ctx context.Context) ([]View, error) {
 			defer wg.Done()
 			fetchCtx, cancel := context.WithTimeout(ctx, peerFetchTimeout)
 			defer cancel()
-			target := peerURL(dnsName, c.Port) + "/api/v1/topology"
-			body, err := fetchFn(fetchCtx, target)
+			base := peerURL(dnsName, c.Port)
+			body, err := fetchFn(fetchCtx, base+"/api/v1/topology")
 			if err != nil || !validTopology(body) {
 				return
 			}
-			results[idx] = fetchResult{body: body, valid: true}
+			res := fetchResult{body: body, valid: true}
+			if hasPlugin(body, "monitor") {
+				if mBody, err := fetchFn(fetchCtx, base+"/api/v1/metrics/snapshot"); err == nil && validJSONObject(mBody) {
+					res.metrics = mBody
+				}
+			}
+			results[idx] = res
 		}(i, p.DNSName)
 	}
 	wg.Wait()
@@ -144,6 +152,9 @@ func (c *Collector) Views(ctx context.Context) ([]View, error) {
 			fetchedAt := now
 			v.FetchedAt = &fetchedAt
 			v.Topology = json.RawMessage(results[i].body)
+			if len(results[i].metrics) > 0 {
+				v.Metrics = json.RawMessage(results[i].metrics)
+			}
 			v.RemoteGrants = remoteGrantsForSelf(results[i].body, c.Self)
 			if c.DB != nil {
 				if _, err := c.DB.ExecContext(ctx,
@@ -430,6 +441,26 @@ func validTopology(raw []byte) bool {
 	}
 	var assistants []json.RawMessage
 	if err := json.Unmarshal(assistantsRaw, &assistants); err != nil || assistants == nil {
+		return false
+	}
+	return true
+}
+
+func hasPlugin(raw []byte, want string) bool {
+	var topo struct {
+		Node struct {
+			Plugins []string `json:"plugins"`
+		} `json:"node"`
+	}
+	if err := json.Unmarshal(raw, &topo); err != nil {
+		return false
+	}
+	return slices.Contains(topo.Node.Plugins, want)
+}
+
+func validJSONObject(raw []byte) bool {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err != nil || obj == nil {
 		return false
 	}
 	return true

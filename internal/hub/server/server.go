@@ -47,6 +47,7 @@ type Deps struct {
 	Version      string
 	EngineHosts  map[string]enginehost.Host
 	AgentTester  agents.Tester
+	Monitor      bool
 	Plugins      []string
 	MACs         func() []string
 	Peers        interface {

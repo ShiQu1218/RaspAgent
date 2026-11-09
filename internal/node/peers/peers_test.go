@@ -537,3 +537,70 @@ func TestClientsSkipsFailingPeerAndReleaseCallsDelete(t *testing.T) {
 		t.Fatalf("releasedURL = %q", releasedURL)
 	}
 }
+
+func TestMonitorPluginMetricsFetch(t *testing.T) {
+	s := openTestStore(t)
+	topoMonitor := `{"computers":[],"assistants":[],"models":[],"grants":[],"layout":{},"node":{"plugins":["monitor"],"macs":[]}}`
+	topoNoMonitor := `{"computers":[],"assistants":[],"models":[],"grants":[],"layout":{},"node":{"plugins":["wol"],"macs":[]}}`
+	snapshotJSON := `{"cpuPercent":23.5,"memoryUsedBytes":6000000000,"memoryTotalBytes":16000000000,"disks":[]}`
+
+	var (
+		mu      sync.Mutex
+		fetched []string
+	)
+	c := &Collector{
+		Owner: "owner@example.com",
+		Port:  8443,
+		DB:    s.DB,
+		List: func(context.Context) ([]tailscale.Peer, error) {
+			return []tailscale.Peer{
+				{DNSName: "mon-ok.tail1.ts.net", OS: "linux", OwnerLogin: "owner@example.com", Online: true},
+				{DNSName: "mon-fail.tail1.ts.net", OS: "linux", OwnerLogin: "owner@example.com", Online: true},
+				{DNSName: "no-mon.tail1.ts.net", OS: "linux", OwnerLogin: "owner@example.com", Online: true},
+			}, nil
+		},
+		Fetch: func(_ context.Context, target string) ([]byte, error) {
+			mu.Lock()
+			fetched = append(fetched, target)
+			mu.Unlock()
+			switch target {
+			case "https://mon-ok.tail1.ts.net:8443/api/v1/topology":
+				return []byte(topoMonitor), nil
+			case "https://mon-ok.tail1.ts.net:8443/api/v1/metrics/snapshot":
+				return []byte(snapshotJSON), nil
+			case "https://mon-fail.tail1.ts.net:8443/api/v1/topology":
+				return []byte(topoMonitor), nil
+			case "https://mon-fail.tail1.ts.net:8443/api/v1/metrics/snapshot":
+				return nil, errors.New("metrics endpoint error")
+			case "https://no-mon.tail1.ts.net:8443/api/v1/topology":
+				return []byte(topoNoMonitor), nil
+			default:
+				return nil, fmt.Errorf("unexpected URL %s", target)
+			}
+		},
+	}
+
+	views, err := c.Views(context.Background())
+	if err != nil {
+		t.Fatalf("Views: %v", err)
+	}
+	if len(views) != 3 {
+		t.Fatalf("len(views) = %d, want 3", len(views))
+	}
+	// Sorted by name: mon-fail, mon-ok, no-mon.
+	if views[0].Name != "mon-fail" || views[0].State != "online" || len(views[0].Metrics) != 0 {
+		t.Fatalf("mon-fail view = %+v, want online with empty metrics", views[0])
+	}
+	if views[1].Name != "mon-ok" || views[1].State != "online" || string(views[1].Metrics) != snapshotJSON {
+		t.Fatalf("mon-ok view = %+v, want metrics %s", views[1], snapshotJSON)
+	}
+	if views[2].Name != "no-mon" || views[2].State != "online" || len(views[2].Metrics) != 0 {
+		t.Fatalf("no-mon view = %+v, want online with empty metrics", views[2])
+	}
+	for _, u := range fetched {
+		if strings.Contains(u, "no-mon") && strings.Contains(u, "/metrics/snapshot") {
+			t.Fatalf("unexpected metrics fetch for non-monitor peer: %s", u)
+		}
+	}
+}
+

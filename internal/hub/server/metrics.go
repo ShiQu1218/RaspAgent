@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -14,7 +15,41 @@ import (
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
 )
 
+func hostJSON(s metrics.Snapshot, rx, tx *float64) any {
+	var used, total *uint64
+	if s.Memory != nil {
+		used = &s.Memory.Used
+		total = &s.Memory.Total
+	}
+	temp := s.CPUTemp
+	if s.PiTemp != nil {
+		temp = s.PiTemp
+	}
+	var throttled *bool
+	if s.Throttled != nil {
+		throttled = new(*s.Throttled&0x4 != 0)
+	}
+	disks := s.Disks
+	if disks == nil {
+		disks = []metrics.Disk{}
+	}
+	return map[string]any{
+		"cpuPercent":       s.CPU,
+		"cpuTempC":         temp,
+		"memoryUsedBytes":  used,
+		"memoryTotalBytes": total,
+		"disks":            disks,
+		"netRxBytesPerSec": rx,
+		"netTxBytesPerSec": tx,
+		"gpu":              s.GPU,
+		"throttled":        throttled,
+	}
+}
+
 func registerMetrics(mux *http.ServeMux, deps Deps, runner *ops.Runner) {
+	if deps.IdentityMode == identity.ModeTailnet && !deps.Monitor {
+		return
+	}
 	var mu sync.Mutex
 	var previous metrics.Event
 	var base, token string
@@ -23,6 +58,24 @@ func registerMetrics(mux *http.ServeMux, deps Deps, runner *ops.Runner) {
 		mu.Lock()
 		defer mu.Unlock()
 		now := time.Now().UTC()
+		if deps.IdentityMode == identity.ModeTailnet {
+			pc, err := metrics.Collect(ctx)
+			pc = metrics.AgentSnapshot(previous.PC, pc, err)
+			if url, secret, err := pairedCredentials(ctx, deps); err == nil {
+				if agent == nil || url != base || secret != token {
+					base, token = url, secret
+					agent = agentclient.New(base, token)
+				}
+				if agentSnap, err := agent.Metrics(ctx); err == nil && agentSnap.GPU != nil {
+					pc.GPU = agentSnap.GPU
+				}
+			}
+			elapsed := now.Sub(previous.CollectedAt)
+			prx, ptx := metrics.Rates(previous.PC, pc, elapsed)
+			event := metrics.Event{CollectedAt: now, PC: pc, PCRx: prx, PCTx: ptx}
+			previous = event
+			return event
+		}
 		pi, err := metrics.CollectPi(ctx)
 		if err != nil {
 			pi = previous.Pi
@@ -44,6 +97,25 @@ func registerMetrics(mux *http.ServeMux, deps Deps, runner *ops.Runner) {
 		event := metrics.Event{CollectedAt: now, PC: pc, Pi: pi, PCRx: prx, PCTx: ptx, PiRx: irx, PiTx: itx}
 		previous = event
 		return event
+	})
+	mux.HandleFunc("GET /api/v1/metrics/snapshot", func(w http.ResponseWriter, r *http.Request) {
+		login, ok := identity.HumanFrom(r.Context())
+		if !ok || len(r.Header.Values("Authorization")) != 0 {
+			identity.Error(w, 401, "human_required", "A human identity is required")
+			return
+		}
+		value, err := runner.Run(r.Context(), ops.Request{Actor: ops.Actor{Kind: "human", ID: login}, Op: "metrics_get", Class: ops.Read, Target: "hub"}, func(ctx context.Context) (any, error) {
+			snap, err := metrics.Collect(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return hostJSON(snap, nil, nil), nil
+		})
+		if err != nil {
+			engineError(w, err)
+			return
+		}
+		pairingJSON(w, 200, value)
 	})
 	mux.HandleFunc("GET /api/v1/metrics", func(w http.ResponseWriter, r *http.Request) {
 		login, _ := identity.HumanFrom(r.Context())
@@ -69,7 +141,19 @@ func registerMetrics(mux *http.ServeMux, deps Deps, runner *ops.Runner) {
 				if !ok {
 					return
 				}
-				data, err := metrics.MarshalEvent(event)
+				var (
+					data []byte
+					err  error
+				)
+				if deps.IdentityMode == identity.ModeTailnet {
+					data, err = json.Marshal(map[string]any{
+						"collectedAt": event.CollectedAt,
+						"stale":       event.PC.Stale,
+						"pc":          hostJSON(event.PC, event.PCRx, event.PCTx),
+					})
+				} else {
+					data, err = metrics.MarshalEvent(event)
+				}
 				if err != nil {
 					return
 				}
