@@ -151,6 +151,8 @@ export const en = {
     "wakeHint": "Sending will wake your computer.",
     "firstAssistant": "Add your first AI assistant",
     "firstAssistantBody": "Add an AI assistant, then tell it what to do from here.",
+    "onPeer": "On {name}",
+    "peerOff": "That computer is off.",
     "placeholder": "Tell your computer what to do",
     "placeholderNext": "What should it do next?",
     "chooseTarget": "Choose a model",

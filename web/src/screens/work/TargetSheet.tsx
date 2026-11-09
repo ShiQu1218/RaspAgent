@@ -5,11 +5,12 @@ import { Button, Field, ListGroup, ListRow } from "../../ui/primitives";
 import { Sheet } from "../../ui/Sheet";
 import { fetchOptions, rememberedOptions, type AssistantOptions } from "./assistantModels";
 import type { Schemas, Target } from "./data";
+import { PeerAssistants } from "./PeerAssistants";
 import { ModelChoices, SelectedMark, ThinkingChoices } from "./ModelChoices";
 
 /** Everything sits on one screen: who does the work, which model, how hard it thinks. Each tap applies at once. */
-export function TargetSheet({ agents, engines, models, current, onPick, onClose, onRefresh }: {
-  agents: Schemas["Agent"][]; engines: Schemas["Engine"][]; models: Schemas["LocalModel"][]; current?: Target | null;
+export function TargetSheet({ agents, engines, models, peers = [], current, onPick, onClose, onRefresh }: {
+  agents: Schemas["Agent"][]; engines: Schemas["Engine"][]; models: Schemas["LocalModel"][]; peers?: Schemas["Peer"][]; current?: Target | null;
   onPick: (target: Target) => void; onClose: () => void; onRefresh: () => void;
 }) {
   const { t } = useI18n();
@@ -61,6 +62,7 @@ export function TargetSheet({ agents, engines, models, current, onPick, onClose,
   return <Sheet title={t.work.chooseTarget} onClose={onClose}>
     {failure && <p className="alert" role="alert">{failure}</p>}
     {(agents.length > 1 || !assistant) && agents.length > 0 && <div className="choice-list"><ListGroup title={t.chat.whoWorks}>{agents.map((agent) => <ListRow key={agent.id} testId="agent-choice" label={agent.name} detail={t.pc} trailing={agent.id === assistant?.id ? <SelectedMark /> : undefined} onClick={() => chooseAssistant(agent)} />)}</ListGroup></div>}
+    <PeerAssistants peers={peers} />
     {offered.loading && <p className="meta" role="status">{t.chat.loadingModels}</p>}
     {offered.failed && <p className="meta">{t.chat.modelsUnavailable}</p>}
     {base && modelOption && hasOwnModels && <ModelChoices option={modelOption} value={chosen?.model ? "local" : chosen?.assistantModel?.value ?? ""} onPick={(value, name) => close({ ...base, ...(value && value !== "default" ? { assistantModel: { optionId: modelOption.id, value, name } } : {}), ...keptThinking })} />}

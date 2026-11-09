@@ -153,6 +153,8 @@ export const zhTW: Messages = {
     "wakeHint": "送出時會喚醒你的電腦。",
     "firstAssistant": "新增第一個 AI 助手",
     "firstAssistantBody": "先加入一個 AI 助手，就能在這裡交代工作。",
+    "onPeer": "在 {name} 上",
+    "peerOff": "那台電腦已關機。",
     "placeholder": "輸入指示",
     "placeholderNext": "接著要做什麼？",
     "chooseTarget": "選擇模型",
