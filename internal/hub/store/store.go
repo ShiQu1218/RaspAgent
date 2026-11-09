@@ -247,6 +247,10 @@ func (s *Store) initialize() error {
 	ctx := context.Background()
 	repo := work.Repository{DB: s.DB}
 	work.Warn(repo.Interrupt(ctx))
+	// No task survives a Hub restart, so its computer-bound MCP clients are revoked here.
+	if _, err := s.DB.ExecContext(ctx, "DELETE FROM ai_clients WHERE computer_id IS NOT NULL"); err != nil {
+		return fmt.Errorf("revoke task clients: %w", err)
+	}
 	work.Warn(repo.Prune(ctx, time.Now()))
 	return s.pruneAudit(ctx, time.Now())
 }

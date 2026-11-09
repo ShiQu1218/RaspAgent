@@ -14,6 +14,7 @@ import (
 	"github.com/ShiQu1218/RaspAgent/internal/hub/enginehost"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -56,7 +57,7 @@ func TestPiClaudeReceivesMCPAndRunsWindowsCommandAfterApproval(t *testing.T) {
 			if err := s.RecordOwner(ctx, "owner"); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := s.DB.Exec(`INSERT INTO agent_pairing VALUES(2,'02:00:00:00:00:02','http://100.64.0.2:8765')`); err != nil {
+			if _, err := s.DB.Exec(`INSERT INTO agent_pairing VALUES(1,'02:00:00:00:00:01','http://100.64.0.1:8765'),(2,'02:00:00:00:00:02','http://100.64.0.2:8765')`); err != nil {
 				t.Fatal(err)
 			}
 			d := agents.Templates()[0]
@@ -68,14 +69,17 @@ func TestPiClaudeReceivesMCPAndRunsWindowsCommandAfterApproval(t *testing.T) {
 			policy := ops.NewPolicyDecider(s, approvals)
 			pi, pc := &sessionMCPHost{failStart: failStart}, &mcpHost{}
 			h := New(Deps{Store: s, HubURL: "https://hub.example", IdentityMode: identity.ModeServeSocket, Policy: policy, Approvals: approvals, EngineHosts: map[string]enginehost.Host{"pi": pi, "pc": pc}})
+			putGrant(t, h, "claude", 2)
+			if failStart {
+				putGrant(t, h, "claude", 1)
+			}
 			created := setupRequest(h, "owner", "POST", "/api/v1/sessions?computer=2", `{"agentId":"claude"}`)
 			if failStart {
 				if created.Code != 400 {
 					t.Fatalf("start failure: %d", created.Code)
 				}
-				clients, err := policy.Clients(ctx)
-				if err != nil || len(clients) != 0 {
-					t.Fatalf("failed start leaked MCP client: %v", err)
+				if count := countAIClients(t, s); count != 0 {
+					t.Fatalf("failed start leaked %d MCP clients", count)
 				}
 				return
 			}
@@ -145,5 +149,118 @@ func TestPiClaudeReceivesMCPAndRunsWindowsCommandAfterApproval(t *testing.T) {
 				t.Fatal("closed session retained MCP access")
 			}
 		})
+	}
+}
+
+func putGrant(t *testing.T, h http.Handler, agentID string, computerID int64) {
+	t.Helper()
+	w := setupRequest(h, "owner", "PUT", fmt.Sprintf("/api/v1/grants/%s/%d", agentID, computerID), `{"policy":{"read":"allow","control":"allow","high-risk":"approve","engine-config":"deny"}}`)
+	if w.Code != 200 {
+		t.Fatalf("grant: %d %s", w.Code, w.Body)
+	}
+}
+
+func countAIClients(t *testing.T, s *store.Store) int {
+	t.Helper()
+	var count int
+	if err := s.DB.QueryRow("SELECT count(*) FROM ai_clients").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	return count
+}
+
+func taskMCPFixture(t *testing.T, host, start string) (*store.Store, http.Handler, *sessionMCPHost, *ops.PolicyDecider) {
+	t.Helper()
+	s := testStore(t)
+	ctx := context.Background()
+	if err := s.RecordOwner(ctx, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB.Exec(`INSERT INTO agent_pairing VALUES(1,'one','http://one'),(2,'two','http://two')`); err != nil {
+		t.Fatal(err)
+	}
+	d := agents.Definition{ID: "claude", Name: "Claude", Host: host, Start: start}
+	if host == "pc" {
+		d.ComputerID = 2
+	}
+	if err := (agents.Repository{DB: s.DB}).Save(ctx, d, true, true); err != nil {
+		t.Fatal(err)
+	}
+	policy := ops.NewPolicyDecider(s, ops.NewApprovals(s))
+	pc := &sessionMCPHost{}
+	h := New(Deps{Store: s, HubURL: "https://hub.example/", IdentityMode: identity.ModeServeSocket, Policy: policy, EngineHosts: map[string]enginehost.Host{"pc": pc, "pi": pc}})
+	return s, h, pc, policy
+}
+
+func startTask(t *testing.T, h http.Handler) string {
+	t.Helper()
+	w := setupRequest(h, "owner", "POST", "/api/v1/sessions?computer=2", `{"agentId":"claude"}`)
+	if w.Code != 201 {
+		t.Fatalf("start: %d %s", w.Code, w.Body)
+	}
+	var session struct{ ID string }
+	if err := json.Unmarshal(w.Body.Bytes(), &session); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { setupRequest(h, "owner", "DELETE", "/api/v1/sessions/"+session.ID+"?computer=2", "") })
+	return session.ID
+}
+
+func TestPCHostedClaudeReceivesOneServerPerGrant(t *testing.T) {
+	s, h, pc, policy := taskMCPFixture(t, "pc", "npx @agentclientprotocol/claude-agent-acp")
+	putGrant(t, h, "claude", 1)
+	putGrant(t, h, "claude", 2)
+	startTask(t, h)
+	if len(pc.command.MCPServers) != 2 || countAIClients(t, s) != 2 {
+		t.Fatalf("servers=%d clients=%d", len(pc.command.MCPServers), countAIClients(t, s))
+	}
+	for i, server := range pc.command.MCPServers {
+		computer := int64(i + 1)
+		if server.Name != fmt.Sprintf("raspagent-computer-%d", computer) || server.Type != "http" || server.URL != fmt.Sprintf("https://hub.example/mcp?computer=%d", computer) || len(server.Headers) != 1 || server.Headers[0].Name != "Authorization" {
+			t.Fatalf("server %d: %+v", computer, server)
+		}
+		token := strings.TrimPrefix(server.Headers[0].Value, "Bearer ")
+		if _, err := policy.Authenticate(store.WithComputer(context.Background(), computer), token); err != nil {
+			t.Fatalf("computer %d denied own token: %v", computer, err)
+		}
+		if _, err := policy.Authenticate(store.WithComputer(context.Background(), 3-computer), token); err == nil {
+			t.Fatalf("computer %d accepted another computer's token", 3-computer)
+		}
+	}
+}
+
+func TestNoGrantMeansNoMCPServers(t *testing.T) {
+	s, h, pc, policy := taskMCPFixture(t, "pi", "npx @agentclientprotocol/claude-agent-acp")
+	before, err := policy.Clients(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	startTask(t, h)
+	after, err := policy.Clients(context.Background())
+	if err != nil || len(after) != len(before) || len(pc.command.MCPServers) != 0 || countAIClients(t, s) != 0 {
+		t.Fatalf("servers=%d clients=%d visible=%d: %v", len(pc.command.MCPServers), countAIClients(t, s), len(after), err)
+	}
+}
+
+func TestNonClaudeAssistantGetsNoMCP(t *testing.T) {
+	s, h, pc, _ := taskMCPFixture(t, "pc", "agent acp")
+	putGrant(t, h, "claude", 1)
+	startTask(t, h)
+	if len(pc.command.MCPServers) != 0 || countAIClients(t, s) != 0 {
+		t.Fatalf("servers=%d clients=%d", len(pc.command.MCPServers), countAIClients(t, s))
+	}
+}
+
+func TestTaskEndRevokesClients(t *testing.T) {
+	s, h, _, _ := taskMCPFixture(t, "pc", "npx @agentclientprotocol/claude-agent-acp")
+	putGrant(t, h, "claude", 1)
+	putGrant(t, h, "claude", 2)
+	id := startTask(t, h)
+	if countAIClients(t, s) != 2 {
+		t.Fatal("task did not create both clients")
+	}
+	w := setupRequest(h, "owner", "DELETE", "/api/v1/sessions/"+id+"?computer=2", "")
+	if w.Code != 204 || countAIClients(t, s) != 0 {
+		t.Fatalf("close: %d %s, clients=%d", w.Code, w.Body, countAIClients(t, s))
 	}
 }

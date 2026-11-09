@@ -90,3 +90,27 @@ PRAGMA user_version=12;`); err != nil {
 		t.Fatalf("control_grants rows: %v", got)
 	}
 }
+
+// Task clients are bound to a computer and hidden from Settings, so a Hub restart must revoke them.
+func TestOpenRevokesBoundTaskClients(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hub.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.DB.Exec(`INSERT INTO agent_pairing VALUES(1,'02:00:00:00:00:01','http://100.64.0.1:8765');
+INSERT INTO ai_clients(id,name,token_hash,created_at,policy,computer_id) VALUES('task','Task on computer 1',x'01',1,'{}',1),('external','External',x'02',1,'{}',NULL);`)
+	s.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var ids string
+	if err := s.DB.QueryRow("SELECT group_concat(id) FROM ai_clients").Scan(&ids); err != nil || ids != "external" {
+		t.Fatalf("clients after restart = %q, %v", ids, err)
+	}
+}

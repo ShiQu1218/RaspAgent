@@ -15,6 +15,7 @@ import (
 	"github.com/ShiQu1218/RaspAgent/internal/api"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/agents"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/enginehost"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/grants"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/models"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
@@ -57,21 +58,38 @@ func registerSessions(mux *http.ServeMux, deps Deps, runner *ops.Runner, a *engi
 	manager := sessions.New(agents.Repository{DB: deps.Store.DB, Computer: computerID(deps)}, a.repo, models, resolve)
 	manager.SetHistory(work.Repository{DB: deps.Store.DB, Computer: computerID(deps)})
 	manager.SetMCP(func(ctx context.Context, d agents.Definition) ([]acp.MCPServer, func() error, error) {
-		if d.Host != "pi" || !strings.Contains(d.Start, "@agentclientprotocol/claude-agent-acp") {
+		if !strings.Contains(d.Start, "@agentclientprotocol/claude-agent-acp") {
 			return nil, nil, nil
 		}
-		// shortcut: a Hub crash can leave a client row; revoke leftover clients in Settings until persistent task recovery exists.
-		client, token, err := deps.Policy.CreateClient(ctx, "Claude Code on Pi")
+		allowed, err := (grants.Repository{DB: deps.Store.DB}).ForAgent(ctx, d.ID)
 		if err != nil {
 			return nil, nil, err
 		}
+		var servers []acp.MCPServer
+		var clientIDs []string
 		closeClient := func() error {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			return deps.Policy.Revoke(ctx, client.ID)
+			var result error
+			for _, id := range clientIDs {
+				result = errors.Join(result, deps.Policy.Revoke(ctx, id))
+			}
+			return result
 		}
-		endpoint := strings.TrimRight(deps.HubURL, "/") + "/mcp?computer=" + strconv.FormatInt(computerID(deps), 10)
-		return []acp.MCPServer{{Type: "http", Name: "raspagent", URL: endpoint, Headers: []acp.MCPHeader{{Name: "Authorization", Value: "Bearer " + token}}}}, closeClient, nil
+		for _, grant := range allowed {
+			client, token, err := deps.Policy.CreateBoundClient(ctx, fmt.Sprintf("Task on computer %d", grant.ComputerID), grant.ComputerID, grant.Policy)
+			if err != nil {
+				return nil, nil, errors.Join(err, closeClient())
+			}
+			clientIDs = append(clientIDs, client.ID)
+			computer := strconv.FormatInt(grant.ComputerID, 10)
+			servers = append(servers, acp.MCPServer{Type: "http", Name: "raspagent-computer-" + computer, URL: strings.TrimRight(deps.HubURL, "/") + "/mcp?computer=" + computer, Headers: []acp.MCPHeader{{Name: "Authorization", Value: "Bearer " + token}}})
+		}
+		if len(servers) == 0 {
+			return nil, nil, nil
+		}
+		// Clients left by a Hub crash are revoked when the store opens.
+		return servers, closeClient, nil
 	})
 	run := func(w http.ResponseWriter, r *http.Request, op string, class ops.Class, params map[string]any, fn func(context.Context) (any, error)) (any, bool) {
 		login, ok := identity.HumanFrom(r.Context())
