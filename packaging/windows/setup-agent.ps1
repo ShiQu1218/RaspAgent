@@ -77,12 +77,16 @@ function Register-Agent {
         )
     }
 
+    # New-Service/Set-Service avoid Windows PowerShell 5.1 dropping the quotes sc.exe needs in binPath=.
+    $binPath = "`"$Exe`" service"
     if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {
-        & sc.exe config $ServiceName binPath= "`"$Exe`" service" start= auto obj= LocalSystem DisplayName= 'RaspAgent' | Out-Null
+        Set-Service -Name $ServiceName -StartupType Automatic -DisplayName 'RaspAgent'
+        $key = "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName"
+        Set-ItemProperty -LiteralPath $key -Name ImagePath -Value $binPath
+        Set-ItemProperty -LiteralPath $key -Name ObjectName -Value 'LocalSystem'
     } else {
-        & sc.exe create $ServiceName binPath= "`"$Exe`" service" start= auto obj= LocalSystem DisplayName= 'RaspAgent' | Out-Null
+        New-Service -Name $ServiceName -BinaryPathName $binPath -DisplayName 'RaspAgent' -StartupType Automatic | Out-Null
     }
-    if ($LASTEXITCODE -ne 0) { throw 'Could not create the RaspAgent service' }
 
     # Register-ScheduledTask -Xml rejects the UTF-8 declaration when given a string.
     $xml = (Get-Content -Raw -Encoding UTF8 (Join-Path $InstallDir 'helper-task.xml')) -replace '^\s*<\?xml[^>]*\?>', ''
