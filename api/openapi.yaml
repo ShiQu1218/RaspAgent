@@ -1256,6 +1256,7 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 64 }
         host: { type: string, enum: [pc, pi] }
+        computerId: { type: integer, format: int64, minimum: 0 }
         type: { type: string, enum: [openai-api] }
         start: { type: string, minLength: 1 }
         stop: { type: string }
@@ -1271,6 +1272,7 @@ components:
         - type: object
           required: [confirmed]
           properties:
+            computerId: { type: integer, format: int64, minimum: 0 }
             confirmed:
               type: boolean
               description: Required as true when start or stop changes.
@@ -1288,6 +1290,7 @@ components:
           required: [id, status]
           properties:
             id: { type: string }
+            computerId: { type: integer, format: int64, minimum: 0 }
             status: { $ref: "#/components/schemas/EngineStatus" }
     CaptureSettings:
       type: object
@@ -1470,6 +1473,7 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 64 }
         host: { type: string, enum: [pc, pi] }
+        computerId: { type: integer, format: int64, minimum: 0 }
         start: { type: string, minLength: 1 }
         workingDir: { type: string }
         attachmentFolder: { type: string, description: "Relative to the working folder." }
@@ -1484,6 +1488,7 @@ components:
         - type: object
           required: [confirmed]
           properties:
+            computerId: { type: integer, format: int64, minimum: 0 }
             confirmed:
               type: boolean
               description: Required as true when start or localModelEnv changes.
@@ -1494,6 +1499,7 @@ components:
           required: [id]
           properties:
             id: { type: string }
+            computerId: { type: integer, format: int64, minimum: 0 }
     AgentTestInput:
       allOf:
         - { $ref: "#/components/schemas/AgentInput" }

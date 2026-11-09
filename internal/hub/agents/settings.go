@@ -3,7 +3,9 @@ package agents
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -66,6 +68,7 @@ func (r Repository) Import(ctx context.Context, b Bundle) (api.ImportResult, err
 	agents := make([]Definition, len(b.Agents))
 	es := make([]engines.Definition, len(b.Engines))
 	for i, d := range b.Agents {
+		d.ComputerID = pinImportedComputer(d.Host, d.ComputerID, r.Computer)
 		if err := Validate(d); err != nil {
 			return result, err
 		}
@@ -80,9 +83,6 @@ func (r Repository) Import(ctx context.Context, b Bundle) (api.ImportResult, err
 		if d.Start == CommandRedacted {
 			result.ValuesToReenter = append(result.ValuesToReenter, d.Name+": start")
 		}
-		if err := Validate(d); err != nil {
-			return result, err
-		}
 		agents[i] = d
 	}
 	for i, d := range b.Engines {
@@ -92,6 +92,7 @@ func (r Repository) Import(ctx context.Context, b Bundle) (api.ImportResult, err
 				result.ValuesToReenter = append(result.ValuesToReenter, d.Name+": "+field)
 			}
 		}
+		d.ComputerID = pinImportedComputer(d.Host, d.ComputerID, r.Computer)
 		if err := engines.Validate(d); err != nil {
 			return result, fmt.Errorf("%w: %w", ErrInvalidDefinition, err)
 		}
@@ -103,6 +104,11 @@ func (r Repository) Import(ctx context.Context, b Bundle) (api.ImportResult, err
 	}
 	defer tx.Rollback()
 	for _, d := range agents {
+		if d.Host == "pc" {
+			if err := requirePaired(tx, ctx, d.ComputerID); err != nil {
+				return result, err
+			}
+		}
 		raw, err := json.Marshal(d)
 		if err != nil {
 			return result, err
@@ -112,6 +118,11 @@ func (r Repository) Import(ctx context.Context, b Bundle) (api.ImportResult, err
 		}
 	}
 	for _, d := range es {
+		if d.Host == "pc" {
+			if err := requirePaired(tx, ctx, d.ComputerID); err != nil {
+				return result, err
+			}
+		}
 		raw, err := json.Marshal(d)
 		if err != nil {
 			return result, err
@@ -127,4 +138,25 @@ func (r Repository) Import(ctx context.Context, b Bundle) (api.ImportResult, err
 	result.Agents = len(agents)
 	result.Engines = len(es)
 	return result, nil
+}
+
+// pinImportedComputer re-pins a bundled "pc" definition to the importing scope's
+// computer; a stale or absent computerId is never carried over. An unscoped import
+// keeps the bundled computer so exports stay self-contained.
+func pinImportedComputer(host string, computerID int64, scope int64) int64 {
+	if host == "pc" && scope != 0 {
+		return scope
+	}
+	return computerID
+}
+
+func requirePaired(tx *sql.Tx, ctx context.Context, computerID int64) error {
+	var paired int
+	if err := tx.QueryRowContext(ctx, "SELECT 1 FROM agent_pairing WHERE id=?", computerID).Scan(&paired); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("computer %d is not paired: %w", computerID, sql.ErrNoRows)
+		}
+		return err
+	}
+	return nil
 }

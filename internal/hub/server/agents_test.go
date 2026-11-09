@@ -65,6 +65,9 @@ func customizationHandler(t *testing.T) (http.Handler, *store.Store) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
+	if _, err := s.DB.Exec(`INSERT INTO agent_pairing VALUES(1,'02:00:00:00:00:01','http://100.64.0.1:8765')`); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.RecordOwner(context.Background(), "owner@example.com"); err != nil {
 		t.Fatal(err)
 	}

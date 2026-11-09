@@ -78,6 +78,41 @@ func TestComputersSharePiModelLeaseAcrossAssistantAndChat(t *testing.T) {
 	}
 }
 
+func TestDefinitionsStayInTheirComputerScope(t *testing.T) {
+	s := testStore(t)
+	if err := s.RecordOwner(context.Background(), "owner@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB.Exec(`INSERT INTO agent_pairing VALUES(1,'02:00:00:00:00:01','http://100.64.0.1:8765'),(2,'02:00:00:00:00:02','http://100.64.0.2:8765')`); err != nil {
+		t.Fatal(err)
+	}
+	h := handler(s)
+	agentBody := `{"name":"Scoped","host":"pc","start":"agent acp","confirmed":true}`
+	first := requireResponse(t, h, "POST", "/api/v1/agents", agentBody, 201)
+	second := requireResponse(t, h, "POST", "/api/v1/agents?computer=2", agentBody, 201)
+	var a1, a2 api.Agent
+	if json.Unmarshal(first.Body.Bytes(), &a1) != nil || json.Unmarshal(second.Body.Bytes(), &a2) != nil || a1.ComputerId == nil || *a1.ComputerId != 1 || a2.ComputerId == nil || *a2.ComputerId != 2 {
+		t.Fatalf("pinned assistants: %s %s", first.Body, second.Body)
+	}
+	list := requireResponse(t, h, "GET", "/api/v1/agents?computer=2", "", 200)
+	if strings.Contains(list.Body.String(), a1.Id) || !strings.Contains(list.Body.String(), a2.Id) {
+		t.Fatalf("scoped assistants: %s", list.Body)
+	}
+	requireResponse(t, h, "PUT", "/api/v1/agents/"+a1.Id+"?computer=2", agentBody, 404)
+
+	first = requireResponse(t, h, "POST", "/api/v1/engines", engineBody, 201)
+	second = requireResponse(t, h, "POST", "/api/v1/engines?computer=2", engineBody, 201)
+	var e1, e2 api.Engine
+	if json.Unmarshal(first.Body.Bytes(), &e1) != nil || json.Unmarshal(second.Body.Bytes(), &e2) != nil || e1.ComputerId == nil || *e1.ComputerId != 1 || e2.ComputerId == nil || *e2.ComputerId != 2 {
+		t.Fatalf("pinned models: %s %s", first.Body, second.Body)
+	}
+	list = requireResponse(t, h, "GET", "/api/v1/engines?computer=2", "", 200)
+	if strings.Contains(list.Body.String(), e1.Id) || !strings.Contains(list.Body.String(), e2.Id) {
+		t.Fatalf("scoped models: %s", list.Body)
+	}
+	requireResponse(t, h, "PUT", "/api/v1/engines/"+e1.Id+"?computer=2", engineBody, 404)
+}
+
 func TestComputerRoutingKeepsCredentialsSettingsAndWorkSeparate(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()

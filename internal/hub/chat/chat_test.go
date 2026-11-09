@@ -47,7 +47,10 @@ func setup(t *testing.T, host enginehost.Host, kind string) (http.Handler, *stor
 	if err := s.RecordOwner(context.Background(), "owner@example.com"); err != nil {
 		t.Fatal(err)
 	}
-	d := engines.Definition{ID: "test", Name: "Test", Host: "pc", Type: kind, Start: "test-cli", APIBase: "http://127.0.0.1:1234/v1", HealthURL: "http://127.0.0.1:1234/v1/models"}
+	if _, err := s.DB.Exec(`INSERT INTO agent_pairing VALUES(1,'02:00:00:00:00:01','http://100.64.0.1:8765')`); err != nil {
+		t.Fatal(err)
+	}
+	d := engines.Definition{ID: "test", Name: "Test", Host: "pc", ComputerID: 1, Type: kind, Start: "test-cli", APIBase: "http://127.0.0.1:1234/v1", HealthURL: "http://127.0.0.1:1234/v1/models"}
 	if err := (engines.Repository{DB: s.DB}).Save(context.Background(), d, true); err != nil {
 		t.Fatal(err)
 	}

@@ -54,7 +54,7 @@ func registerSessions(mux *http.ServeMux, deps Deps, runner *ops.Runner, a *engi
 		}
 		return h, err
 	}
-	manager := sessions.New(agents.Repository{DB: deps.Store.DB}, a.repo, models, resolve)
+	manager := sessions.New(agents.Repository{DB: deps.Store.DB, Computer: computerID(deps)}, a.repo, models, resolve)
 	manager.SetHistory(work.Repository{DB: deps.Store.DB, Computer: computerID(deps)})
 	manager.SetMCP(func(ctx context.Context, d agents.Definition) ([]acp.MCPServer, func() error, error) {
 		if d.Host != "pi" || !strings.Contains(d.Start, "@agentclientprotocol/claude-agent-acp") {

@@ -56,6 +56,9 @@ func (e *mcpExecutor) prepare(ctx context.Context, r ops.Request) (ops.Request, 
 			if err := json.Unmarshal(raw, &d); err != nil {
 				return r, err
 			}
+			if d.Host == "pc" && d.ComputerID == 0 {
+				d.ComputerID = computerID(e.deps)
+			}
 			if err := engines.Validate(d); err != nil {
 				return r, err
 			}

@@ -217,6 +217,7 @@ const (
 type Agent struct {
 	// AttachmentFolder Relative to the working folder.
 	AttachmentFolder *string   `json:"attachmentFolder,omitempty"`
+	ComputerId       *int64    `json:"computerId,omitempty"`
 	Host             AgentHost `json:"host"`
 	Id               string    `json:"id"`
 
@@ -237,6 +238,7 @@ type AgentHost string
 type AgentDefinition struct {
 	// AttachmentFolder Relative to the working folder.
 	AttachmentFolder *string             `json:"attachmentFolder,omitempty"`
+	ComputerId       *int64              `json:"computerId,omitempty"`
 	Host             AgentDefinitionHost `json:"host"`
 
 	// LocalModelEnv May use {apiBase}, {apiRoot} and {model}. Secret values read back as "[set]".
@@ -256,6 +258,7 @@ type AgentDefinitionHost string
 type AgentInput struct {
 	// AttachmentFolder Relative to the working folder.
 	AttachmentFolder *string `json:"attachmentFolder,omitempty"`
+	ComputerId       *int64  `json:"computerId,omitempty"`
 
 	// Confirmed Required as true when start or localModelEnv changes.
 	Confirmed bool           `json:"confirmed"`
@@ -295,7 +298,8 @@ type AgentTestInput struct {
 	AttachmentFolder *string `json:"attachmentFolder,omitempty"`
 
 	// AutoInstall Set false for background option discovery so missing Claude Code is never installed.
-	AutoInstall *bool `json:"autoInstall,omitempty"`
+	AutoInstall *bool  `json:"autoInstall,omitempty"`
+	ComputerId  *int64 `json:"computerId,omitempty"`
 
 	// Confirmed Required as true when start or localModelEnv changes.
 	Confirmed bool               `json:"confirmed"`
@@ -505,7 +509,8 @@ type ConfigOption struct {
 
 // Engine defines model for Engine.
 type Engine struct {
-	ApiBase *string `json:"apiBase,omitempty"`
+	ApiBase    *string `json:"apiBase,omitempty"`
+	ComputerId *int64  `json:"computerId,omitempty"`
 
 	// ContextLength Context to load with. The Hub uses 64000 when omitted.
 	ContextLength *int       `json:"contextLength,omitempty"`
@@ -534,7 +539,8 @@ type EngineType string
 
 // EngineDefinition defines model for EngineDefinition.
 type EngineDefinition struct {
-	ApiBase *string `json:"apiBase,omitempty"`
+	ApiBase    *string `json:"apiBase,omitempty"`
+	ComputerId *int64  `json:"computerId,omitempty"`
 
 	// ContextLength Context to load with. The Hub uses 64000 when omitted.
 	ContextLength *int                 `json:"contextLength,omitempty"`
@@ -561,7 +567,8 @@ type EngineDefinitionType string
 
 // EngineInput defines model for EngineInput.
 type EngineInput struct {
-	ApiBase *string `json:"apiBase,omitempty"`
+	ApiBase    *string `json:"apiBase,omitempty"`
+	ComputerId *int64  `json:"computerId,omitempty"`
 
 	// Confirmed Required as true when start or stop changes.
 	Confirmed bool `json:"confirmed"`

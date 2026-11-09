@@ -1119,6 +1119,8 @@ export interface components {
             name: string;
             /** @enum {string} */
             host: "pc" | "pi";
+            /** Format: int64 */
+            computerId?: number;
             /** @enum {string} */
             type: "openai-api";
             start: string;
@@ -1134,6 +1136,8 @@ export interface components {
             contextLength?: number;
         };
         EngineInput: components["schemas"]["EngineDefinition"] & {
+            /** Format: int64 */
+            computerId?: number;
             /** @description Required as true when start or stop changes. */
             confirmed: boolean;
         };
@@ -1145,6 +1149,8 @@ export interface components {
         };
         Engine: components["schemas"]["EngineDefinition"] & {
             id: string;
+            /** Format: int64 */
+            computerId?: number;
             status: components["schemas"]["EngineStatus"];
         };
         CaptureSettings: {
@@ -1313,6 +1319,8 @@ export interface components {
             name: string;
             /** @enum {string} */
             host: "pc" | "pi";
+            /** Format: int64 */
+            computerId?: number;
             start: string;
             workingDir?: string;
             /** @description Relative to the working folder. */
@@ -1325,11 +1333,15 @@ export interface components {
             reasoningParameter?: string;
         };
         AgentInput: components["schemas"]["AgentDefinition"] & {
+            /** Format: int64 */
+            computerId?: number;
             /** @description Required as true when start or localModelEnv changes. */
             confirmed: boolean;
         };
         Agent: components["schemas"]["AgentDefinition"] & {
             id: string;
+            /** Format: int64 */
+            computerId?: number;
         };
         AgentTestInput: components["schemas"]["AgentInput"] & {
             /**

@@ -21,6 +21,7 @@ type Definition struct {
 	ID                 string            `json:"id,omitempty"`
 	Name               string            `json:"name"`
 	Host               string            `json:"host"`
+	ComputerID         int64             `json:"computerId,omitempty"`
 	Start              string            `json:"start"`
 	WorkingDir         string            `json:"workingDir,omitempty"`
 	LocalModelEnv      map[string]string `json:"localModelEnv,omitempty"`
@@ -43,7 +44,7 @@ func Validate(d Definition) error {
 	return nil
 }
 func validate(d Definition) error {
-	if err := engines.ValidateProcess(engines.Definition{Name: d.Name, Host: d.Host, Start: d.Start, WorkingDir: d.WorkingDir}); err != nil {
+	if err := engines.ValidateProcess(engines.Definition{Name: d.Name, Host: d.Host, ComputerID: d.ComputerID, Start: d.Start, WorkingDir: d.WorkingDir}); err != nil {
 		return err
 	}
 	if d.AttachmentFolder != "" {
@@ -110,7 +111,16 @@ func (d Definition) ExpandEnv(apiBase, model string, contextLength int) (map[str
 	return result, nil
 }
 
-type Repository struct{ DB *sql.DB }
+type Repository struct {
+	DB       *sql.DB
+	Computer int64
+}
+
+// outOfScope reports whether a "pc" definition belongs to another computer than the
+// repository's scope. A zero Computer is unscoped and lists every definition.
+func outOfScope(d Definition, computer int64) bool {
+	return computer != 0 && d.Host == "pc" && d.ComputerID != computer
+}
 
 func (r Repository) List(ctx context.Context) ([]Definition, error) {
 	rows, err := r.DB.QueryContext(ctx, "SELECT definition FROM agents ORDER BY id")
@@ -128,6 +138,9 @@ func (r Repository) List(ctx context.Context) ([]Definition, error) {
 		if err := json.Unmarshal([]byte(raw), &d); err != nil {
 			return nil, err
 		}
+		if outOfScope(d, r.Computer) {
+			continue
+		}
 		result = append(result, d)
 	}
 	return result, rows.Err()
@@ -138,8 +151,13 @@ func (r Repository) Get(ctx context.Context, id string) (Definition, error) {
 	if err := r.DB.QueryRowContext(ctx, "SELECT definition FROM agents WHERE id=?", id).Scan(&raw); err != nil {
 		return d, err
 	}
-	err := json.Unmarshal([]byte(raw), &d)
-	return d, err
+	if err := json.Unmarshal([]byte(raw), &d); err != nil {
+		return d, err
+	}
+	if outOfScope(d, r.Computer) {
+		return Definition{}, sql.ErrNoRows
+	}
+	return d, nil
 }
 
 // Prepare resolves masked secrets before comparison, without mutating the caller's map.
@@ -182,7 +200,14 @@ func (r Repository) Save(ctx context.Context, d Definition, create, confirmed bo
 		if err := json.Unmarshal([]byte(raw), &previous); err != nil {
 			return err
 		}
+		if outOfScope(previous, r.Computer) {
+			return sql.ErrNoRows
+		}
 		old = &previous
+	}
+	d, err = r.pinToScope(ctx, tx, d)
+	if err != nil {
+		return err
 	}
 	d, err = Prepare(d, old, confirmed)
 	if err != nil {
@@ -202,7 +227,31 @@ func (r Repository) Save(ctx context.Context, d Definition, create, confirmed bo
 	}
 	return tx.Commit()
 }
+
+// pinToScope resolves the definition's computer: a "pc" agent saved without one is pinned
+// to the repository's computer, and the computer must be a paired one.
+func (r Repository) pinToScope(ctx context.Context, tx *sql.Tx, d Definition) (Definition, error) {
+	if d.Host == "pc" {
+		if d.ComputerID == 0 {
+			if r.Computer == 0 {
+				return d, fmt.Errorf("computerId is required for a pc agent: %w", sql.ErrNoRows)
+			}
+			d.ComputerID = r.Computer
+		}
+		var paired int
+		if err := tx.QueryRowContext(ctx, "SELECT 1 FROM agent_pairing WHERE id=?", d.ComputerID).Scan(&paired); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return d, fmt.Errorf("computer %d is not paired: %w", d.ComputerID, sql.ErrNoRows)
+			}
+			return d, err
+		}
+	}
+	return d, nil
+}
 func (r Repository) Delete(ctx context.Context, id string) error {
+	if _, err := r.Get(ctx, id); err != nil {
+		return err
+	}
 	result, err := r.DB.ExecContext(ctx, "DELETE FROM agents WHERE id=?", id)
 	if err != nil {
 		return err

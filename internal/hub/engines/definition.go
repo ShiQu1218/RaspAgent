@@ -4,6 +4,7 @@ type Definition struct {
 	ID            string `json:"id"`
 	Name          string `json:"name"`
 	Host          string `json:"host"`
+	ComputerID    int64  `json:"computerId,omitempty"`
 	Type          string `json:"type"`
 	Start         string `json:"start"`
 	Stop          string `json:"stop"`

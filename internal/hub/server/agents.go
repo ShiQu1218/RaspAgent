@@ -35,8 +35,8 @@ func decodeCustomization(w http.ResponseWriter, r *http.Request, value any) bool
 }
 
 func registerAgents(mux *http.ServeMux, deps Deps, runner *ops.Runner) (*sessions.Manager, *models.Manager) {
-	repo := agents.Repository{DB: deps.Store.DB}
-	a := &engineAPI{deps: deps, repo: engines.Repository{DB: deps.Store.DB}, runner: runner}
+	repo := agents.Repository{DB: deps.Store.DB, Computer: computerID(deps)}
+	a := &engineAPI{deps: deps, repo: engines.Repository{DB: deps.Store.DB, Computer: computerID(deps)}, runner: runner}
 	registerClaudeAuth(mux, a)
 	var mu sync.Mutex
 	manager := models.New(a.repo, func(ctx context.Context, target string) (enginehost.Host, error) {
@@ -103,6 +103,9 @@ func registerAgents(mux *http.ServeMux, deps Deps, runner *ops.Runner) (*session
 				return
 			}
 			d := agentDefinition(input.AgentInput)
+			if d.Host == "pc" && d.ComputerID == 0 {
+				d.ComputerID = computerID(deps)
+			}
 			d.ID = r.PathValue("id")
 			create := method == "POST"
 			code := 200
@@ -120,7 +123,7 @@ func registerAgents(mux *http.ServeMux, deps Deps, runner *ops.Runner) (*session
 				if err := repo.Save(ctx, d, create, *input.Confirmed); err != nil {
 					return nil, err
 				}
-				saved, err := repo.Get(ctx, d.ID)
+				saved, err := (agents.Repository{DB: deps.Store.DB}).Get(ctx, d.ID)
 				return agents.Redacted(saved), err
 			})
 			respond(w, value, err, code)
@@ -155,6 +158,9 @@ func registerAgents(mux *http.ServeMux, deps Deps, runner *ops.Runner) (*session
 			return
 		}
 		d := agentDefinition(input.AgentInput)
+		if d.Host == "pc" && d.ComputerID == 0 {
+			d.ComputerID = computerID(deps)
+		}
 		if err := agents.Validate(d); err != nil {
 			identity.Error(w, 400, "invalid_agent", err.Error())
 			return
@@ -205,6 +211,9 @@ func agentDefinition(input api.AgentInput) agents.Definition {
 		return *value
 	}
 	d := agents.Definition{Name: input.Name, Host: string(input.Host), Start: input.Start, WorkingDir: str(input.WorkingDir), AttachmentFolder: str(input.AttachmentFolder), ReasoningParameter: str(input.ReasoningParameter)}
+	if input.ComputerId != nil {
+		d.ComputerID = *input.ComputerId
+	}
 	if input.LocalModelEnv != nil {
 		d.LocalModelEnv = *input.LocalModelEnv
 	}

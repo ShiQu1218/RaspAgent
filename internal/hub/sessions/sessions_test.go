@@ -89,10 +89,13 @@ func fixture(t *testing.T) (*Manager, *testHost) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
+	if _, err := s.DB.Exec(`INSERT INTO agent_pairing VALUES(1,'02:00:00:00:00:01','http://100.64.0.1:8765')`); err != nil {
+		t.Fatal(err)
+	}
 	h := &testHost{events: make(chan acp.Event, 10)}
 	er := engines.Repository{DB: s.DB}
 	ar := agents.Repository{DB: s.DB}
-	if err := er.Save(context.Background(), engines.Definition{ID: "model", Name: "Model", Host: "pc", Type: "openai-api", Start: "start", APIBase: "http://127.0.0.1:1234/v1", HealthURL: "http://127.0.0.1:1234/health", LoadCommand: "load {model}"}, true); err != nil {
+	if err := er.Save(context.Background(), engines.Definition{ID: "model", Name: "Model", Host: "pc", ComputerID: 1, Type: "openai-api", Start: "start", APIBase: "http://127.0.0.1:1234/v1", HealthURL: "http://127.0.0.1:1234/health", LoadCommand: "load {model}"}, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := ar.Save(context.Background(), agents.Definition{ID: "agent", Name: "Agent", Host: "pi", Start: "agent acp", WorkingDir: "/work", LocalModelEnv: map[string]string{"ACP_TEST_MODEL": "{model}", "BASE": "{apiBase}"}}, true, true); err != nil {

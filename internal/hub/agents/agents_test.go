@@ -25,10 +25,13 @@ func repository(t *testing.T) agents.Repository {
 			t.Error(err)
 		}
 	})
+	if _, err := s.DB.Exec(`INSERT INTO agent_pairing VALUES(1,'02:00:00:00:00:01','http://100.64.0.1:8765')`); err != nil {
+		t.Fatal(err)
+	}
 	return agents.Repository{DB: s.DB}
 }
 func draft() agents.Definition {
-	return agents.Definition{ID: "source", Name: "Agent", Host: "pc", Start: "agent acp", LocalModelEnv: map[string]string{"MODEL": "{model}", "API_KEY": "secret"}}
+	return agents.Definition{ID: "source", Name: "Agent", Host: "pc", ComputerID: 1, Start: "agent acp", LocalModelEnv: map[string]string{"MODEL": "{model}", "API_KEY": "secret"}}
 }
 
 func TestAgentCommandChangeNeedsConfirmation(t *testing.T) {
@@ -85,6 +88,9 @@ func TestTemplatesPinVersions(t *testing.T) {
 		t.Fatalf("templates: %d", len(ds))
 	}
 	for _, d := range ds {
+		if d.Host == "pc" {
+			d.ComputerID = 1
+		}
 		if err := agents.Validate(d); err != nil {
 			t.Fatal(err)
 		}
@@ -159,7 +165,7 @@ func TestExportImportRoundTrip(t *testing.T) {
 	if err := r.Save(ctx, d, true, true); err != nil {
 		t.Fatal(err)
 	}
-	e := engines.Definition{ID: "engine", Name: "Engine", Host: "pc", Type: "openai-api", Start: "serve", APIBase: "http://127.0.0.1:1234/v1", HealthURL: "http://127.0.0.1:1234/v1/models", LoadCommand: "lms load {model} --context-length {context} -y", ContextLength: 1234}
+	e := engines.Definition{ID: "engine", Name: "Engine", Host: "pc", ComputerID: 1, Type: "openai-api", Start: "serve", APIBase: "http://127.0.0.1:1234/v1", HealthURL: "http://127.0.0.1:1234/v1/models", LoadCommand: "lms load {model} --context-length {context} -y", ContextLength: 1234}
 	if err := (engines.Repository{DB: r.DB}).Save(ctx, e, true); err != nil {
 		t.Fatal(err)
 	}
@@ -230,6 +236,7 @@ func TestAgentValidationBoundaries(t *testing.T) {
 	}
 	d := draft()
 	d.Host = "pi"
+	d.ComputerID = 0
 	d.WorkingDir = "/work"
 	d.AttachmentFolder = "attachments/photos"
 	d.ReasoningParameter = "reasoning_effort"
@@ -241,7 +248,7 @@ func TestAgentValidationBoundaries(t *testing.T) {
 func TestSecretLookingCommandIsRedactedAndListed(t *testing.T) {
 	r := repository(t)
 	ctx := context.Background()
-	d := agents.Definition{ID: "a", Name: "Agent", Host: "pc", Start: "agent --api-key real-secret"}
+	d := agents.Definition{ID: "a", Name: "Agent", Host: "pc", ComputerID: 1, Start: "agent --api-key real-secret"}
 	if err := r.Save(ctx, d, true, true); err != nil {
 		t.Fatal(err)
 	}
@@ -264,6 +271,9 @@ func TestSecretLookingCommandIsRedactedAndListed(t *testing.T) {
 // Claude Code adds /v1/messages itself, so a base ending in /v1 reaches /v1/v1/messages.
 func TestExpandEnvOffersAddressWithoutVersionPath(t *testing.T) {
 	for _, d := range agents.Templates() {
+		if d.Host == "pc" {
+			d.ComputerID = 1
+		}
 		if d.LocalModelEnv["ANTHROPIC_BASE_URL"] == "" {
 			continue
 		}

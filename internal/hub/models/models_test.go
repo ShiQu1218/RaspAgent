@@ -74,8 +74,11 @@ func setup(t *testing.T) (*models.Manager, *fakeHost, engines.Repository) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
+	if _, err := s.DB.Exec(`INSERT INTO agent_pairing VALUES(1,'02:00:00:00:00:01','http://100.64.0.1:8765')`); err != nil {
+		t.Fatal(err)
+	}
 	r := engines.Repository{DB: s.DB}
-	d := engines.Definition{ID: "e", Name: "Engine", Host: "pc", Type: "openai-api", Start: "serve", APIBase: "http://127.0.0.1:1234/v1", HealthURL: "http://127.0.0.1:1234/v1/models", LoadCommand: "load {model} --context {context}"}
+	d := engines.Definition{ID: "e", Name: "Engine", Host: "pc", ComputerID: 1, Type: "openai-api", Start: "serve", APIBase: "http://127.0.0.1:1234/v1", HealthURL: "http://127.0.0.1:1234/v1/models", LoadCommand: "load {model} --context {context}"}
 	if err := r.Save(context.Background(), d, true); err != nil {
 		t.Fatal(err)
 	}
@@ -142,6 +145,7 @@ func TestSharedPiModelLeaseBlocksOtherComputerUntilReleased(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.Host = "pi"
+	d.ComputerID = 0
 	if err = repo.Save(context.Background(), d, false); err != nil {
 		t.Fatal(err)
 	}
@@ -270,6 +274,7 @@ func TestModelNameCannotInjectCommands(t *testing.T) {
 	}
 	if runtime.GOOS != "windows" {
 		d.Host = "pi"
+		d.ComputerID = 0
 	}
 	executable, err := os.Executable()
 	if err != nil {
@@ -447,7 +452,7 @@ func TestModelsCommandAndMetadataErrors(t *testing.T) {
 func TestListSkipsAnEngineThatCannotAnswer(t *testing.T) {
 	m, h, r := setup(t)
 	ctx := context.Background()
-	if err := r.Save(ctx, engines.Definition{ID: "good", Name: "Good", Host: "pc", Type: "openai-api", Start: "serve", APIBase: "http://127.0.0.1:1/v1", HealthURL: "http://127.0.0.1:1/v1/models", ModelsCommand: "list-good"}, true); err != nil {
+	if err := r.Save(ctx, engines.Definition{ID: "good", Name: "Good", Host: "pc", ComputerID: 1, Type: "openai-api", Start: "serve", APIBase: "http://127.0.0.1:1/v1", HealthURL: "http://127.0.0.1:1/v1/models", ModelsCommand: "list-good"}, true); err != nil {
 		t.Fatal(err)
 	}
 	h.run = func(string) (enginehost.CommandResult, error) {

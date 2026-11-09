@@ -18,10 +18,14 @@ func TestRepositoryMissingCorruptAndUnavailableData(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
+	if _, err := s.DB.Exec(`INSERT INTO agent_pairing VALUES(1,'02:00:00:00:00:01','http://100.64.0.1:8765')`); err != nil {
+		t.Fatal(err)
+	}
 	r := engines.Repository{DB: s.DB}
 	ctx := context.Background()
 	d := definition()
 	d.ID = "test"
+	d.ComputerID = 1
 	if err := r.Save(ctx, d, false); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("missing update = %v", err)
 	}

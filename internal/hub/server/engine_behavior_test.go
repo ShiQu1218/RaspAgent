@@ -56,6 +56,9 @@ func (h *behaviorHost) RunCommand(_ context.Context, command string, _ time.Dura
 func engineFixture(t *testing.T) (http.Handler, *store.Store, *behaviorHost) {
 	t.Helper()
 	s := testStore(t)
+	if _, err := s.DB.Exec(`INSERT INTO agent_pairing VALUES(1,'02:00:00:00:00:01','http://100.64.0.1:8765')`); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.RecordOwner(context.Background(), "owner@example.com"); err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +214,7 @@ func TestChatRoutesValidateAndRelay(t *testing.T) {
 
 func TestMCPPreparedEngineOperations(t *testing.T) {
 	_, s, host := engineFixture(t)
-	e := mcpExecutor{deps: Deps{Store: s, EngineHosts: map[string]enginehost.Host{"pc": host, "pi": host}}, repo: engines.Repository{DB: s.DB}}
+	e := mcpExecutor{deps: Deps{Store: s, EngineHosts: map[string]enginehost.Host{"pc": host, "pi": host}}, repo: engines.Repository{DB: s.DB, Computer: 1}}
 	ctx := context.Background()
 	r, err := e.prepare(ctx, ops.Request{Op: "engine_upsert", Params: map[string]any{"name": "Test", "host": "pc", "type": "openai-api", "start": "fake", "api_base": "http://127.0.0.1/v1", "health_url": "http://127.0.0.1/health"}})
 	if err != nil || r.Target != "pc" || arg(r, "id") == "" {
@@ -282,11 +285,12 @@ func TestMCPRejectsUnsafeHostChangesAndDispatchesPower(t *testing.T) {
 	p := &fakePower{}
 	e := mcpExecutor{deps: Deps{Store: s, Power: p, EngineHosts: map[string]enginehost.Host{"pc": host, "pi": host}}, repo: engines.Repository{DB: s.DB}}
 	ctx := context.Background()
-	d := engines.Definition{ID: "one", Name: "One", Host: "pc", Type: "openai-api", Start: "fake", APIBase: "http://127.0.0.1/v1", HealthURL: "http://127.0.0.1/health"}
+	d := engines.Definition{ID: "one", Name: "One", Host: "pc", ComputerID: 1, Type: "openai-api", Start: "fake", APIBase: "http://127.0.0.1/v1", HealthURL: "http://127.0.0.1/health"}
 	if err := e.repo.Save(ctx, d, true); err != nil {
 		t.Fatal(err)
 	}
 	d.Host = "pi"
+	d.ComputerID = 0
 	r := ops.Request{Op: "engine_upsert", Params: map[string]any{"definition": d}}
 	host.state = "ready"
 	if _, err := e.execute(ctx, r); err == nil || !strings.Contains(err.Error(), "before changing its host") {

@@ -53,6 +53,9 @@ var computersMigration string
 //go:embed migrations/0012_capture_settings.sql
 var captureSettingsMigration string
 
+//go:embed migrations/0013_control_grants.sql
+var controlGrantsMigration string
+
 type Store struct {
 	DB     *sql.DB
 	path   string
@@ -142,7 +145,7 @@ func (s *Store) initialize() error {
 	case 8:
 	case 9:
 	case 10:
-	case 11, 12:
+	case 11, 12, 13:
 	default:
 		return fmt.Errorf("unsupported schema version: %d", version)
 	}
@@ -227,6 +230,14 @@ func (s *Store) initialize() error {
 			return fmt.Errorf("apply capture settings migration: %w", err)
 		}
 		if _, err := tx.Exec("PRAGMA user_version = 12"); err != nil {
+			return err
+		}
+	}
+	if version < 13 {
+		if _, err := tx.Exec(controlGrantsMigration); err != nil {
+			return fmt.Errorf("apply control grants migration: %w", err)
+		}
+		if _, err := tx.Exec("PRAGMA user_version = 13"); err != nil {
 			return err
 		}
 	}

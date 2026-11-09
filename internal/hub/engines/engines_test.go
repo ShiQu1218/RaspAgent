@@ -21,7 +21,7 @@ import (
 )
 
 func definition() engines.Definition {
-	return engines.Definition{Name: "Test", Host: "pc", Type: "openai-api", HealthURL: "http://127.0.0.1:1234/health", APIBase: "http://127.0.0.1:1234/v1", Start: "echo test"}
+	return engines.Definition{Name: "Test", Host: "pc", ComputerID: 1, Type: "openai-api", HealthURL: "http://127.0.0.1:1234/health", APIBase: "http://127.0.0.1:1234/v1", Start: "echo test"}
 }
 func TestValidateRequiresTypeFields(t *testing.T) {
 	d := definition()
@@ -62,6 +62,9 @@ func TestValidateRejectsNonLocalURLs(t *testing.T) {
 
 func TestTemplatesHaveValidDefinitions(t *testing.T) {
 	for _, d := range engines.Templates() {
+		if d.Host == "pc" {
+			d.ComputerID = 1
+		}
 		if err := engines.Validate(d); err != nil {
 			t.Errorf("%s: %v", d.Name, err)
 		}
@@ -84,6 +87,9 @@ func testHandler(t *testing.T, host enginehost.Host) (http.Handler, *store.Store
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
+	if _, err := s.DB.Exec(`INSERT INTO agent_pairing VALUES(1,'02:00:00:00:00:01','http://100.64.0.1:8765')`); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.RecordOwner(context.Background(), "owner@example.com"); err != nil {
 		t.Fatal(err)
 	}

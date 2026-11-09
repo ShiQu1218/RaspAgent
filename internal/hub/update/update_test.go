@@ -156,12 +156,15 @@ func TestExportCanBeImported(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
+	if _, err := s.DB.Exec(`INSERT INTO agent_pairing VALUES(1,'02:00:00:00:00:01','http://100.64.0.1:8765')`); err != nil {
+		t.Fatal(err)
+	}
 	repo := agents.Repository{DB: s.DB}
-	agent := agents.Definition{ID: "a", Name: "Agent", Host: "pc", Start: "hermes acp", LocalModelEnv: map[string]string{"API_TOKEN": "real-secret", "BASE": "{apiBase}"}}
+	agent := agents.Definition{ID: "a", Name: "Agent", Host: "pc", ComputerID: 1, Start: "hermes acp", LocalModelEnv: map[string]string{"API_TOKEN": "real-secret", "BASE": "{apiBase}"}}
 	if err := repo.Save(context.Background(), agent, true, true); err != nil {
 		t.Fatal(err)
 	}
-	engine := engines.Definition{ID: "e", Name: "LM", Host: "pc", Type: "openai-api", Start: "lms server start", HealthURL: "http://127.0.0.1:1234/v1/models", APIBase: "http://127.0.0.1:1234/v1"}
+	engine := engines.Definition{ID: "e", Name: "LM", Host: "pc", ComputerID: 1, Type: "openai-api", Start: "lms server start", HealthURL: "http://127.0.0.1:1234/v1/models", APIBase: "http://127.0.0.1:1234/v1"}
 	if err := (engines.Repository{DB: s.DB}).Save(context.Background(), engine, true); err != nil {
 		t.Fatal(err)
 	}

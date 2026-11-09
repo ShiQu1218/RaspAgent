@@ -32,7 +32,7 @@ func registerComputerRoutes(mux *http.ServeMux, deps Deps, runner *ops.Runner, a
 		return
 	}
 	registerCapture(mux, deps, runner)
-	executor := &mcpExecutor{deps: deps, repo: engines.Repository{DB: deps.Store.DB}}
+	executor := &mcpExecutor{deps: deps, repo: engines.Repository{DB: deps.Store.DB, Computer: computerID(deps)}}
 	mux.Handle("/mcp", mcpserver.New(mcpserver.Deps{Policy: deps.Policy, Runner: runner, Prepare: executor.prepare, Execute: executor.execute, RunPower: executor.runPower}))
 	fileHandler := fileproxy.New(func(ctx context.Context) (string, string, error) { return pairedCredentials(ctx, deps) }, runner, deps.Store.DB, computerID(deps))
 	for _, path := range []string{"/api/v1/files", "/api/v1/files/content", "/api/v1/files/folder", "/api/v1/files/archive", "/api/v1/shares", "/api/v1/settings/uploads", "/api/v1/browse", "/api/v1/browse/folder"} {
@@ -42,7 +42,7 @@ func registerComputerRoutes(mux *http.ServeMux, deps Deps, runner *ops.Runner, a
 	registerEngines(mux, deps, runner)
 	sessions, models := registerAgents(mux, deps, runner)
 	history := registerWork(mux, deps, sessions, runner)
-	registerChat(mux, &engineAPI{deps: deps, repo: engines.Repository{DB: deps.Store.DB}, runner: runner}, history, models)
+	registerChat(mux, &engineAPI{deps: deps, repo: engines.Repository{DB: deps.Store.DB, Computer: computerID(deps)}, runner: runner}, history, models)
 	registerMetrics(mux, deps, runner)
 }
 

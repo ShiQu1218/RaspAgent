@@ -182,7 +182,10 @@ func TestAIManagementTokenResponses(t *testing.T) {
 func TestMCPEngineStopKeepsControlClass(t *testing.T) {
 	s := testStore(t)
 	repo := engines.Repository{DB: s.DB}
-	d := engines.Definition{ID: "model", Name: "Model", Host: "pc", Type: "openai-api", HealthURL: "http://127.0.0.1:1234/health", APIBase: "http://127.0.0.1:1234/v1", Start: "run"}
+	d := engines.Definition{ID: "model", Name: "Model", Host: "pc", ComputerID: 1, Type: "openai-api", HealthURL: "http://127.0.0.1:1234/health", APIBase: "http://127.0.0.1:1234/v1", Start: "run"}
+	if _, err := s.DB.Exec(`INSERT INTO agent_pairing VALUES(1,'02:00:00:00:00:01','http://100.64.0.1:8765')`); err != nil {
+		t.Fatal(err)
+	}
 	if err := repo.Save(context.Background(), d, true); err != nil {
 		t.Fatal(err)
 	}

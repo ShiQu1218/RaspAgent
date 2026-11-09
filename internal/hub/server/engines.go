@@ -90,7 +90,13 @@ func statusJSON(s enginehost.Status) api.EngineStatus {
 	return api.EngineStatus{State: api.EngineStatusState(s.State), Error: message, ExitCode: s.ExitCode}
 }
 func definitionJSON(d engines.Definition) api.EngineDefinition {
-	return api.EngineDefinition{Name: d.Name, Host: api.EngineDefinitionHost(d.Host), Type: api.EngineDefinitionType(d.Type), Start: d.Start, Stop: &d.Stop, HealthUrl: &d.HealthURL, ApiBase: &d.APIBase, WorkingDir: &d.WorkingDir, ModelsCommand: &d.ModelsCommand, LoadCommand: &d.LoadCommand, ContextLength: contextLengthJSON(d)}
+	return api.EngineDefinition{Name: d.Name, Host: api.EngineDefinitionHost(d.Host), ComputerId: computerIDJSON(d), Type: api.EngineDefinitionType(d.Type), Start: d.Start, Stop: &d.Stop, HealthUrl: &d.HealthURL, ApiBase: &d.APIBase, WorkingDir: &d.WorkingDir, ModelsCommand: &d.ModelsCommand, LoadCommand: &d.LoadCommand, ContextLength: contextLengthJSON(d)}
+}
+func computerIDJSON(d engines.Definition) *int64 {
+	if d.ComputerID == 0 {
+		return nil
+	}
+	return &d.ComputerID
 }
 func contextLengthJSON(d engines.Definition) *int {
 	if d.ContextLength == 0 {
@@ -99,7 +105,7 @@ func contextLengthJSON(d engines.Definition) *int {
 	return &d.ContextLength
 }
 func engineJSON(d engines.Definition, s enginehost.Status) api.Engine {
-	return api.Engine{Id: d.ID, Name: d.Name, Host: api.EngineHost(d.Host), Type: api.EngineType(d.Type), Start: d.Start, Stop: &d.Stop, HealthUrl: &d.HealthURL, ApiBase: &d.APIBase, WorkingDir: &d.WorkingDir, Status: statusJSON(s), ModelsCommand: &d.ModelsCommand, LoadCommand: &d.LoadCommand, ContextLength: contextLengthJSON(d)}
+	return api.Engine{Id: d.ID, Name: d.Name, Host: api.EngineHost(d.Host), ComputerId: computerIDJSON(d), Type: api.EngineType(d.Type), Start: d.Start, Stop: &d.Stop, HealthUrl: &d.HealthURL, ApiBase: &d.APIBase, WorkingDir: &d.WorkingDir, Status: statusJSON(s), ModelsCommand: &d.ModelsCommand, LoadCommand: &d.LoadCommand, ContextLength: contextLengthJSON(d)}
 }
 func (a *engineAPI) status(ctx context.Context, d engines.Definition) enginehost.Status {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -143,7 +149,7 @@ func (a *engineAPI) run(r *http.Request, op string, class ops.Class, target stri
 	return a.runner.Run(r.Context(), ops.Request{Actor: ops.Actor{Kind: "human", ID: login}, Op: op, Class: class, Target: target, Params: params, Confirmed: confirmed}, fn)
 }
 func registerEngines(mux *http.ServeMux, deps Deps, runner *ops.Runner) {
-	a := &engineAPI{deps: deps, repo: engines.Repository{DB: deps.Store.DB}, runner: runner}
+	a := &engineAPI{deps: deps, repo: engines.Repository{DB: deps.Store.DB, Computer: computerID(deps)}, runner: runner}
 	mux.HandleFunc("GET /api/v1/engines/templates", func(w http.ResponseWriter, r *http.Request) {
 		value, err := a.run(r, "engine_templates", ops.Read, "hub", nil, false, func(context.Context) (any, error) {
 			result := []api.EngineDefinition{}
@@ -206,6 +212,11 @@ func registerEngines(mux *http.ServeMux, deps Deps, runner *ops.Runner) {
 				return *p
 			}
 			d := engines.Definition{ID: r.PathValue("id"), Name: input.Name, Host: string(input.Host), Type: string(input.Type), Start: input.Start, Stop: str(input.Stop), HealthURL: str(input.HealthUrl), APIBase: str(input.ApiBase), WorkingDir: str(input.WorkingDir)}
+			if input.ComputerId != nil {
+				d.ComputerID = *input.ComputerId
+			} else if d.Host == "pc" {
+				d.ComputerID = computerID(deps)
+			}
 			d.ModelsCommand = str(input.ModelsCommand)
 			d.LoadCommand = str(input.LoadCommand)
 			if input.ContextLength != nil {
