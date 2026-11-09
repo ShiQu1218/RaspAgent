@@ -42,6 +42,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/topology": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Human owner only. Every computer, unscoped assistant and local model definition, grant, saved position and one finding. */
+        get: operations["getTopology"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/topology/layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Human owner only. Saves node positions (at most 500 keys). */
+        put: operations["setTopologyLayout"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/computers": {
         parameters: {
             query?: never;
@@ -1087,6 +1121,42 @@ export interface components {
              */
             "permission-admin"?: "deny";
         };
+        TopologyPosition: {
+            x: number;
+            y: number;
+        };
+        TopologyComputer: {
+            /** Format: int64 */
+            id: number;
+            mac: string;
+            agentUrl: string;
+            /** @description Power state, or unknown when no power manager exists. */
+            state: string;
+        };
+        TopologyFinding: {
+            /** @enum {string} */
+            kind: "high-risk-without-approval";
+            agentId: string;
+            /** Format: int64 */
+            computerId: number;
+        };
+        Topology: {
+            computers: components["schemas"]["TopologyComputer"][];
+            assistants: components["schemas"]["Agent"][];
+            models: {
+                id: string;
+                name: string;
+                /** @enum {string} */
+                host: "pc" | "pi";
+                /** Format: int64 */
+                computerId?: number;
+            }[];
+            grants: components["schemas"]["Grant"][];
+            layout: {
+                [key: string]: components["schemas"]["TopologyPosition"];
+            };
+            finding?: components["schemas"]["TopologyFinding"] | null;
+        };
         Grant: {
             agentId: string;
             /** Format: int64 */
@@ -1376,6 +1446,8 @@ export interface components {
             host: "pc" | "pi";
             /** Format: int64 */
             computerId?: number;
+            /** @description Local model this assistant uses; may point at a deleted model. */
+            engineId?: string;
             start: string;
             workingDir?: string;
             /** @description Relative to the working folder. */
@@ -1603,6 +1675,54 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Control grant deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getTopology: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Device topology */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Topology"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setTopologyLayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    positions: {
+                        [key: string]: components["schemas"]["TopologyPosition"];
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Layout saved */
             204: {
                 headers: {
                     [name: string]: unknown;

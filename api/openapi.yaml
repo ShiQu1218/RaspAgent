@@ -57,6 +57,37 @@ paths:
       responses:
         "204": { description: Control grant deleted }
         default: { $ref: "#/components/responses/Error" }
+  /topology:
+    get:
+      operationId: getTopology
+      x-op-class: read
+      description: Human owner only. Every computer, unscoped assistant and local model definition, grant, saved position and one finding.
+      responses:
+        "200":
+          description: Device topology
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Topology" }
+        default: { $ref: "#/components/responses/Error" }
+  /topology/layout:
+    put:
+      operationId: setTopologyLayout
+      x-op-class: control
+      description: Human owner only. Saves node positions (at most 500 keys).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [positions]
+              properties:
+                positions:
+                  type: object
+                  additionalProperties: { $ref: "#/components/schemas/TopologyPosition" }
+      responses:
+        "204": { description: Layout saved }
+        default: { $ref: "#/components/responses/Error" }
   /computers:
     get:
       operationId: listComputers
@@ -1212,6 +1243,49 @@ components:
         high-risk: { $ref: "#/components/schemas/PolicyDecision" }
         engine-config: { $ref: "#/components/schemas/PolicyDecision" }
         permission-admin: { type: string, enum: [deny], description: Always denied; omitted from input or set to deny. }
+    TopologyPosition:
+      type: object
+      required: [x, y]
+      properties:
+        x: { type: number }
+        y: { type: number }
+    TopologyComputer:
+      type: object
+      required: [id, mac, agentUrl, state]
+      properties:
+        id: { type: integer, format: int64 }
+        mac: { type: string }
+        agentUrl: { type: string }
+        state: { type: string, description: "Power state, or unknown when no power manager exists." }
+    TopologyFinding:
+      type: object
+      required: [kind, agentId, computerId]
+      properties:
+        kind: { type: string, enum: [high-risk-without-approval] }
+        agentId: { type: string }
+        computerId: { type: integer, format: int64 }
+    Topology:
+      type: object
+      required: [computers, assistants, models, grants, layout]
+      properties:
+        computers: { type: array, items: { $ref: "#/components/schemas/TopologyComputer" } }
+        assistants: { type: array, items: { $ref: "#/components/schemas/Agent" } }
+        models:
+          type: array
+          items:
+            type: object
+            required: [id, name, host]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              host: { type: string, enum: [pc, pi] }
+              computerId: { type: integer, format: int64, minimum: 0 }
+        grants: { type: array, items: { $ref: "#/components/schemas/Grant" } }
+        layout: { type: object, additionalProperties: { $ref: "#/components/schemas/TopologyPosition" } }
+        finding:
+          nullable: true
+          allOf:
+            - { $ref: "#/components/schemas/TopologyFinding" }
     Grant:
       type: object
       required: [agentId, computerId, policy]
@@ -1540,6 +1614,7 @@ components:
         name: { type: string, minLength: 1, maxLength: 64 }
         host: { type: string, enum: [pc, pi] }
         computerId: { type: integer, format: int64, minimum: 0 }
+        engineId: { type: string, description: "Local model this assistant uses; may point at a deleted model." }
         start: { type: string, minLength: 1 }
         workingDir: { type: string }
         attachmentFolder: { type: string, description: "Relative to the working folder." }

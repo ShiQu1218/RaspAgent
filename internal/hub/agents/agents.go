@@ -22,6 +22,7 @@ type Definition struct {
 	Name               string            `json:"name"`
 	Host               string            `json:"host"`
 	ComputerID         int64             `json:"computerId,omitempty"`
+	EngineID           string            `json:"engineId,omitempty"`
 	Start              string            `json:"start"`
 	WorkingDir         string            `json:"workingDir,omitempty"`
 	LocalModelEnv      map[string]string `json:"localModelEnv,omitempty"`

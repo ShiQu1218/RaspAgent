@@ -189,6 +189,17 @@ const (
 	SetupStateStepWake   SetupStateStep = "wake"
 )
 
+// Defines values for TopologyModelsHost.
+const (
+	TopologyModelsHostPc TopologyModelsHost = "pc"
+	TopologyModelsHostPi TopologyModelsHost = "pi"
+)
+
+// Defines values for TopologyFindingKind.
+const (
+	HighRiskWithoutApproval TopologyFindingKind = "high-risk-without-approval"
+)
+
 // Defines values for WorkEventKind.
 const (
 	WorkEventKindDone               WorkEventKind = "done"
@@ -221,10 +232,13 @@ const (
 // Agent defines model for Agent.
 type Agent struct {
 	// AttachmentFolder Relative to the working folder.
-	AttachmentFolder *string   `json:"attachmentFolder,omitempty"`
-	ComputerId       *int64    `json:"computerId,omitempty"`
-	Host             AgentHost `json:"host"`
-	Id               string    `json:"id"`
+	AttachmentFolder *string `json:"attachmentFolder,omitempty"`
+	ComputerId       *int64  `json:"computerId,omitempty"`
+
+	// EngineId Local model this assistant uses; may point at a deleted model.
+	EngineId *string   `json:"engineId,omitempty"`
+	Host     AgentHost `json:"host"`
+	Id       string    `json:"id"`
 
 	// LocalModelEnv May use {apiBase}, {apiRoot} and {model}. Secret values read back as "[set]".
 	LocalModelEnv *map[string]string `json:"localModelEnv,omitempty"`
@@ -242,9 +256,12 @@ type AgentHost string
 // AgentDefinition defines model for AgentDefinition.
 type AgentDefinition struct {
 	// AttachmentFolder Relative to the working folder.
-	AttachmentFolder *string             `json:"attachmentFolder,omitempty"`
-	ComputerId       *int64              `json:"computerId,omitempty"`
-	Host             AgentDefinitionHost `json:"host"`
+	AttachmentFolder *string `json:"attachmentFolder,omitempty"`
+	ComputerId       *int64  `json:"computerId,omitempty"`
+
+	// EngineId Local model this assistant uses; may point at a deleted model.
+	EngineId *string             `json:"engineId,omitempty"`
+	Host     AgentDefinitionHost `json:"host"`
 
 	// LocalModelEnv May use {apiBase}, {apiRoot} and {model}. Secret values read back as "[set]".
 	LocalModelEnv *map[string]string `json:"localModelEnv,omitempty"`
@@ -266,8 +283,11 @@ type AgentInput struct {
 	ComputerId       *int64  `json:"computerId,omitempty"`
 
 	// Confirmed Required as true when start or localModelEnv changes.
-	Confirmed bool           `json:"confirmed"`
-	Host      AgentInputHost `json:"host"`
+	Confirmed bool `json:"confirmed"`
+
+	// EngineId Local model this assistant uses; may point at a deleted model.
+	EngineId *string        `json:"engineId,omitempty"`
+	Host     AgentInputHost `json:"host"`
 
 	// LocalModelEnv May use {apiBase}, {apiRoot} and {model}. Secret values read back as "[set]".
 	LocalModelEnv *map[string]string `json:"localModelEnv,omitempty"`
@@ -307,8 +327,11 @@ type AgentTestInput struct {
 	ComputerId  *int64 `json:"computerId,omitempty"`
 
 	// Confirmed Required as true when start or localModelEnv changes.
-	Confirmed bool               `json:"confirmed"`
-	Host      AgentTestInputHost `json:"host"`
+	Confirmed bool `json:"confirmed"`
+
+	// EngineId Local model this assistant uses; may point at a deleted model.
+	EngineId *string            `json:"engineId,omitempty"`
+	Host     AgentTestInputHost `json:"host"`
 
 	// LocalModelEnv May use {apiBase}, {apiRoot} and {model}. Secret values read back as "[set]".
 	LocalModelEnv *map[string]string `json:"localModelEnv,omitempty"`
@@ -742,6 +765,50 @@ type Status struct {
 	SetupComplete    bool     `json:"setupComplete"`
 }
 
+// Topology defines model for Topology.
+type Topology struct {
+	Assistants []Agent                     `json:"assistants"`
+	Computers  []TopologyComputer          `json:"computers"`
+	Finding    *TopologyFinding            `json:"finding,omitempty"`
+	Grants     []Grant                     `json:"grants"`
+	Layout     map[string]TopologyPosition `json:"layout"`
+	Models     []struct {
+		ComputerId *int64             `json:"computerId,omitempty"`
+		Host       TopologyModelsHost `json:"host"`
+		Id         string             `json:"id"`
+		Name       string             `json:"name"`
+	} `json:"models"`
+}
+
+// TopologyModelsHost defines model for Topology.Models.Host.
+type TopologyModelsHost string
+
+// TopologyComputer defines model for TopologyComputer.
+type TopologyComputer struct {
+	AgentUrl string `json:"agentUrl"`
+	Id       int64  `json:"id"`
+	Mac      string `json:"mac"`
+
+	// State Power state, or unknown when no power manager exists.
+	State string `json:"state"`
+}
+
+// TopologyFinding defines model for TopologyFinding.
+type TopologyFinding struct {
+	AgentId    string              `json:"agentId"`
+	ComputerId int64               `json:"computerId"`
+	Kind       TopologyFindingKind `json:"kind"`
+}
+
+// TopologyFindingKind defines model for TopologyFinding.Kind.
+type TopologyFindingKind string
+
+// TopologyPosition defines model for TopologyPosition.
+type TopologyPosition struct {
+	X float32 `json:"x"`
+	Y float32 `json:"y"`
+}
+
 // UpdateInfo defines model for UpdateInfo.
 type UpdateInfo struct {
 	AgentVersion      *string `json:"agentVersion,omitempty"`
@@ -968,6 +1035,11 @@ type ImportSettingsJSONBody map[string]interface{}
 // ReplaceSharesJSONBody defines parameters for ReplaceShares.
 type ReplaceSharesJSONBody = []Share
 
+// SetTopologyLayoutJSONBody defines parameters for SetTopologyLayout.
+type SetTopologyLayoutJSONBody struct {
+	Positions map[string]TopologyPosition `json:"positions"`
+}
+
 // ApplyUpdateJSONBody defines parameters for ApplyUpdate.
 type ApplyUpdateJSONBody struct {
 	Confirmed bool `json:"confirmed"`
@@ -1066,6 +1138,9 @@ type SetSetupJSONRequestBody = SetupState
 
 // ReplaceSharesJSONRequestBody defines body for ReplaceShares for application/json ContentType.
 type ReplaceSharesJSONRequestBody = ReplaceSharesJSONBody
+
+// SetTopologyLayoutJSONRequestBody defines body for SetTopologyLayout for application/json ContentType.
+type SetTopologyLayoutJSONRequestBody SetTopologyLayoutJSONBody
 
 // ApplyUpdateJSONRequestBody defines body for ApplyUpdate for application/json ContentType.
 type ApplyUpdateJSONRequestBody ApplyUpdateJSONBody

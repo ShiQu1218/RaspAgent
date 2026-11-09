@@ -1,0 +1,182 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
+)
+
+const owner = "owner@example.com"
+
+func topologyHandler(t *testing.T) (http.Handler, *store.Store) {
+	t.Helper()
+	s := testStore(t)
+	if err := s.RecordOwner(context.Background(), owner); err != nil {
+		t.Fatal(err)
+	}
+	stmts := []string{
+		`INSERT INTO agent_pairing VALUES(1,'one','http://one:1'),(2,'two','http://two:2')`,
+		`INSERT INTO agents(id,definition) VALUES('pi1','{"id":"pi1","name":"Pi","host":"pi","start":"x","localModelEnv":{"API_KEY":"s3cret"}}')`,
+		`INSERT INTO agents(id,definition) VALUES('pc2','{"id":"pc2","name":"Two","host":"pc","computerId":2,"start":"x","engineId":"e2"}')`,
+		`INSERT INTO engines(id,definition) VALUES('e1','{"id":"e1","name":"M1","host":"pc","computerId":1,"type":"openai-api"}')`,
+		`INSERT INTO engines(id,definition) VALUES('e2','{"id":"e2","name":"M2","host":"pc","computerId":2,"type":"openai-api"}')`,
+		`INSERT INTO control_grants VALUES('pi1',1,'{"read":"allow","control":"allow","high-risk":"approve","engine-config":"deny","permission-admin":"deny"}')`,
+	}
+	for _, q := range stmts {
+		if _, err := s.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return handler(s), s
+}
+
+type topologyBody struct {
+	Computers  []map[string]any          `json:"computers"`
+	Assistants []map[string]any          `json:"assistants"`
+	Models     []map[string]any          `json:"models"`
+	Grants     []map[string]any          `json:"grants"`
+	Layout     map[string]map[string]any `json:"layout"`
+	Finding    map[string]any            `json:"finding"`
+}
+
+func getTopology(t *testing.T, h http.Handler) (topologyBody, string) {
+	t.Helper()
+	w := setupRequest(h, owner, "GET", "/api/v1/topology", "")
+	if w.Code != 200 {
+		t.Fatalf("GET: %d %s", w.Code, w.Body)
+	}
+	var body topologyBody
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	return body, w.Body.String()
+}
+
+func TestTopologyListsEveryComputerAndDefinition(t *testing.T) {
+	h, _ := topologyHandler(t)
+	body, raw := getTopology(t, h)
+	if len(body.Computers) != 2 || body.Computers[0]["state"] != "unknown" || len(body.Assistants) != 2 || len(body.Models) != 2 || len(body.Grants) != 1 || body.Finding != nil {
+		t.Fatalf("unexpected topology: %s", raw)
+	}
+	if body.Assistants[0]["engineId"] != "e2" || body.Assistants[0]["computerId"] != float64(2) {
+		t.Fatalf("assistant link lost: %s", raw)
+	}
+	if strings.Contains(raw, "s3cret") {
+		t.Fatalf("secret leaked: %s", raw)
+	}
+	if body.Layout == nil {
+		t.Fatalf("layout must be an object: %s", raw)
+	}
+}
+
+func TestTopologyFindingHighRiskWithoutApproval(t *testing.T) {
+	h, s := topologyHandler(t)
+	if _, err := s.DB.Exec(`INSERT INTO control_grants VALUES('pc2',2,'{"read":"allow","control":"allow","high-risk":"allow","engine-config":"deny","permission-admin":"deny"}'),('pc2',1,'{"read":"allow","control":"allow","high-risk":"allow","engine-config":"deny","permission-admin":"deny"}')`); err != nil {
+		t.Fatal(err)
+	}
+	body, raw := getTopology(t, h)
+	if body.Finding["kind"] != "high-risk-without-approval" || body.Finding["agentId"] != "pc2" || body.Finding["computerId"] != float64(1) {
+		t.Fatalf("finding: %s", raw)
+	}
+}
+
+func TestLayoutRoundTripAndValidation(t *testing.T) {
+	h, _ := topologyHandler(t)
+	put := func(body string) int {
+		return setupRequest(h, owner, "PUT", "/api/v1/topology/layout", body).Code
+	}
+	if code := put(`{"positions":{"pi":{"x":1.5,"y":-2},"computer:1":{"x":10,"y":20}}}`); code != 204 {
+		t.Fatalf("valid: %d", code)
+	}
+	if code := put(`{"positions":{"pi":{"x":3,"y":4}}}`); code != 204 {
+		t.Fatalf("upsert: %d", code)
+	}
+	body, raw := getTopology(t, h)
+	if body.Layout["pi"]["x"] != float64(3) || body.Layout["computer:1"]["y"] != float64(20) {
+		t.Fatalf("round trip: %s", raw)
+	}
+	for name, bad := range map[string]string{
+		"key":    `{"positions":{"bogus":{"x":1,"y":1}}}`,
+		"string": `{"positions":{"pi":{"x":"NaN","y":1}}}`,
+		"huge":   `{"positions":{"pi":{"x":1e999,"y":1}}}`,
+		"unk":    `{"positions":{},"extra":1}`,
+	} {
+		if code := put(bad); code != 400 {
+			t.Fatalf("%s: %d", name, code)
+		}
+	}
+	var many strings.Builder
+	many.WriteString(`{"positions":{`)
+	for i := 0; i < 501; i++ {
+		if i > 0 {
+			many.WriteString(",")
+		}
+		many.WriteString(`"model:m` + strconv.Itoa(i) + `":{"x":0,"y":0}`)
+	}
+	many.WriteString("}}")
+	w := setupRequest(h, owner, "PUT", "/api/v1/topology/layout", many.String())
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "invalid_layout") {
+		t.Fatalf("501 keys: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestTopologyRefusesAITokens(t *testing.T) {
+	h, s := topologyHandler(t)
+	_, token, err := ops.NewPolicyDecider(s, nil).CreateClient(context.Background(), "client")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, call := range [][2]string{{"GET", "/api/v1/topology"}, {"PUT", "/api/v1/topology/layout"}} {
+		r := httptest.NewRequest(call[0], "http://localhost"+call[1], strings.NewReader(`{"positions":{}}`))
+		r.Header.Set("Tailscale-User-Login", owner)
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != 401 || !strings.Contains(w.Body.String(), "human_required") {
+			t.Fatalf("%s: %d %s", call[0], w.Code, w.Body)
+		}
+	}
+}
+
+func TestAgentEngineOnOtherComputerRejected(t *testing.T) {
+	h, _ := topologyHandler(t)
+	put := func(host, engine string, computer int) *httptest.ResponseRecorder {
+		body := `{"name":"Two","host":"` + host + `","start":"x","confirmed":true,"engineId":"` + engine + `"`
+		if computer > 0 {
+			body += `,"computerId":` + string(rune('0'+computer))
+		}
+		return setupRequest(h, owner, "PUT", "/api/v1/agents/pc2?computer=2", body+"}")
+	}
+	if w := put("pc", "e1", 2); w.Code != 400 || !strings.Contains(w.Body.String(), "model_on_other_computer") {
+		t.Fatalf("other computer: %d %s", w.Code, w.Body)
+	}
+	if w := put("pc", "nope", 2); w.Code != 400 || !strings.Contains(w.Body.String(), "invalid_agent") {
+		t.Fatalf("unknown: %d %s", w.Code, w.Body)
+	}
+	if w := put("pc", "e2", 2); w.Code != 200 {
+		t.Fatalf("same computer: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestAgentWithDeletedEngineStillSaves(t *testing.T) {
+	h, s := topologyHandler(t)
+	if _, err := s.DB.Exec(`DELETE FROM engines WHERE id='e2'`); err != nil {
+		t.Fatal(err)
+	}
+	body, raw := getTopology(t, h)
+	if len(body.Models) != 1 || body.Assistants[0]["engineId"] != "e2" {
+		t.Fatalf("dangling id must load: %s", raw)
+	}
+	// Assistants sort by id, so pc2 is first. The screen draws no link, but renaming or moving the card still saves with the stale id.
+	w := setupRequest(h, owner, "PUT", "/api/v1/agents/pc2?computer=2", `{"name":"Renamed","host":"pc","computerId":2,"start":"x","confirmed":true,"engineId":"e2"}`)
+	if w.Code != 200 {
+		t.Fatalf("stale engineId: %d %s", w.Code, w.Body)
+	}
+}

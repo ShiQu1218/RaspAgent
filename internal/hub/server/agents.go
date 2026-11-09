@@ -123,6 +123,10 @@ func registerAgents(mux *http.ServeMux, deps Deps, runner *ops.Runner) (*session
 				identity.Error(w, 400, "invalid_agent", err.Error())
 				return
 			}
+			if code, message := checkAgentEngine(r.Context(), deps.Store.DB, d, create); code != "" {
+				identity.Error(w, 400, code, message)
+				return
+			}
 			mu.Lock()
 			defer mu.Unlock()
 			value, err := a.run(r, "agent_upsert", ops.EngineConfig, d.Host, map[string]any{"definition": d}, *input.Confirmed, func(ctx context.Context) (any, error) {
@@ -238,6 +242,9 @@ func agentDefinition(input api.AgentInput) agents.Definition {
 		return *value
 	}
 	d := agents.Definition{Name: input.Name, Host: string(input.Host), Start: input.Start, WorkingDir: str(input.WorkingDir), AttachmentFolder: str(input.AttachmentFolder), ReasoningParameter: str(input.ReasoningParameter)}
+	if input.EngineId != nil {
+		d.EngineID = *input.EngineId
+	}
 	if input.ComputerId != nil {
 		d.ComputerID = *input.ComputerId
 	}
