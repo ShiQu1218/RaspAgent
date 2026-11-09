@@ -2,13 +2,11 @@ import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, Position, type Edge, ty
 import { createContext, useContext } from "react";
 import { useI18n } from "../../i18n";
 import { FRAME_PAD, GUTTER, type ModelLinkData, type OperateData } from "./graph";
-import { policySummary } from "./model";
+import { policySummary, type GrantRef } from "./model";
 import { warnPhrase } from "./TopologyList";
 
-export interface LinkRef {
+export interface LinkRef extends GrantRef {
   kind: "operate" | "uses";
-  agentId: string;
-  computerId?: number;
 }
 
 interface Actions {
@@ -32,7 +30,7 @@ const LABEL_INSET = FRAME_PAD + 8;
 export function OperateLink({ id, sourceX, sourceY, targetX, targetY, data, selected }: EdgeProps<Edge<OperateData>>) {
   const { t } = useI18n();
   const { openLink, askRemove } = useTopologyActions();
-  const { grant, side, lane } = data!;
+  const { link, policy, side, lane } = data!;
   const viaRight = side === "right";
   // Each link climbs on its own vertical so labels to its left never sit on another line.
   const offset = GUTTER - 16 - lane * LANE;
@@ -49,8 +47,8 @@ export function OperateLink({ id, sourceX, sourceY, targetX, targetY, data, sele
   });
   const labelX = sourceX + LABEL_INSET;
   const maxWidth = (viaRight ? sourceX + FRAME_PAD + offset : centerX) - labelX - 12;
-  const summary = policySummary(grant.policy, t);
-  const link: LinkRef = { kind: "operate", agentId: grant.agentId, computerId: grant.computerId };
+  const summary = policySummary(policy, t);
+  const ref: LinkRef = { kind: "operate", ...link };
   return (
     <>
       <BaseEdge id={id} path={path} className="topology-link" />
@@ -59,13 +57,13 @@ export function OperateLink({ id, sourceX, sourceY, targetX, targetY, data, sele
           type="button"
           className="topology-link-label nodrag nopan"
           data-selected={selected ? "" : undefined}
-          data-testid={`operate-label-${grant.agentId}-${grant.computerId}`}
+          data-testid={`operate-label-${link.agentId}-${link.peer ? `peer-${link.peer}` : link.computerId}`}
           style={{ transform: `translate(${labelX}px, ${sourceY}px) translateY(-50%)`, maxWidth }}
-          onClick={() => openLink(link)}
+          onClick={() => openLink(ref)}
           onKeyDown={(event) => {
             if (event.key !== "Delete" && event.key !== "Backspace") return;
             event.preventDefault();
-            askRemove(link);
+            askRemove(ref);
           }}
         >
           {summary.risky ? warnPhrase(summary.text, t.topology.highRiskAllowed) : summary.text}

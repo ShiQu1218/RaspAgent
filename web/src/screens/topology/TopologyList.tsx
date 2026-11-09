@@ -7,7 +7,7 @@ import { Alert, Button, ListGroup, ListRow, StatusDot } from "../../ui/primitive
 import { Sheet } from "../../ui/Sheet";
 import { PolicyEditor } from "../settings/PolicyEditor";
 import { peerCards } from "./graph";
-import { computerLabel, findingText, peerLink, peerStatus, policySummary, type Peer, type Topology } from "./model";
+import { computerLabel, findingText, grantPath, peerLink, peerStatus, policySummary, type GrantRef, type Peer, type Policy, type Topology } from "./model";
 import type { TopologyState } from "./Topology";
 
 type Schemas = components["schemas"];
@@ -51,7 +51,7 @@ function framesOf(data: Topology, t: ReturnType<typeof useI18n>["t"]): Frame[] {
 export function TopologyList({ data, peers, error, reload }: TopologyState) {
   const { t, lang } = useI18n();
   const s = t.topology;
-  const [open, setOpen] = useState<{ agentId: string; computerId: number } | null>(null);
+  const [open, setOpen] = useState<GrantRef | null>(null);
 
   if (!data) {
     return error ? <Alert tone="danger">{error}</Alert> : <div aria-busy="true">{[0, 1].map((i) => <div key={i} className="topology-skeleton" />)}</div>;
@@ -64,9 +64,10 @@ export function TopologyList({ data, peers, error, reload }: TopologyState) {
     return computer.id === 1 ? t.pc : <span className="mono">{computerLabel(computer, t.pc)}</span>;
   };
   const finding = data.finding ? findingText(data.finding, data, t) : "";
-  const selected = open && data.grants.find((g) => g.agentId === open.agentId && g.computerId === open.computerId);
-  const selectedAssistant = selected && data.assistants.find((a) => a.id === selected.agentId);
-  const selectedComputer = selected && computerOf(selected.computerId);
+  const openPeer = open?.peer ? peers.find((p) => p.dnsName === open.peer) : undefined;
+  const selected = open && (openPeer ? openPeer.remoteGrants?.find((g) => g.agentId === open.agentId) : data.grants.find((g) => g.agentId === open.agentId && g.computerId === open.computerId));
+  const selectedAssistant = selected && data.assistants.find((a) => a.id === open.agentId);
+  const selectedComputer = openPeer?.name ?? (open?.computerId !== undefined && computerOf(open.computerId) ? computerLabel(computerOf(open.computerId)!, t.thisComputer) : undefined);
 
   const modelRow = (a: Assistant) => {
     const model = data.models.find((m) => m.id === a.engineId);
@@ -100,6 +101,28 @@ export function TopologyList({ data, peers, error, reload }: TopologyState) {
     );
   };
 
+  /** Another node that lets this assistant operate it; edited here, stored there. */
+  const peerRow = (a: Assistant, p: Peer) => {
+    const grant = p.remoteGrants?.find((g) => g.agentId === a.id);
+    if (!grant) return null;
+    const summary = policySummary(grant.policy, t);
+    return (
+      <ListRow
+        key={p.dnsName}
+        testId={`may-operate-${a.id}-peer-${p.dnsName}`}
+        label={s.mayOperate}
+        detail={
+          <span className="topology-lines">
+            <span>{p.name}</span>
+            <span>{summary.risky ? warnPhrase(summary.text, s.highRiskAllowed) : summary.text}</span>
+          </span>
+        }
+        trailing={<Icon name="chevronRight" />}
+        onClick={() => setOpen({ agentId: a.id, peer: p.dnsName })}
+      />
+    );
+  };
+
   return (
     <div className="topology-list">
       {error && <Alert tone="danger">{error}</Alert>}
@@ -126,6 +149,7 @@ export function TopologyList({ data, peers, error, reload }: TopologyState) {
               <ListRow testId={`assistant-${a.id}`} label={<strong>{a.name}</strong>} />
               {modelRow(a)}
               {data.grants.filter((g) => g.agentId === a.id).map(operateRow)}
+              {peers.map((p) => peerRow(a, p))}
             </ListGroup>
           ))}
         </section>
@@ -135,20 +159,16 @@ export function TopologyList({ data, peers, error, reload }: TopologyState) {
       ))}
       {selected && selectedAssistant && selectedComputer && (
         <Sheet
-          title={fill(s.policyTitle, { assistant: selectedAssistant.name, computer: computerLabel(selectedComputer, t.thisComputer) })}
+          title={fill(s.policyTitle, { assistant: selectedAssistant.name, computer: selectedComputer })}
           onClose={() => setOpen(null)}
         >
           <PolicyEditor
             subject={selectedAssistant.name}
             policy={selected.policy}
             save={(draft) =>
-              api<Grant>(`/grants/${encodeURIComponent(selected.agentId)}/${selected.computerId}`, {
-                method: "PUT",
-                body: { policy: draft },
-                computer: 1,
-              }).then((grant) => grant.policy)
+              api<{ policy: Policy }>(grantPath(open), { method: "PUT", body: { policy: draft }, computer: 1 }).then((grant) => grant.policy)
             }
-            onSaved={() => void reload()}
+            onSaved={() => void reload(!!open.peer)}
           />
           <Button block onClick={() => setOpen(null)}>
             {t.capture.close}

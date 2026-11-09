@@ -9,10 +9,11 @@ import "./topology.css";
 
 export interface TopologyState {
   data: TopologyData | null;
-  /** The owner's other nodes; read-only. */
+  /** The owner's other nodes; only their grants for this node's assistants are edited here. */
   peers: Peer[];
   error: string | null;
-  reload: () => Promise<void>;
+  /** Refetches the topology, and the peers too after a remote grant edit. */
+  reload: (withPeers?: boolean) => Promise<void>;
 }
 
 export function useTopology(): TopologyState {
@@ -38,8 +39,8 @@ export function useTopology(): TopologyState {
     },
     [t],
   );
-  // Edits only change this computer, so later reloads skip the slower peer fetch.
-  const reload = useCallback(() => load(false), [load]);
+  // Most edits only change this node, so reloads skip the slower peer fetch unless asked.
+  const reload = useCallback((withPeers = false) => load(withPeers), [load]);
   useEffect(() => {
     void load(true);
   }, [load]);

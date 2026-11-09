@@ -1,6 +1,14 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mockHub } from "./mock";
-import { mockTopology, samplePeers, sampleTopology } from "./topology-mock";
+import { mockTopology, reviewed, samplePeers, sampleTopology } from "./topology-mock";
+
+const DESK = "desk.tail1.ts.net";
+const NAS = "nas.tail1.ts.net";
+
+/** samplePeers with grants on desk that let this node's assistants operate it. */
+function peersGranting(...agentIds: string[]) {
+  return samplePeers().map((p) => (p.dnsName === DESK ? { ...p, remoteGrants: agentIds.map((agentId) => ({ peer: "studio.tail1.ts.net", agentId, policy: reviewed })) } : p));
+}
 
 function singleNode() {
   const topology = sampleTopology();
@@ -83,6 +91,24 @@ test.describe("phone", () => {
     await expect(page.getByTestId("may-operate-a2-1")).toContainText(
       "Read · Control · High risk needs approval · Model settings needs approval",
     );
+  });
+
+  test("tapping a May operate row for another computer edits it there", async ({ page }) => {
+    const mock = await open(page, sampleTopology(), peersGranting("a2"));
+    const row = page.getByTestId(`may-operate-a2-peer-${DESK}`);
+    await expect(row).toContainText("May operate");
+    await expect(row).toContainText("desk");
+    await expect(row).toContainText("Read · Control · High risk needs approval");
+    await row.click();
+    const sheet = page.getByRole("dialog", { name: "Hermes may operate desk" });
+    await sheet.getByLabel("Change local model commands").selectOption("approve");
+    const before = mock.peerFetches;
+    await sheet.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(sheet.getByRole("status")).toHaveText("Saved.");
+    expect(mock.remotePuts).toEqual([
+      { path: `/api/v1/peers/${DESK}/remote-grants/a2`, body: { policy: { read: "allow", control: "allow", "high-risk": "approve", "engine-config": "approve" } } },
+    ]);
+    await expect.poll(() => mock.peerFetches).toBeGreaterThan(before);
   });
 
   test("hides the finding line when there is none", async ({ page }) => {
@@ -224,6 +250,71 @@ test.describe("desktop", () => {
     await expect(page.getByTestId("operate-label-a2-2")).toHaveCount(0);
   });
 
+  test("connecting to another computer's socket grants access there and opens its policy", async ({ page }) => {
+    const mock = await open(page);
+    const before = mock.peerFetches;
+    await drag(page, page.getByTestId("connect-a1"), page.getByTestId(`socket-peer-${DESK}`));
+    await expect.poll(() => mock.remotePuts.length).toBe(1);
+    expect(mock.remotePuts[0]).toEqual({
+      path: `/api/v1/peers/${DESK}/remote-grants/a1`,
+      body: { policy: { read: "allow", control: "allow", "high-risk": "approve", "engine-config": "deny" } },
+    });
+    expect(mock.grantPuts).toEqual([]);
+    await expect.poll(() => mock.peerFetches).toBeGreaterThan(before);
+    const drawer = page.getByRole("complementary", { name: "Claude Code may operate desk" });
+    await expect(drawer).toBeVisible();
+    await expect(page.getByTestId(`operate-label-a1-peer-${DESK}`)).toHaveText("Read · Control · High risk needs approval");
+    await drawer.getByLabel("Run commands, shut down, delete files").selectOption("deny");
+    await drawer.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(drawer.getByRole("status")).toHaveText("Saved.");
+    expect(mock.remotePuts[1].path).toBe(`/api/v1/peers/${DESK}/remote-grants/a1`);
+    await expect(page.getByTestId(`operate-label-a1-peer-${DESK}`)).toHaveText("Read · Control");
+  });
+
+  test("Delete on a link to another computer asks before removing it there", async ({ page }) => {
+    const mock = await open(page, sampleTopology(), peersGranting("a1"));
+    const label = page.getByTestId(`operate-label-a1-peer-${DESK}`);
+    await expect(label).toHaveText("Read · Control · High risk needs approval");
+    await label.focus();
+    await page.keyboard.press("Delete");
+    const confirm = page.getByRole("dialog", { name: "Remove link" });
+    await expect(confirm).toBeVisible();
+    expect(mock.remoteDeletes).toEqual([]);
+    await confirm.getByRole("button", { name: "Remove link" }).click();
+    await expect.poll(() => mock.remoteDeletes).toEqual([`/api/v1/peers/${DESK}/remote-grants/a1`]);
+    expect(mock.grantDeletes).toEqual([]);
+    await expect(label).toHaveCount(0);
+  });
+
+  test("an offline computer's socket is disabled but its links still show", async ({ page }) => {
+    const peers = samplePeers().map((p) => (p.dnsName === NAS ? { ...p, remoteGrants: [{ peer: "studio.tail1.ts.net", agentId: "a1", policy: reviewed }] } : p));
+    const mock = await open(page, sampleTopology(), peers);
+    const socket = page.getByTestId(`socket-peer-${NAS}`);
+    await expect(socket).toHaveAttribute("title", "Turn that computer on to change this.");
+    await expect(page.getByTestId(`operate-label-a1-peer-${NAS}`)).toHaveText("Read · Control · High risk needs approval");
+    await drag(page, page.getByTestId("connect-a2"), socket);
+    await page.waitForTimeout(300);
+    expect(mock.remotePuts).toEqual([]);
+  });
+
+  test("an unanswering computer shows the server message and saves nothing", async ({ page }) => {
+    const mock = await open(page);
+    mock.remoteFailure = { status: 502, code: "peer_unreachable", message: "That computer is not answering." };
+    await drag(page, page.getByTestId("connect-a1"), page.getByTestId(`socket-peer-${DESK}`));
+    await expect(page.getByRole("alert")).toHaveText("That computer is not answering.");
+    await expect(page.getByTestId(`operate-label-a1-peer-${DESK}`)).toHaveCount(0);
+    await expect(page.getByRole("complementary", { name: /may operate/ })).toHaveCount(0);
+  });
+
+  test("this computer's frame lists assistants on other computers that may operate it", async ({ page }) => {
+    await open(page, { ...sampleTopology(), remoteGrants: [{ peer: DESK, agentId: "c1", policy: reviewed }] });
+    const row = page.getByTestId(`incoming-${DESK}-c1`);
+    await expect(row).toContainText("c1 on desk may operate this computer");
+    await expect(row).toContainText("Read · Control · High risk needs approval");
+    await expect(row.getByRole("button")).toHaveCount(0);
+    await expect(page.getByTestId("topology-frame-1")).toContainText("c1 on desk may operate this computer");
+  });
+
   test("a model on another computer cannot be connected", async ({ page }) => {
     const mock = await open(page);
     await drag(page, page.getByTestId("model-handle-a2"), page.getByTestId("model-target-e1"));
@@ -238,7 +329,8 @@ test.describe("desktop", () => {
     await expect(desk).toContainText("Codex");
     await expect(desk).toContainText("Ollama");
     await expect(desk).toContainText("May operate");
-    await expect(desk.locator(".react-flow__handle")).toHaveCount(0);
+    // Only its May operate socket; its own cards are never connectable here.
+    await expect(desk.locator(".react-flow__handle")).toHaveCount(1);
     await expect(page.getByTestId("peer-state-nas.tail1.ts.net")).toContainText("Off · last seen 2 hours ago");
     const link = page.getByTestId("peer-open-desk.tail1.ts.net");
     await expect(link).toHaveText("Open on desk");

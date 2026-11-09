@@ -1,6 +1,6 @@
 import type { Edge, Node } from "@xyflow/react";
 import type { components } from "../../api/schema";
-import { computerLabel, type Peer, type Topology } from "./model";
+import { computerLabel, type GrantRef, type Peer, type Policy, type RemoteGrant, type Topology } from "./model";
 
 type Schemas = components["schemas"];
 export type Assistant = Schemas["Agent"];
@@ -25,11 +25,14 @@ export const GUTTER = 300;
 const FRAME_GAP = 48;
 /** A peer frame's header plus its state and link line. */
 export const PEER_HEADER = 76;
+/** One incoming remote grant on this computer's frame: a sentence and its policy summary. */
+export const INCOMING_ROW = 44;
 
-export type FrameData = { title: string; computerId: number; state?: string; empty: boolean };
-export type AssistantData = { assistant: Assistant; model?: Model; grants: Grant[]; computers: Topology["computers"]; offline: boolean };
+export type FrameData = { title: string; computerId: number; state?: string; empty: boolean; incoming: RemoteGrant[] };
+/** `remote` are the other nodes that let this assistant operate them. */
+export type AssistantData = { assistant: Assistant; model?: Model; grants: Grant[]; remote: Peer[]; computers: Topology["computers"]; offline: boolean };
 export type ModelData = { model: Model; usedBy: number; offline: boolean };
-export type OperateData = { grant: Grant; side: "left" | "right"; lane: number };
+export type OperateData = { link: GrantRef; policy: Policy; side: "left" | "right"; lane: number };
 export type ModelLinkData = { assistant: Assistant; model: Model };
 
 export type FrameNode = Node<FrameData, "frame">;
@@ -99,6 +102,8 @@ export function buildGraph(data: Topology, saved: Record<string, XY>, selfTitle:
   const keys = data.computers.map((c) => `computer:${c.id}`);
   const placed = (host: string, computerId?: number) => keys.includes(frameKeyOf(host, computerId));
   const grantsOf = (a: Assistant) => data.grants.filter((g) => g.agentId === a.id && computers.has(g.computerId));
+  const remoteOf = (a: Assistant) => peers.filter((p) => p.remoteGrants?.some((g) => g.agentId === a.id));
+  const incoming = data.remoteGrants ?? [];
   const modelOf = (a: Assistant) => data.models.find((m) => m.id === a.engineId && placed(m.host, m.computerId));
 
   const cards = new Map<string, TopologyNode[]>(keys.map((key) => [key, []]));
@@ -112,13 +117,15 @@ export function buildGraph(data: Topology, saved: Record<string, XY>, selfTitle:
     };
     for (const a of data.assistants.filter((item) => frameKeyOf(item.host, item.computerId) === key)) {
       const grants = grantsOf(a);
-      push({ id: `assistant:${a.id}`, type: "assistant", position: { x: 0, y: 0 }, data: { assistant: a, model: modelOf(a), grants, computers: data.computers, offline } }, 1 + grants.length);
+      const remote = remoteOf(a);
+      push({ id: `assistant:${a.id}`, type: "assistant", position: { x: 0, y: 0 }, data: { assistant: a, model: modelOf(a), grants, remote, computers: data.computers, offline } }, 1 + grants.length + remote.length);
     }
     for (const m of data.models.filter((item) => frameKeyOf(item.host, item.computerId) === key)) {
       const usedBy = data.assistants.filter((a) => a.engineId === m.id).length;
       push({ id: `model:${m.id}`, type: "model", position: { x: 0, y: 0 }, data: { model: m, usedBy, offline } }, 1);
     }
     heights[key] = cards.get(key)!.length ? y - CARD_GAP + FRAME_PAD : HEADER + FRAME_PAD + SLOT_H + FRAME_PAD;
+    if (key === "computer:1" && incoming.length) heights[key] += incoming.length * INCOMING_ROW + FRAME_PAD;
   }
 
   const peerCardsOf = new Map(peers.map((p) => [peerKey(p), peerCards(p)]));
@@ -129,7 +136,7 @@ export function buildGraph(data: Topology, saved: Record<string, XY>, selfTitle:
   // Peer frames are drawn and fitted but are never drop targets.
   const peerNodes: PeerNode[] = peers.map((peer) => {
     const key = peerKey(peer);
-    return { id: key, type: "peer", position: positions[key], width: FRAME_W, height: heights[key], dragHandle: ".topology-frame-header", connectable: false, data: { peer, cards: peerCardsOf.get(key)! } };
+    return { id: key, type: "peer", position: positions[key], width: FRAME_W, height: heights[key], dragHandle: ".topology-frame-header", data: { peer, cards: peerCardsOf.get(key)! } };
   });
   const boxes = [...frames, ...peerNodes.map((n) => ({ ...n.position, height: n.height! }))];
   const localNodes: TopologyNode[] = keys.flatMap((key, index) => {
@@ -140,7 +147,7 @@ export function buildGraph(data: Topology, saved: Record<string, XY>, selfTitle:
       position: positions[key],
       width: FRAME_W,
       height: heights[key],
-      data: { title: computerLabel(computer, selfTitle), computerId: computer.id, state: computer.state, empty: cards.get(key)!.length === 0 },
+      data: { title: computerLabel(computer, selfTitle), computerId: computer.id, state: computer.state, empty: cards.get(key)!.length === 0, incoming: computer.id === 1 ? incoming : [] },
     };
     return [frame, ...cards.get(key)!];
   });
@@ -158,7 +165,13 @@ export function buildGraph(data: Topology, saved: Record<string, XY>, selfTitle:
     }
     for (const grant of grantsOf(a)) {
       const side = "right";
-      edges.push({ id: `operate:${a.id}:${grant.computerId}`, type: "operate", source: `assistant:${a.id}`, sourceHandle: `op-${grant.computerId}`, target: `computer:${grant.computerId}`, targetHandle: side, data: { grant, side, lane: lanes[side]++ } });
+      const link = { agentId: a.id, computerId: grant.computerId };
+      edges.push({ id: `operate:${a.id}:${grant.computerId}`, type: "operate", source: `assistant:${a.id}`, sourceHandle: `op-${grant.computerId}`, target: `computer:${grant.computerId}`, targetHandle: side, data: { link, policy: grant.policy, side, lane: lanes[side]++ } });
+    }
+    for (const peer of remoteOf(a)) {
+      const grant = peer.remoteGrants!.find((g) => g.agentId === a.id)!;
+      const link = { agentId: a.id, peer: peer.dnsName };
+      edges.push({ id: `operate:${a.id}:${peerKey(peer)}`, type: "operate", source: `assistant:${a.id}`, sourceHandle: `op-${peerKey(peer)}`, target: peerKey(peer), targetHandle: "right", data: { link, policy: grant.policy, side: "right", lane: lanes.right++ } });
     }
   }
   const right = Math.max(...boxes.map((f) => f.x + FRAME_W)) + (lanes.right ? GUTTER : 0);

@@ -95,3 +95,19 @@ export function peerStatus(p: Peer, t: Strings, lang: string, now = Date.now()):
 
 /** Only an https peer URL becomes a link; anything else could run script. */
 export const peerLink = (p: Peer) => (p.url.startsWith("https://") ? `${p.url}/#/topology` : null);
+
+export type RemoteGrant = Schemas["RemoteGrant"];
+
+/** A May operate link: to a computer of this node, or to another node (`peer` is its dnsName). */
+export interface GrantRef {
+  agentId: string;
+  computerId?: number;
+  peer?: string;
+}
+
+/** Where a grant is saved; another node's grants go through this node, which forwards them. */
+export const grantPath = (g: GrantRef) =>
+  g.peer ? `/peers/${encodeURIComponent(g.peer)}/remote-grants/${encodeURIComponent(g.agentId)}` : `/grants/${encodeURIComponent(g.agentId)}/${g.computerId}`;
+
+/** Only an online peer answers, so only then can its grants change. */
+export const peerEditable = (p: Peer) => p.state === "online";

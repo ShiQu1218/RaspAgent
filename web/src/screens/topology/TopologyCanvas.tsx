@@ -20,7 +20,7 @@ import { clean } from "../settings/EngineForm";
 import { PolicyEditor } from "../settings/PolicyEditor";
 import { edgeTypes, TopologyActions, type LinkRef } from "./edges";
 import { buildGraph, CARD_W, defaultPositions, FRAME_W, type Graph, type ModelLinkData, type OperateData, type TopologyNode, type XY } from "./graph";
-import { agentBody, computerLabel, findingText, modelUsable, type Place, type Policy } from "./model";
+import { agentBody, computerLabel, findingText, grantPath, modelUsable, peerEditable, type Place, type Policy } from "./model";
 import { nodeTypes } from "./nodes";
 import { Palette, PALETTE_DRAG } from "./Palette";
 import type { TopologyState } from "./Topology";
@@ -33,13 +33,11 @@ const FIT_PADDING = 0.06;
 /** ops.DefaultPolicy() without permission-admin, which is always denied. */
 const DEFAULT_POLICY: Policy = { read: "allow", control: "allow", "high-risk": "approve", "engine-config": "deny" };
 
-const linkId = (link: LinkRef) => (link.kind === "operate" ? `operate:${link.agentId}:${link.computerId}` : `uses:${link.agentId}`);
+const linkId = (link: LinkRef) =>
+  link.kind === "uses" ? `uses:${link.agentId}` : `operate:${link.agentId}:${link.peer ? `peer:${link.peer}` : link.computerId}`;
 
 function linkOf(edge: Edge): LinkRef {
-  if (edge.type === "operate") {
-    const { grant } = edge.data as OperateData;
-    return { kind: "operate", agentId: grant.agentId, computerId: grant.computerId };
-  }
+  if (edge.type === "operate") return { kind: "operate", ...(edge.data as OperateData).link };
   return { kind: "uses", agentId: (edge.data as ModelLinkData).assistant.id };
 }
 
@@ -93,7 +91,7 @@ function Editor({ data, peers, error, reload }: TopologyState) {
   const flush = () => {
     const changed = pending.current;
     pending.current = {};
-    api("/topology/layout", { method: "PUT", body: { positions: changed }, computer: 1 }).then(reload, (failure) => setToast(message(failure)));
+    api("/topology/layout", { method: "PUT", body: { positions: changed }, computer: 1 }).then(() => reload(), (failure) => setToast(message(failure)));
   };
   const queueSave = (changed: Record<string, XY>) => {
     pending.current = { ...pending.current, ...changed };
@@ -129,11 +127,11 @@ function Editor({ data, peers, error, reload }: TopologyState) {
   const modelOf = (key: string) => data.models.find((m) => `model:${m.id}` === key);
 
   /** Every edit refetches the topology; a failure puts the graph back and says why. */
-  const run = async (work: () => Promise<unknown>) => {
+  const run = async (work: () => Promise<unknown>, withPeers = false) => {
     try {
       await work();
       setToast(null);
-      await reload();
+      await reload(withPeers);
       return true;
     } catch (failure) {
       setNodes(graph.nodes);
@@ -174,7 +172,11 @@ function Editor({ data, peers, error, reload }: TopologyState) {
   const isValidConnection = (c: Edge | Connection) => {
     const a = assistantOf(c.source);
     if (!a) return false;
-    if (c.sourceHandle === "operate") return c.target.startsWith("computer:") && !data.grants.some((g) => g.agentId === a.id && `computer:${g.computerId}` === c.target);
+    if (c.sourceHandle === "operate") {
+      const peer = peers.find((p) => `peer:${p.dnsName}` === c.target);
+      if (peer) return peerEditable(peer) && !peer.remoteGrants?.some((g) => g.agentId === a.id);
+      return c.target.startsWith("computer:") && !data.grants.some((g) => g.agentId === a.id && `computer:${g.computerId}` === c.target);
+    }
     const m = modelOf(c.target);
     return c.sourceHandle === "model" && !!m && m.id !== a.engineId && modelUsable(a, m);
   };
@@ -183,9 +185,11 @@ function Editor({ data, peers, error, reload }: TopologyState) {
     const a = assistantOf(c.source)!;
     const computer = scopeOf(a.host, a.computerId);
     if (c.sourceHandle === "operate") {
-      const computerId = Number(c.target.slice("computer:".length));
-      const saved = await run(() => api(`/grants/${encodeURIComponent(a.id)}/${computerId}`, { method: "PUT", body: { policy: DEFAULT_POLICY }, computer: 1 }));
-      if (saved) setOpen({ kind: "operate", agentId: a.id, computerId });
+      const link: LinkRef = c.target.startsWith("peer:")
+        ? { kind: "operate", agentId: a.id, peer: c.target.slice("peer:".length) }
+        : { kind: "operate", agentId: a.id, computerId: Number(c.target.slice("computer:".length)) };
+      const saved = await run(() => api(grantPath(link), { method: "PUT", body: { policy: DEFAULT_POLICY }, computer: 1 }), !!link.peer);
+      if (saved) setOpen(link);
       return;
     }
     const engineId = modelOf(c.target)!.id;
@@ -203,10 +207,12 @@ function Editor({ data, peers, error, reload }: TopologyState) {
     const a = data.assistants.find((item) => item.id === link.agentId);
     if (!a) return;
     setOpen(null);
-    void run(() =>
-      link.kind === "operate"
-        ? api(`/grants/${encodeURIComponent(a.id)}/${link.computerId}`, { method: "DELETE", computer: 1 })
-        : api(`/agents/${encodeURIComponent(a.id)}`, { method: "PUT", body: agentBody(a, { engineId: "" }), computer: scopeOf(a.host, a.computerId) }),
+    void run(
+      () =>
+        link.kind === "operate"
+          ? api(grantPath(link), { method: "DELETE", computer: 1 })
+          : api(`/agents/${encodeURIComponent(a.id)}`, { method: "PUT", body: agentBody(a, { engineId: "" }), computer: scopeOf(a.host, a.computerId) }),
+      !!link.peer,
     );
   };
 
@@ -234,6 +240,11 @@ function Editor({ data, peers, error, reload }: TopologyState) {
   const describe = (link: LinkRef) => {
     const a = data.assistants.find((item) => item.id === link.agentId);
     if (!a) return null;
+    if (link.kind === "operate" && link.peer) {
+      const peer = peers.find((p) => p.dnsName === link.peer);
+      const grant = peer?.remoteGrants?.find((g) => g.agentId === a.id);
+      return peer && grant ? { a, grant, title: fill(s.policyTitle, { assistant: a.name, computer: peer.name }) } : null;
+    }
     if (link.kind === "operate") {
       const grant = data.grants.find((g) => g.agentId === a.id && g.computerId === link.computerId);
       const computer = data.computers.find((c) => c.id === link.computerId);
@@ -317,12 +328,8 @@ function Editor({ data, peers, error, reload }: TopologyState) {
                 key={linkId(open)}
                 subject={drawer.a.name}
                 policy={drawer.grant.policy}
-                save={(draft) =>
-                  api<components["schemas"]["Grant"]>(`/grants/${encodeURIComponent(drawer.a.id)}/${open.computerId}`, { method: "PUT", body: { policy: draft }, computer: 1 }).then(
-                    (grant) => grant.policy,
-                  )
-                }
-                onSaved={() => void reload()}
+                save={(draft) => api<{ policy: Policy }>(grantPath(open), { method: "PUT", body: { policy: draft }, computer: 1 }).then((grant) => grant.policy)}
+                onSaved={() => void reload(!!open.peer)}
               />
             ) : (
               <p className="meta">{fill(s.usesBody, { assistant: drawer.a.name, model: "model" in drawer && drawer.model ? drawer.model.name : "" })}</p>

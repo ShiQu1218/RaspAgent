@@ -4,7 +4,7 @@ import { claude, hermes } from "./agents-mock";
 
 type Schemas = components["schemas"];
 
-const reviewed: Schemas["GrantPolicy"] = { read: "allow", control: "allow", "high-risk": "approve", "engine-config": "deny" };
+export const reviewed: Schemas["GrantPolicy"] = { read: "allow", control: "allow", "high-risk": "approve", "engine-config": "deny" };
 
 export const studio: Schemas["TopologyComputer"] = { id: 1, mac: "aa:bb:cc:dd:ee:01", agentUrl: "https://studio:8443", state: "online-ready" };
 export const laptop: Schemas["TopologyComputer"] = { id: 2, mac: "aa:bb:cc:dd:ee:02", agentUrl: "https://laptop:8443", state: "offline" };
@@ -83,6 +83,13 @@ export interface TopologyMock {
   layoutPuts: { positions: Record<string, { x: number; y: number }> }[];
   /** Answers the next agent PUT with this error instead of saving it. */
   agentFailure: { status: number; code: string; message: string } | null;
+  /** The /peers answer, or an HTTP status to fail it with; remote grant edits change it. */
+  peers: Schemas["Peer"][] | number;
+  peerFetches: number;
+  remotePuts: { path: string; body: { policy: Schemas["GrantPolicy"] } }[];
+  remoteDeletes: string[];
+  /** Answers the next remote grant PUT with this error instead of saving it. */
+  remoteFailure: { status: number; code: string; message: string } | null;
 }
 
 /** `peers` is the /peers answer, or an HTTP status to fail it with. */
@@ -96,6 +103,11 @@ export async function mockTopology(page: Page, topology = sampleTopology(), peer
     enginePuts: [],
     layoutPuts: [],
     agentFailure: null,
+    peers,
+    peerFetches: 0,
+    remotePuts: [],
+    remoteDeletes: [],
+    remoteFailure: null,
   };
   const sent = (url: string, body: unknown): Sent => {
     const parsed = new URL(url);
@@ -105,9 +117,34 @@ export async function mockTopology(page: Page, topology = sampleTopology(), peer
     mock.fetches++;
     return route.fulfill({ json: mock.topology });
   });
-  await page.route("**/api/v1/peers", (route) =>
-    typeof peers === "number" ? route.fulfill({ status: peers, json: { error: { code: "internal", message: "boom" } } }) : route.fulfill({ json: peers }),
-  );
+  await page.route("**/api/v1/peers", (route) => {
+    mock.peerFetches++;
+    const answer = mock.peers;
+    return typeof answer === "number" ? route.fulfill({ status: answer, json: { error: { code: "internal", message: "boom" } } }) : route.fulfill({ json: answer });
+  });
+  await page.route("**/api/v1/peers/*/remote-grants/*", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const [dnsName, , agentId] = path.split("/").slice(-3).map(decodeURIComponent);
+    const list = typeof mock.peers === "number" ? [] : mock.peers;
+    const update = (change: (grants: Schemas["RemoteGrant"][]) => Schemas["RemoteGrant"][]) => {
+      mock.peers = list.map((p) => (p.dnsName === dnsName ? { ...p, remoteGrants: change((p.remoteGrants ?? []).filter((g) => g.agentId !== agentId)) } : p));
+    };
+    if (route.request().method() === "DELETE") {
+      mock.remoteDeletes.push(path);
+      update((others) => others);
+      return route.fulfill({ status: 204 });
+    }
+    const body = route.request().postDataJSON() as { policy: Schemas["GrantPolicy"] };
+    mock.remotePuts.push({ path, body });
+    if (mock.remoteFailure) {
+      const { status, code, message } = mock.remoteFailure;
+      mock.remoteFailure = null;
+      return route.fulfill({ status, json: { error: { code, message } } });
+    }
+    const grant = { peer: "studio.tail1.ts.net", agentId, policy: body.policy };
+    update((others) => [...others, grant]);
+    return route.fulfill({ json: grant });
+  });
   await page.route("**/api/v1/topology/layout", (route) => {
     mock.layoutPuts.push(route.request().postDataJSON());
     return route.fulfill({ status: 204 });

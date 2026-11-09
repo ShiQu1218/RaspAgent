@@ -3,7 +3,8 @@ import { fill, useI18n } from "../../i18n";
 import { StatusDot } from "../../ui/primitives";
 import { useTopologyActions } from "./edges";
 import { cardHeight, peerCardRows, type AssistantNode, type FrameNode, type ModelNode, type PeerNode } from "./graph";
-import { computerLabel, peerLink, peerStatus } from "./model";
+import { computerLabel, peerEditable, peerLink, peerStatus, policySummary } from "./model";
+import { warnPhrase } from "./TopologyList";
 
 export function ComputerFrame({ data }: NodeProps<FrameNode>) {
   const { t } = useI18n();
@@ -16,6 +17,19 @@ export function ComputerFrame({ data }: NodeProps<FrameNode>) {
         {data.state !== undefined && <span className="sr-only">{t.state[data.state as keyof typeof t.state] ?? data.state}</span>}
       </div>
       {data.empty && <div className="topology-slot">{t.topology.dropHere}</div>}
+      {data.incoming.length > 0 && (
+        <ul className="topology-incoming">
+          {data.incoming.map((g) => {
+            const summary = policySummary(g.policy, t);
+            return (
+              <li key={`${g.peer}/${g.agentId}`} data-testid={`incoming-${g.peer}-${g.agentId}`}>
+                <span>{fill(t.topology.incoming, { assistant: g.agentId, peer: g.peer.split(".")[0] })}</span>
+                <span className="meta">{summary.risky ? warnPhrase(summary.text, t.topology.highRiskAllowed) : summary.text}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
       <Handle type="target" position={Position.Left} id="left" className="topology-socket" title={t.topology.mayOperate} data-testid={`socket-${computer}`} />
       <Handle type="target" position={Position.Right} id="right" className="topology-socket" title={t.topology.mayOperate} data-testid={`socket-${computer}-right`} />
     </div>
@@ -64,6 +78,13 @@ export function AssistantCard({ data }: NodeProps<AssistantNode>) {
             </div>
           );
         })}
+        {data.remote.map((p) => (
+          <div className="topology-row" key={p.dnsName}>
+            <dt>{s.mayOperate}</dt>
+            <dd title={p.name}>{p.name}</dd>
+            <Handle type="source" position={Position.Right} id={`op-peer:${p.dnsName}`} className="topology-port topology-port-fixed" isConnectable={false} />
+          </div>
+        ))}
       </dl>
     </div>
   );
@@ -105,6 +126,16 @@ export function PeerFrame({ data }: NodeProps<PeerNode>) {
         <StatusDot tone={p.state === "online" ? "ok" : "neutral"} />
         <span>{p.name}</span>
       </div>
+      <Handle
+        type="target"
+        position={Position.Right}
+        id="right"
+        className="topology-socket"
+        isConnectable={peerEditable(p)}
+        title={peerEditable(p) ? s.mayOperate : s.peerOff}
+        aria-disabled={peerEditable(p) ? undefined : true}
+        data-testid={`socket-peer-${p.dnsName}`}
+      />
       <div className="topology-peer-meta">
         {status && <span data-testid={`peer-state-${p.dnsName}`}>{status}</span>}
         {link && (

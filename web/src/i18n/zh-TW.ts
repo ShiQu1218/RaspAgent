@@ -433,6 +433,8 @@ export const zhTW: Messages = {
     notAnswering: "沒有回應",
     lastSeen: "{state} · 最後上線 {time}",
     openOn: "在 {name} 上開啟",
+    peerOff: "請先開啟那台電腦再變更。",
+    incoming: "{peer} 上的 {assistant} 可以操作這台電腦",
   },
   settings: {
     "sections": {

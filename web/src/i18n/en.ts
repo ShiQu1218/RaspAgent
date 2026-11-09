@@ -431,6 +431,8 @@ export const en = {
     notAnswering: "Not answering",
     lastSeen: "{state} · last seen {time}",
     openOn: "Open on {name}",
+    peerOff: "Turn that computer on to change this.",
+    incoming: "{assistant} on {peer} may operate this computer",
   },
   settings: {
     "sections": {
