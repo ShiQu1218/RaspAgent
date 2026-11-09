@@ -58,6 +58,19 @@ func TestCaptureBoundary(t *testing.T) {
 			t.Fatalf("accepted %s: %d", body, w.Code)
 		}
 	}
+
+	noCapture := New(Deps{Store: s, HubURL: "https://hub.example", IdentityMode: identity.ModeServeSocket})
+	for _, tc := range []struct{ method, path, body string }{
+		{"GET", "/api/v1/settings/capture", ""},
+		{"PUT", "/api/v1/settings/capture", `{"enabled":true}`},
+		{"GET", "/api/v1/capture/status", ""},
+		{"GET", "/api/v1/capture/frame", ""},
+	} {
+		w := setupRequest(noCapture, "owner@example.com", tc.method, tc.path, tc.body)
+		if w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), `"not_found"`) {
+			t.Fatalf("nil capture %s %s: %d %s", tc.method, tc.path, w.Code, w.Body.String())
+		}
+	}
 }
 func captureImage(t *testing.T, noSignal bool) []byte {
 	t.Helper()

@@ -110,7 +110,7 @@ func TestHostCredentialsReloadWithoutNetwork(t *testing.T) {
 	if _, err := e.host(ctx, "pi"); err == nil {
 		t.Fatal("unavailable MCP host accepted")
 	}
-	if _, err := s.DB.Exec(`UPDATE agent_pairing SET agent_url='http://127.0.0.1:8765'`); err != nil {
+	if _, err := s.DB.Exec(`UPDATE agent_pairing SET agent_url='http://192.0.2.1:8765'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := a.host(ctx, "pc"); err == nil {

@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"path"
 	"strings"
-	"time"
 
 	"github.com/ShiQu1218/RaspAgent/internal/api"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/agents"
@@ -20,7 +19,6 @@ import (
 	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/models"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
-	"github.com/ShiQu1218/RaspAgent/internal/hub/pairing"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/update"
 )
@@ -89,7 +87,6 @@ func New(deps Deps) http.Handler {
 		startupErr = approvals.DenyAllPending()
 	}
 	mux := http.NewServeMux()
-	registerPairing(mux, pairing.New(deps.Store, time.Now), runner)
 	var routes http.Handler = mux
 	if deps.Store != nil {
 		registerAI(mux, deps, policy, approvals, runner)
@@ -277,6 +274,15 @@ func writeSetup(w http.ResponseWriter, owner string) {
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(api.SetupState{Step: step, Completed: false}); err != nil {
 		log.Printf("Write setup response: %v", err)
+	}
+}
+
+func pairingJSON(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(value); err != nil {
+		log.Printf("Write JSON response: %v", err)
 	}
 }
 

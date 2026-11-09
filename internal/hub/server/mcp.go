@@ -112,6 +112,9 @@ func (e *mcpExecutor) execute(ctx context.Context, r ops.Request) (any, error) {
 	switch r.Op {
 	case "screen_capture":
 		c := e.deps.capture
+		if c == nil {
+			return nil, errors.New("Screen capture refused: disabled")
+		}
 		c.mu.RLock()
 		defer c.mu.RUnlock()
 		frame, err := c.frame(ctx, computerID(e.deps))

@@ -26,10 +26,10 @@ type captureController struct {
 }
 
 func newCapture(deps Deps) *captureController {
-	c := &captureController{service: deps.Capture, audits: map[string]time.Time{}}
-	if c.service == nil {
-		c.service = capture.New(capture.Options{})
+	if deps.Capture == nil {
+		return nil
 	}
+	c := &captureController{service: deps.Capture, audits: map[string]time.Time{}}
 	if deps.Store != nil {
 		var raw string
 		err := deps.Store.DB.QueryRow("SELECT settings FROM capture_settings WHERE id=1").Scan(&raw)
@@ -57,6 +57,9 @@ func (c *captureController) frame(ctx context.Context, id int64) (capture.Result
 }
 func registerCapture(mux *http.ServeMux, deps Deps, runner *ops.Runner) {
 	c := deps.capture
+	if c == nil {
+		return
+	}
 	mux.HandleFunc("/api/v1/settings/capture", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "GET" && r.Method != "PUT" {
 			w.WriteHeader(405)

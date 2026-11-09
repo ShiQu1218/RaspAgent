@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"net/http/httptest"
 	"os"
@@ -78,5 +79,13 @@ func TestAuthorizationRejectsCorruptAndMissingTokenFiles(t *testing.T) {
 		if w.Code != 401 {
 			t.Fatalf("authorization %v = %d", headers, w.Code)
 		}
+	}
+}
+
+func TestServiceStopsBeforeDiscoveryWhenCanceled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := serve(ctx, "test", "missing"); err != nil {
+		t.Fatal(err)
 	}
 }

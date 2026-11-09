@@ -78,17 +78,12 @@ func Middleware(owner string, hubURL string, mode Mode) func(http.Handler) http.
 				Error(w, http.StatusForbidden, "invalid_host", "Unexpected request host")
 				return
 			}
-			pairingComplete := r.Method == http.MethodPost && r.URL.Path == "/api/v1/pairing/complete"
 			if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
 				origins := r.Header.Values("Origin")
-				if !(pairingComplete && len(origins) == 0) && (len(origins) != 1 || origins[0] != origin) {
+				if len(origins) != 1 || origins[0] != origin {
 					Error(w, http.StatusForbidden, "invalid_origin", "A matching Origin is required")
 					return
 				}
-			}
-			if pairingComplete {
-				next.ServeHTTP(w, r)
-				return
 			}
 			logins := r.Header.Values("Tailscale-User-Login")
 			if len(logins) != 1 || strings.TrimSpace(logins[0]) == "" || strings.TrimSpace(logins[0]) != logins[0] || strings.ContainsAny(logins[0], ",\r\n") {

@@ -51,7 +51,7 @@ func TestPairedAgentReloadsAndValidatesStoredDetails(t *testing.T) {
 	if replacement, _, err := source(ctx); err != nil || replacement == first {
 		t.Fatalf("client did not reload token: %v", err)
 	}
-	if _, err := s.DB.Exec(`UPDATE agent_pairing SET agent_url='http://127.0.0.1:8765'`); err != nil {
+	if _, err := s.DB.Exec(`UPDATE agent_pairing SET agent_url='http://192.0.2.1:8765'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := source(ctx); err == nil {

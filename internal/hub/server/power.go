@@ -93,6 +93,10 @@ func registerPower(mux *http.ServeMux, deps Deps, approvals *ops.Approvals) {
 	})
 	for _, action := range []string{"wake", "shutdown", "reboot"} {
 		mux.HandleFunc("POST /api/v1/power/"+action, func(w http.ResponseWriter, r *http.Request) {
+			if deps.Power == nil {
+				identity.Error(w, http.StatusNotFound, "not_found", "Endpoint not found")
+				return
+			}
 			confirmed := false
 			if action != "wake" {
 				r.Body = http.MaxBytesReader(w, r.Body, 4096)
@@ -110,10 +114,6 @@ func registerPower(mux *http.ServeMux, deps Deps, approvals *ops.Approvals) {
 					return
 				}
 				confirmed = true
-			}
-			if deps.Power == nil {
-				identity.Error(w, 503, "power_unavailable", "Power manager is unavailable")
-				return
 			}
 			login, _ := identity.HumanFrom(r.Context())
 			ctx := power.WithRequest(r.Context(), ops.Request{Actor: ops.Actor{Kind: "human", ID: login}, Confirmed: confirmed})

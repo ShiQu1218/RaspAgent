@@ -47,6 +47,14 @@ func TestStatusAndUnpairedPowerRoutes(t *testing.T) {
 			t.Errorf("%s: %d %s", path, w.Code, w.Body.String())
 		}
 	}
+
+	noPower := New(Deps{Store: s, HubURL: "https://hub.example", IdentityMode: identity.ModeServeSocket, Version: "test"})
+	for _, path := range []string{"wake", "shutdown", "reboot"} {
+		w := setupRequest(noPower, "owner@example.test", "POST", "/api/v1/power/"+path, "")
+		if w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), `"not_found"`) {
+			t.Errorf("nil power %s: %d %s", path, w.Code, w.Body.String())
+		}
+	}
 }
 
 type fakePower struct {

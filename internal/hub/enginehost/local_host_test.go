@@ -25,7 +25,7 @@ func TestLocalHostRunsCommand(t *testing.T) {
 	if len(ac.Args) < 5 || ac.Args[1] != "attachment" || ac.Args[2] != "upload" {
 		t.Fatalf("attachmentCommand = %q", ac.Args)
 	}
-	if _, err := NewAgentHost("http://127.0.0.1:8765", "token"); err == nil {
+	if _, err := NewAgentHost("http://192.0.2.1:8765", "token"); err == nil {
 		t.Fatal("accepted non-tailnet Agent")
 	}
 	if _, err := NewAgentHost("http://100.64.0.1:8765", "token"); err != nil {
