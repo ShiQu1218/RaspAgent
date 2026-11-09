@@ -882,6 +882,11 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Agent" }
+        "409":
+          description: Assistant has a live task (assistant_busy)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         default: { $ref: "#/components/responses/Error" }
     delete:
       operationId: deleteAgent

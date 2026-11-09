@@ -19,6 +19,8 @@ import (
 	"github.com/ShiQu1218/RaspAgent/internal/hub/sessions"
 )
 
+var errAssistantBusy = errors.New("assistant has a live task")
+
 func decodeCustomization(w http.ResponseWriter, r *http.Request, value any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	decoder := json.NewDecoder(r.Body)
@@ -49,6 +51,10 @@ func registerAgents(mux *http.ServeMux, deps Deps, runner *ops.Runner) (*session
 		deps.AgentTester = sessions
 	}
 	respond := func(w http.ResponseWriter, value any, err error, code int) {
+		if errors.Is(err, errAssistantBusy) {
+			identity.Error(w, 409, "assistant_busy", "This assistant is working. End its task first.")
+			return
+		}
 		if errors.Is(err, agents.ErrInvalidDefinition) {
 			identity.Error(w, 400, "invalid_configuration", err.Error())
 			return
@@ -120,6 +126,19 @@ func registerAgents(mux *http.ServeMux, deps Deps, runner *ops.Runner) (*session
 			mu.Lock()
 			defer mu.Unlock()
 			value, err := a.run(r, "agent_upsert", ops.EngineConfig, d.Host, map[string]any{"definition": d}, *input.Confirmed, func(ctx context.Context) (any, error) {
+				if !create {
+					old, err := repo.Get(ctx, d.ID)
+					if err != nil {
+						return nil, err
+					}
+					if old.Host != d.Host || old.ComputerID != d.ComputerID {
+						for _, session := range sessions.List() {
+							if session.AgentId == d.ID && session.State != api.AgentSessionStateClosed && session.State != api.AgentSessionStateFailed {
+								return nil, errAssistantBusy
+							}
+						}
+					}
+				}
 				if err := repo.Save(ctx, d, create, *input.Confirmed); err != nil {
 					return nil, err
 				}

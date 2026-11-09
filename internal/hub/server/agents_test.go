@@ -12,12 +12,93 @@ import (
 
 	"github.com/ShiQu1218/RaspAgent/internal/api"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/agents"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/enginehost"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/server"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
 )
 
 type brokenTester struct{ called, autoInstall bool }
+
+type workingAgentHost struct{ enginehost.Host }
+
+func (workingAgentHost) AgentHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/events") {
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.WriteHeader(http.StatusOK)
+			_ = http.NewResponseController(w).Flush()
+			<-r.Context().Done()
+			return
+		}
+		_, _ = w.Write([]byte("null"))
+	})
+}
+
+func TestMovingWorkingAssistantReturns409(t *testing.T) {
+	s, err := store.Open(filepath.Join(t.TempDir(), "hub.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	if _, err := s.DB.Exec(`INSERT INTO agent_pairing VALUES(1,'one','http://one'),(2,'two','http://two')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RecordOwner(context.Background(), "owner@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	h := server.New(server.Deps{Store: s, HubURL: "https://hub.example", IdentityMode: identity.ModeServeSocket, EngineHosts: map[string]enginehost.Host{"pc": workingAgentHost{}}})
+	createBody := `{"name":"Agent","host":"pc","computerId":2,"start":"agent acp","confirmed":true}`
+	w := customizationRequest(h, "POST", "/agents?computer=2", createBody)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", w.Code, w.Body)
+	}
+	var created api.Agent
+	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	w = customizationRequest(h, "POST", "/sessions?computer=2", `{"agentId":"`+created.Id+`"}`)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("session: %d %s", w.Code, w.Body)
+	}
+	var session api.AgentSession
+	if err := json.Unmarshal(w.Body.Bytes(), &session); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { customizationRequest(h, "DELETE", "/sessions/"+session.Id+"?computer=2", "") })
+	updateBody := strings.Replace(createBody, `"computerId":2`, `"computerId":1`, 1)
+	w = customizationRequest(h, "PUT", "/agents/"+created.Id+"?computer=2", updateBody)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"code":"assistant_busy"`) || !strings.Contains(w.Body.String(), "This assistant is working. End its task first.") {
+		t.Fatalf("busy update: %d %s", w.Code, w.Body)
+	}
+	d, err := (agents.Repository{DB: s.DB}).Get(context.Background(), created.Id)
+	if err != nil || d.ComputerID != 2 {
+		t.Fatalf("busy assistant moved: %+v %v", d, err)
+	}
+	// The settings form omits computerId; renaming a working assistant is not a move.
+	renameBody := strings.Replace(strings.Replace(createBody, `,"computerId":2`, "", 1), `"name":"Agent"`, `"name":"Renamed"`, 1)
+	w = customizationRequest(h, "PUT", "/agents/"+created.Id+"?computer=2", renameBody)
+	if w.Code != http.StatusOK {
+		t.Fatalf("rename while working: %d %s", w.Code, w.Body)
+	}
+	hostMoveBody := strings.Replace(strings.Replace(createBody, `"host":"pc"`, `"host":"pi"`, 1), `,"computerId":2`, "", 1)
+	w = customizationRequest(h, "PUT", "/agents/"+created.Id+"?computer=2", hostMoveBody)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"code":"assistant_busy"`) {
+		t.Fatalf("busy host update: %d %s", w.Code, w.Body)
+	}
+	w = customizationRequest(h, "DELETE", "/sessions/"+session.Id+"?computer=2", "")
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("close: %d %s", w.Code, w.Body)
+	}
+	w = customizationRequest(h, "PUT", "/agents/"+created.Id+"?computer=2", updateBody)
+	if w.Code != http.StatusOK {
+		t.Fatalf("move after close: %d %s", w.Code, w.Body)
+	}
+	d, err = (agents.Repository{DB: s.DB}).Get(context.Background(), created.Id)
+	if err != nil || d.ComputerID != 1 {
+		t.Fatalf("assistant not moved: %+v %v", d, err)
+	}
+}
 
 func (b *brokenTester) TestAgent(_ context.Context, d agents.Definition, autoInstall bool) (api.AgentTestResult, error) {
 	b.called = true
