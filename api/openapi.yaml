@@ -316,6 +316,28 @@ paths:
             text/event-stream:
               schema: { type: string }
         default: { $ref: "#/components/responses/Error" }
+  /metrics/snapshot:
+    get:
+      operationId: getMetricsSnapshot
+      x-op-class: read
+      description: One reading of this node. 404 when the monitor plugin is off.
+      responses:
+        "200":
+          description: This node's metrics
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HostMetrics" }
+        default: { $ref: "#/components/responses/Error" }
+  /peers/{dnsName}/wake:
+    parameters:
+      - { name: dnsName, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: wakePeer
+      x-op-class: control
+      description: Human owner only. Sends Wake-on-LAN magic packets for the peer's cached network cards. 404 when this node's wol plugin is off; 409 no_mac when the peer never reported one.
+      responses:
+        "202": { description: Magic packets sent }
+        default: { $ref: "#/components/responses/Error" }
   /engines:
     get:
       operationId: listEngines
@@ -1390,6 +1412,7 @@ components:
           description: "online: fetched just now. offline: Tailscale reports the device off. unreachable: the device is on but its node did not answer."
         fetchedAt: { type: string, format: date-time, description: "When topology was last fetched; absent only if never." }
         topology: { $ref: "#/components/schemas/Topology" }
+        metrics: { $ref: "#/components/schemas/HostMetrics" }
         remoteGrants:
           type: array
           description: "Grants stored on this peer that let assistants of the node answering this request operate the peer. peer is always the answering node."
@@ -1416,6 +1439,18 @@ components:
           type: array
           description: Assistants on other nodes allowed to operate this node.
           items: { $ref: "#/components/schemas/RemoteGrant" }
+        node:
+          type: object
+          required: [plugins, macs]
+          properties:
+            plugins:
+              type: array
+              description: Plugins switched on in this node's config.
+              items: { type: string, enum: [monitor, wol, capture] }
+            macs:
+              type: array
+              description: MAC addresses of this node's physical network cards, for Wake-on-LAN from other nodes.
+              items: { type: string }
         finding:
           nullable: true
           allOf:
@@ -1495,7 +1530,7 @@ components:
           description: Which side needs updating when state is incompatible.
     MetricsSnapshot:
       type: object
-      required: [collectedAt, stale, pc, pi]
+      required: [collectedAt, stale, pc]
       properties:
         collectedAt: { type: string, format: date-time }
         stale: { type: boolean }

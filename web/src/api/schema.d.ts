@@ -322,6 +322,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/metrics/snapshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description One reading of this node. 404 when the monitor plugin is off. */
+        get: operations["getMetricsSnapshot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/peers/{dnsName}/wake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dnsName: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Human owner only. Sends Wake-on-LAN magic packets for the peer's cached network cards. 404 when this node's wol plugin is off; 409 no_mac when the peer never reported one. */
+        post: operations["wakePeer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/engines": {
         parameters: {
             query?: never;
@@ -1250,6 +1286,7 @@ export interface components {
              */
             fetchedAt?: string;
             topology?: components["schemas"]["Topology"];
+            metrics?: components["schemas"]["HostMetrics"];
             /** @description Grants stored on this peer that let assistants of the node answering this request operate the peer. peer is always the answering node. */
             remoteGrants?: components["schemas"]["RemoteGrant"][];
         };
@@ -1270,6 +1307,12 @@ export interface components {
             };
             /** @description Assistants on other nodes allowed to operate this node. */
             remoteGrants?: components["schemas"]["RemoteGrant"][];
+            node?: {
+                /** @description Plugins switched on in this node's config. */
+                plugins: ("monitor" | "wol" | "capture")[];
+                /** @description MAC addresses of this node's physical network cards, for Wake-on-LAN from other nodes. */
+                macs: string[];
+            };
             finding?: components["schemas"]["TopologyFinding"] | null;
         };
         RemoteGrant: {
@@ -1330,7 +1373,7 @@ export interface components {
             collectedAt: string;
             stale: boolean;
             pc: components["schemas"]["HostMetrics"];
-            pi: components["schemas"]["HostMetrics"];
+            pi?: components["schemas"]["HostMetrics"];
         };
         /** @description A null field means the value is not supported on this machine. */
         HostMetrics: {
@@ -2222,6 +2265,48 @@ export interface operations {
                 content: {
                     "text/event-stream": string;
                 };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getMetricsSnapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description This node's metrics */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostMetrics"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    wakePeer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dnsName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Magic packets sent */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Error"];
         };

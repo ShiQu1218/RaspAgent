@@ -195,6 +195,13 @@ const (
 	TopologyModelsHostPi TopologyModelsHost = "pi"
 )
 
+// Defines values for TopologyNodePlugins.
+const (
+	Capture TopologyNodePlugins = "capture"
+	Monitor TopologyNodePlugins = "monitor"
+	Wol     TopologyNodePlugins = "wol"
+)
+
 // Defines values for TopologyFindingKind.
 const (
 	HighRiskWithoutApproval TopologyFindingKind = "high-risk-without-approval"
@@ -690,6 +697,30 @@ type HistorySettings struct {
 // HistorySettingsRetentionDays 0 keeps history forever.
 type HistorySettingsRetentionDays int
 
+// HostMetrics A null field means the value is not supported on this machine.
+type HostMetrics struct {
+	CpuPercent *float32 `json:"cpuPercent,omitempty"`
+	CpuTempC   *float32 `json:"cpuTempC,omitempty"`
+	Disks      *[]struct {
+		Mount      string `json:"mount"`
+		TotalBytes int64  `json:"totalBytes"`
+		UsedBytes  int64  `json:"usedBytes"`
+	} `json:"disks,omitempty"`
+	Gpu *struct {
+		Name           *string  `json:"name,omitempty"`
+		PowerWatts     *float32 `json:"powerWatts,omitempty"`
+		TempC          *float32 `json:"tempC,omitempty"`
+		UsagePercent   *float32 `json:"usagePercent,omitempty"`
+		VramTotalBytes *int64   `json:"vramTotalBytes,omitempty"`
+		VramUsedBytes  *int64   `json:"vramUsedBytes,omitempty"`
+	} `json:"gpu,omitempty"`
+	MemoryTotalBytes *int64   `json:"memoryTotalBytes,omitempty"`
+	MemoryUsedBytes  *int64   `json:"memoryUsedBytes,omitempty"`
+	NetRxBytesPerSec *float32 `json:"netRxBytesPerSec,omitempty"`
+	NetTxBytesPerSec *float32 `json:"netTxBytesPerSec,omitempty"`
+	Throttled        *bool    `json:"throttled,omitempty"`
+}
+
 // ImportResult defines model for ImportResult.
 type ImportResult struct {
 	Agents          int      `json:"agents"`
@@ -727,6 +758,9 @@ type Peer struct {
 
 	// FetchedAt When topology was last fetched; absent only if never.
 	FetchedAt *time.Time `json:"fetchedAt,omitempty"`
+
+	// Metrics A null field means the value is not supported on this machine.
+	Metrics *HostMetrics `json:"metrics,omitempty"`
 
 	// Name Short host name, the first label of dnsName.
 	Name string `json:"name"`
@@ -809,6 +843,13 @@ type Topology struct {
 		Id         string             `json:"id"`
 		Name       string             `json:"name"`
 	} `json:"models"`
+	Node *struct {
+		// Macs MAC addresses of this node's physical network cards, for Wake-on-LAN from other nodes.
+		Macs []string `json:"macs"`
+
+		// Plugins Plugins switched on in this node's config.
+		Plugins []TopologyNodePlugins `json:"plugins"`
+	} `json:"node,omitempty"`
 
 	// RemoteGrants Assistants on other nodes allowed to operate this node.
 	RemoteGrants *[]RemoteGrant `json:"remoteGrants,omitempty"`
@@ -816,6 +857,9 @@ type Topology struct {
 
 // TopologyModelsHost defines model for Topology.Models.Host.
 type TopologyModelsHost string
+
+// TopologyNodePlugins defines model for Topology.Node.Plugins.
+type TopologyNodePlugins string
 
 // TopologyComputer defines model for TopologyComputer.
 type TopologyComputer struct {
