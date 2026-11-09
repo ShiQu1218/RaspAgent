@@ -277,3 +277,23 @@ func TestTLSConfigRefreshesNearExpiry(t *testing.T) {
 		t.Fatalf("fetches after third call = %d, want 2 (cached)", got)
 	}
 }
+
+func TestTLSConfigKeepsValidCertWhenRenewalFails(t *testing.T) {
+	var fetches atomic.Int32
+	shortCert := generateTestCertPEM(t, "desk.tailnet.ts.net", 1, time.Now().Add(10*24*time.Hour))
+	c := newFakeLocalAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		if fetches.Add(1) == 1 {
+			_, _ = w.Write(shortCert)
+			return
+		}
+		http.Error(w, "acme down", http.StatusInternalServerError)
+	})
+	cfg := c.TLSConfig("desk.tailnet.ts.net")
+	if _, err := cfg.GetCertificate(&tls.ClientHelloInfo{ServerName: "desk.tailnet.ts.net"}); err != nil {
+		t.Fatal(err)
+	}
+	again, err := cfg.GetCertificate(&tls.ClientHelloInfo{ServerName: "desk.tailnet.ts.net"})
+	if err != nil || again.Leaf.SerialNumber.Int64() != 1 || fetches.Load() != 2 {
+		t.Fatalf("renewal failure: cert=%v err=%v fetches=%d", again, err, fetches.Load())
+	}
+}

@@ -202,6 +202,10 @@ func (c *Client) TLSConfig(domain string) *tls.Config {
 			}
 			cert, err := c.Certificate(ctx, domain)
 			if err != nil {
+				// A failed early renewal must not break handshakes while the cached certificate is still valid.
+				if cached != nil && cached.Leaf != nil && time.Now().Before(cached.Leaf.NotAfter) {
+					return cached, nil
+				}
 				return nil, err
 			}
 			cached = &cert
