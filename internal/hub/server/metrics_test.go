@@ -144,4 +144,3 @@ func TestTailnetMetricsMonitorPlugin(t *testing.T) {
 		}
 	})
 }
-

@@ -39,7 +39,7 @@ func TestPeerWakePlugin(t *testing.T) {
 		sendErr error
 	)
 	peerMACs := map[string][]string{
-		"desk.tail1.ts.net": {"aa:bb:cc:dd:ee:01", "aa:bb:cc:dd:ee:02"},
+		"desk.tail1.ts.net":  {"aa:bb:cc:dd:ee:01", "aa:bb:cc:dd:ee:02"},
 		"nomac.tail1.ts.net": {},
 	}
 

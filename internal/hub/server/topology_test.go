@@ -341,5 +341,3 @@ func TestTopologyNodePluginsAndMACs(t *testing.T) {
 		t.Fatalf("node.macs = %v, want [aa:bb:cc:dd:ee:ff]", got.Node.MACs)
 	}
 }
-
-

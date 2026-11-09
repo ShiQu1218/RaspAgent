@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"runtime"
 	"strings"
 	"time"
 
@@ -126,6 +127,10 @@ func (e *mcpExecutor) execute(ctx context.Context, r ops.Request) (any, error) {
 		}
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.ImageContent{Data: frame.JPEG, MIMEType: "image/jpeg"}}}, nil
 	case "system_status":
+		if name := nodeName(e.deps); name != "" {
+			pc := pcStatus(e.deps, time.Now().UTC())
+			return map[string]any{"computer": name, "os": runtime.GOOS, "state": pc.State, "since": pc.Since, "version": e.deps.Version}, nil
+		}
 		return api.Status{Pc: pcStatus(e.deps, time.Now().UTC()), HubVersion: e.deps.Version}, nil
 	case "metrics_get":
 		pi, err := metrics.CollectPi(ctx)

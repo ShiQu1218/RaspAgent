@@ -29,23 +29,23 @@ import (
 var web embed.FS
 
 type Deps struct {
-	Capture      *capture.Service
-	capture      *captureController
-	computer     int64
-	piModels     *models.State
-	Updates      *update.Updater
-	Store        *store.Store
-	Policy       *ops.PolicyDecider
-	Approvals    *ops.Approvals
-	HubURL       string
-	Origin       string
-	Owner        string
-	WhoIs        func(context.Context, string) (string, error)
-	WhoIsNode    func(context.Context, string) (string, error)
-	IdentityMode identity.Mode
-	Power        powerController
-	Version      string
-	EngineHosts  map[string]enginehost.Host
+	Capture         *capture.Service
+	capture         *captureController
+	computer        int64
+	piModels        *models.State
+	Updates         *update.Updater
+	Store           *store.Store
+	Policy          *ops.PolicyDecider
+	Approvals       *ops.Approvals
+	HubURL          string
+	Origin          string
+	Owner           string
+	WhoIs           func(context.Context, string) (string, error)
+	WhoIsNode       func(context.Context, string) (string, error)
+	IdentityMode    identity.Mode
+	Power           powerController
+	Version         string
+	EngineHosts     map[string]enginehost.Host
 	AgentTester     agents.Tester
 	Monitor         bool
 	Plugins         []string

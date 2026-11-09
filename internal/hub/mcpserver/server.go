@@ -18,16 +18,19 @@ type Deps struct {
 	Prepare  func(context.Context, ops.Request) (ops.Request, error)
 	Execute  func(context.Context, ops.Request) (any, error)
 	RunPower func(context.Context, ops.Request) (any, error)
+	// Computer names the machine this server operates; empty keeps the old Hub wording.
+	Computer string
 }
 type clientKey struct{}
 
 func New(d Deps) http.Handler {
-	s := mcp.NewServer(&mcp.Implementation{Name: "RaspAgent", Version: "1"}, nil)
+	var options *mcp.ServerOptions
+	if d.Computer != "" {
+		options = &mcp.ServerOptions{Instructions: "Every tool of this server acts on the computer " + d.Computer + ". Calls follow the owner's grant for you on that computer; some wait for approval on its website."}
+	}
+	s := mcp.NewServer(&mcp.Implementation{Name: "RaspAgent", Version: "1"}, options)
 	for name := range ToolClasses() {
-		description := "Run " + name + " under the stored client policy"
-		if name == "command_run" {
-			description = "Run a command on the Windows PC (target pc, PowerShell) or Raspberry Pi (target pi, shell). PC commands require a reachable Windows Agent and signed-in user. Commands follow the stored client policy and may wait for approval on the website."
-		}
+		description := toolDescription(name, d.Computer)
 		mcp.AddTool(s, &mcp.Tool{Name: name, Description: description, InputSchema: toolSchema(name)}, func(ctx context.Context, _ *mcp.CallToolRequest, args map[string]any) (*mcp.CallToolResult, any, error) {
 			id, _ := ctx.Value(clientKey{}).(string)
 			if id == "" {

@@ -644,5 +644,3 @@ func TestMACsFromCachedTopology(t *testing.T) {
 		t.Fatalf("MACs(stranger) err = %v, want ErrUnknownPeer", err)
 	}
 }
-
-

@@ -19,6 +19,17 @@ import (
 	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
 )
 
+// nodeName is this node's MagicDNS name on a tailnet node, else empty (old Hub).
+func nodeName(deps Deps) string {
+	if deps.IdentityMode != identity.ModeTailnet {
+		return ""
+	}
+	if u, err := url.Parse(deps.Origin); err == nil && u.Hostname() != "" {
+		return u.Hostname()
+	}
+	return "this computer"
+}
+
 func computerID(deps Deps) int64 {
 	if deps.computer > 0 {
 		return deps.computer
@@ -33,7 +44,7 @@ func registerComputerRoutes(mux *http.ServeMux, deps Deps, runner *ops.Runner, a
 	}
 	registerCapture(mux, deps, runner)
 	executor := &mcpExecutor{deps: deps, repo: engines.Repository{DB: deps.Store.DB, Computer: computerID(deps)}}
-	mux.Handle("/mcp", mcpserver.New(mcpserver.Deps{Policy: deps.Policy, Runner: runner, Prepare: executor.prepare, Execute: executor.execute, RunPower: executor.runPower}))
+	mux.Handle("/mcp", mcpserver.New(mcpserver.Deps{Policy: deps.Policy, Runner: runner, Prepare: executor.prepare, Execute: executor.execute, RunPower: executor.runPower, Computer: nodeName(deps)}))
 	fileHandler := fileproxy.New(func(ctx context.Context) (string, string, error) { return pairedCredentials(ctx, deps) }, runner, deps.Store.DB, computerID(deps))
 	for _, path := range []string{"/api/v1/files", "/api/v1/files/content", "/api/v1/files/folder", "/api/v1/files/archive", "/api/v1/shares", "/api/v1/settings/uploads", "/api/v1/browse", "/api/v1/browse/folder"} {
 		mux.Handle(path, fileHandler)

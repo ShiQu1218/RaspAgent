@@ -343,4 +343,3 @@ func TestNodeImportMovesPiAndRepinsComputer(t *testing.T) {
 		t.Errorf("engine %q: host=%q computerId=%d, want pc and 1", gotEngines[0].Name, gotEngines[0].Host, gotEngines[0].ComputerID)
 	}
 }
-
