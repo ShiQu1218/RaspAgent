@@ -12,6 +12,51 @@ info:
 servers:
   - url: /api/v1
 paths:
+  /grants:
+    get:
+      operationId: listGrants
+      x-op-class: permission-admin
+      description: Human owner only. Lists control grants for paired computers.
+      responses:
+        "200":
+          description: Control grants
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Grant" }
+        default: { $ref: "#/components/responses/Error" }
+  /grants/{agentId}/{computerId}:
+    parameters:
+      - { name: agentId, in: path, required: true, schema: { type: string } }
+      - { name: computerId, in: path, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+    put:
+      operationId: setGrant
+      x-op-class: permission-admin
+      description: Human owner only. Creates or replaces a control grant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [policy]
+              properties:
+                policy: { $ref: "#/components/schemas/GrantPolicy" }
+      responses:
+        "200":
+          description: Saved control grant
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Grant" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteGrant
+      x-op-class: permission-admin
+      description: Human owner only. Deletes a control grant.
+      responses:
+        "204": { description: Control grant deleted }
+        default: { $ref: "#/components/responses/Error" }
   /computers:
     get:
       operationId: listComputers
@@ -1153,6 +1198,22 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    GrantPolicy:
+      type: object
+      required: [read, control, high-risk, engine-config]
+      properties:
+        read: { $ref: "#/components/schemas/PolicyDecision" }
+        control: { $ref: "#/components/schemas/PolicyDecision" }
+        high-risk: { $ref: "#/components/schemas/PolicyDecision" }
+        engine-config: { $ref: "#/components/schemas/PolicyDecision" }
+        permission-admin: { type: string, enum: [deny], description: Always denied; omitted from input or set to deny. }
+    Grant:
+      type: object
+      required: [agentId, computerId, policy]
+      properties:
+        agentId: { type: string }
+        computerId: { type: integer, format: int64, minimum: 1 }
+        policy: { $ref: "#/components/schemas/GrantPolicy" }
     Computer:
       type: object
       required: [id, mac, agentUrl]

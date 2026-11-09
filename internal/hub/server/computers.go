@@ -49,6 +49,7 @@ func registerComputerRoutes(mux *http.ServeMux, deps Deps, runner *ops.Runner, a
 // Each computer owns its session and model state; selecting another never retargets live work.
 func registerComputers(mux *http.ServeMux, deps Deps, runner *ops.Runner, approvals *ops.Approvals) http.Handler {
 	registerComputerRoutes(mux, deps, runner, approvals)
+	registerGrants(mux, deps, runner)
 	mux.HandleFunc("GET /api/v1/computers", func(w http.ResponseWriter, r *http.Request) {
 		rows, err := deps.Store.DB.QueryContext(r.Context(), "SELECT id,mac,agent_url FROM agent_pairing ORDER BY id")
 		if err != nil {

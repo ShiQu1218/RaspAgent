@@ -4,6 +4,44 @@
  */
 
 export interface paths {
+    "/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Human owner only. Lists control grants for paired computers. */
+        get: operations["listGrants"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/grants/{agentId}/{computerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentId: string;
+                computerId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Human owner only. Creates or replaces a control grant. */
+        put: operations["setGrant"];
+        post?: never;
+        /** @description Human owner only. Deletes a control grant. */
+        delete: operations["deleteGrant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/computers": {
         parameters: {
             query?: never;
@@ -1038,6 +1076,23 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        GrantPolicy: {
+            read: components["schemas"]["PolicyDecision"];
+            control: components["schemas"]["PolicyDecision"];
+            "high-risk": components["schemas"]["PolicyDecision"];
+            "engine-config": components["schemas"]["PolicyDecision"];
+            /**
+             * @description Always denied; omitted from input or set to deny.
+             * @enum {string}
+             */
+            "permission-admin"?: "deny";
+        };
+        Grant: {
+            agentId: string;
+            /** Format: int64 */
+            computerId: number;
+            policy: components["schemas"]["GrantPolicy"];
+        };
         Computer: {
             /** Format: int64 */
             id: number;
@@ -1484,6 +1539,79 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listGrants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Control grants */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Grant"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentId: string;
+                computerId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    policy: components["schemas"]["GrantPolicy"];
+                };
+            };
+        };
+        responses: {
+            /** @description Saved control grant */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Grant"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentId: string;
+                computerId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Control grant deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     listComputers: {
         parameters: {
             query?: never;

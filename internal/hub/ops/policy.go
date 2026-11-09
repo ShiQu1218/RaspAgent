@@ -127,26 +127,9 @@ func (p *PolicyDecider) Policy(ctx context.Context, id string) (Policy, error) {
 	return policy, err
 }
 func (p *PolicyDecider) SetPolicy(ctx context.Context, id string, policy Policy) error {
-	if len(policy) != 4 && len(policy) != 5 {
-		return ErrInvalidPolicy
-	}
-	for class, decision := range policy {
-		if class == PermissionAdmin && decision != Deny {
-			return ErrDenied
-		}
-		if _, ok := DefaultPolicy()[class]; !ok || decision != Allow && decision != Approve && decision != Deny {
-			return ErrInvalidPolicy
-		}
-	}
-	for _, class := range []Class{Read, Control, HighRisk, EngineConfig} {
-		if _, ok := policy[class]; !ok {
-			return ErrInvalidPolicy
-		}
-	}
-	// permission-admin is immutable and never trusted from client input.
-	saved := DefaultPolicy()
-	for class, decision := range policy {
-		saved[class] = decision
+	saved, err := NormalizePolicy(policy)
+	if err != nil {
+		return err
 	}
 	raw, err := json.Marshal(saved)
 	if err != nil {
@@ -154,6 +137,31 @@ func (p *PolicyDecider) SetPolicy(ctx context.Context, id string, policy Policy)
 	}
 	result, err := p.store.DB.ExecContext(ctx, "UPDATE ai_clients SET policy=? WHERE id=?", string(raw), id)
 	return policyChanged(result, err)
+}
+
+func NormalizePolicy(policy Policy) (Policy, error) {
+	if len(policy) != 4 && len(policy) != 5 {
+		return nil, ErrInvalidPolicy
+	}
+	for class, decision := range policy {
+		if class == PermissionAdmin && decision != Deny {
+			return nil, ErrDenied
+		}
+		if _, ok := DefaultPolicy()[class]; !ok || decision != Allow && decision != Approve && decision != Deny {
+			return nil, ErrInvalidPolicy
+		}
+	}
+	for _, class := range []Class{Read, Control, HighRisk, EngineConfig} {
+		if _, ok := policy[class]; !ok {
+			return nil, ErrInvalidPolicy
+		}
+	}
+	// permission-admin is immutable and never trusted from client input.
+	saved := DefaultPolicy()
+	for class, decision := range policy {
+		saved[class] = decision
+	}
+	return saved, nil
 }
 func policyChanged(result sql.Result, err error) error {
 	if err != nil {

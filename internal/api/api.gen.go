@@ -139,6 +139,11 @@ const (
 	EngineStatusStateStopped  EngineStatusState = "stopped"
 )
 
+// Defines values for GrantPolicyPermissionAdmin.
+const (
+	GrantPolicyPermissionAdminDeny GrantPolicyPermissionAdmin = "deny"
+)
+
 // Defines values for HistorySettingsRetentionDays.
 const (
 	N0   HistorySettingsRetentionDays = 0
@@ -167,9 +172,9 @@ const (
 
 // Defines values for PolicyDecision.
 const (
-	Allow   PolicyDecision = "allow"
-	Approve PolicyDecision = "approve"
-	Deny    PolicyDecision = "deny"
+	PolicyDecisionAllow   PolicyDecision = "allow"
+	PolicyDecisionApprove PolicyDecision = "approve"
+	PolicyDecisionDeny    PolicyDecision = "deny"
 )
 
 // Defines values for SetupStateStep.
@@ -632,6 +637,27 @@ type FileLocation struct {
 	Share   string `json:"share"`
 }
 
+// Grant defines model for Grant.
+type Grant struct {
+	AgentId    string      `json:"agentId"`
+	ComputerId int64       `json:"computerId"`
+	Policy     GrantPolicy `json:"policy"`
+}
+
+// GrantPolicy defines model for GrantPolicy.
+type GrantPolicy struct {
+	Control      PolicyDecision `json:"control"`
+	EngineConfig PolicyDecision `json:"engine-config"`
+	HighRisk     PolicyDecision `json:"high-risk"`
+
+	// PermissionAdmin Always denied; omitted from input or set to deny.
+	PermissionAdmin *GrantPolicyPermissionAdmin `json:"permission-admin,omitempty"`
+	Read            PolicyDecision              `json:"read"`
+}
+
+// GrantPolicyPermissionAdmin Always denied; omitted from input or set to deny.
+type GrantPolicyPermissionAdmin string
+
 // HistorySettings defines model for HistorySettings.
 type HistorySettings struct {
 	// RetentionDays 0 keeps history forever.
@@ -891,6 +917,11 @@ type CreateFolderParams struct {
 	Path  FilePath       `form:"path" json:"path"`
 }
 
+// SetGrantJSONBody defines parameters for SetGrant.
+type SetGrantJSONBody struct {
+	Policy GrantPolicy `json:"policy"`
+}
+
 // CompletePairingJSONBody defines parameters for CompletePairing.
 type CompletePairingJSONBody struct {
 	AgentUrl     string `json:"agentUrl"`
@@ -993,6 +1024,9 @@ type CreateEngineJSONRequestBody = EngineInput
 
 // UpdateEngineJSONRequestBody defines body for UpdateEngine for application/json ContentType.
 type UpdateEngineJSONRequestBody = EngineInput
+
+// SetGrantJSONRequestBody defines body for SetGrant for application/json ContentType.
+type SetGrantJSONRequestBody SetGrantJSONBody
 
 // CompletePairingJSONRequestBody defines body for CompletePairing for application/json ContentType.
 type CompletePairingJSONRequestBody CompletePairingJSONBody
