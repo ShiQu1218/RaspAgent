@@ -26,7 +26,7 @@ The Pi Hub remains the only router. Computers never connect to each other direct
 Nodes are the existing records. No separate graph table holds them.
 
 - **Computers:** the existing `computers` table. The Pi is a fixed node.
-- **AI assistants:** `agents.Definition.Host` stays `"pc" | "pi"` (the runtime kind, used throughout the code). New field `ComputerID` (`computerId`) pins a `"pc"` assistant to one paired computer; it is required for `"pc"` and must be `0` for `"pi"`. New field `EngineID` (optional) stores the *uses model* link, which acts as the default model only; the work screen's model picker can still change it per task.
+- **AI assistants:** `agents.Definition.Host` stays `"pc" | "pi"` (the runtime kind, used throughout the code). New field `ComputerID` (`computerId`) pins a `"pc"` assistant to one paired computer; it is required for `"pc"` and must be `0` for `"pi"`. New field `EngineID` (optional) stores the *uses model* link, which phase 2 stores and draws; making it the work screen's default model is a later change, and the model picker still chooses per task.
 - **Local models:** `engines.Definition` gains the same `ComputerID` rule.
 - **Scoping:** today `"pc"` means "the computer selected by `?computer=N`" and definitions are shared. After this change each computer's scope lists only Pi definitions and the definitions pinned to it, and starting a pinned definition from another computer's scope fails as not found. Creating a `"pc"` definition without `computerId` pins it to the scope's computer.
 - **Control grants:** new table `control_grants(agent_id, computer_id, policy JSON, PRIMARY KEY(agent_id, computer_id))`. The policy is the existing five-class `ops.Policy` (`read`, `control`, `high_risk`, `engine_config`, `permission_admin` → `allow | approve | deny`). Cascade delete when the agent or computer is deleted.
@@ -78,7 +78,7 @@ Style: the existing Graphite tokens (`web/src/ui/tokens.css`) with the *data ter
 - Builder screen with no global navigation: a 44px top bar (back arrow, title, *Add computer*, *Auto layout*). Under it, the finding line when `finding` is not null.
 - Left: a 232px palette with *AI assistant* and *Local model* to create, and existing unplaced items, each with a drag grip on a 40px pitch.
 - Right: the canvas, a flat well on `--inset`, no dot grid. Built with `@xyflow/react`.
-- **Computer frame:** header with name, `StatusDot`, GPU use in mono. A *May operate* socket on its right edge.
+- **Computer frame:** header with name and `StatusDot`. A *May operate* socket on its right edge. GPU and VRAM figures are left out of phase 2.
 - **Node card:** one shared width, 12px radius, 1px `--line` border, title 16/600, key-value rows on a 32px pitch with right-aligned mono values (VRAM, context length, state).
 - Assistants and models sit inside their computer's frame. Dragging a card into another frame changes its `host`.
 - **Links:** 1px orthogonal lines with 6px rounded elbows in `--muted`. Each *may operate* link has a label at its midpoint listing the policy in words ("Read · Control · High risk needs approval"). Only "High risk without approval" uses `--warn`. No colour coding by level.
