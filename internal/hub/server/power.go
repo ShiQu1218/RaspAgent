@@ -24,13 +24,22 @@ type powerController interface {
 	Unsubscribe(<-chan power.State)
 }
 
+// pcStatus reports the computer's state. A tailnet node is its own computer, so without a
+// power plugin it is online by definition; a Hub without a power manager has no PC paired.
+func pcStatus(deps Deps, since time.Time) api.PcStatus {
+	if deps.Power != nil {
+		return deps.Power.Status()
+	}
+	if deps.IdentityMode == identity.ModeTailnet {
+		return api.PcStatus{State: api.OnlineReady, Since: since}
+	}
+	return api.PcStatus{State: api.Unpaired, Since: since}
+}
+
 func registerPower(mux *http.ServeMux, deps Deps, approvals *ops.Approvals) {
-	unpaired := api.PcStatus{State: api.Unpaired, Since: time.Now().UTC()}
+	started := time.Now().UTC()
 	status := func() api.Status {
-		pc := unpaired
-		if deps.Power != nil {
-			pc = deps.Power.Status()
-		}
+		pc := pcStatus(deps, started)
 		result := api.Status{Pc: pc, HubVersion: deps.Version}
 		if deps.Store == nil {
 			return result

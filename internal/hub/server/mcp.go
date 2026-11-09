@@ -126,11 +126,7 @@ func (e *mcpExecutor) execute(ctx context.Context, r ops.Request) (any, error) {
 		}
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.ImageContent{Data: frame.JPEG, MIMEType: "image/jpeg"}}}, nil
 	case "system_status":
-		pc := api.PcStatus{State: api.Unpaired, Since: time.Now().UTC()}
-		if e.deps.Power != nil {
-			pc = e.deps.Power.Status()
-		}
-		return api.Status{Pc: pc, HubVersion: e.deps.Version}, nil
+		return api.Status{Pc: pcStatus(e.deps, time.Now().UTC()), HubVersion: e.deps.Version}, nil
 	case "metrics_get":
 		pi, err := metrics.CollectPi(ctx)
 		if err != nil {

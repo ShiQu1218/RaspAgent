@@ -241,3 +241,26 @@ func TestTailnetWithoutOwnerRefusesEveryone(t *testing.T) {
 		}
 	}
 }
+
+// A node is its own computer: without a power plugin it is online, not unpaired.
+func TestTailnetNodeWithoutPowerReportsOnline(t *testing.T) {
+	s := testStore(t)
+	const origin = "https://desk.tailnet.ts.net:8443"
+	h := New(Deps{
+		Store:        s,
+		HubURL:       "http://127.0.0.1:8444",
+		Origin:       origin,
+		Owner:        "owner@example.com",
+		IdentityMode: identity.ModeTailnet,
+		WhoIs:        func(context.Context, string) (string, error) { return "owner@example.com", nil },
+	})
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", origin+"/api/v1/status", nil))
+	var status struct {
+		Pc            struct{ State string }
+		SetupComplete bool
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &status); err != nil || w.Code != 200 || status.Pc.State != "online-ready" || !status.SetupComplete {
+		t.Fatalf("status = %d %s", w.Code, w.Body)
+	}
+}
