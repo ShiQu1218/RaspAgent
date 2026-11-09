@@ -244,6 +244,35 @@ func (c *Collector) checkTrustedPeer(ctx context.Context, peer string) error {
 	return ErrUnknownPeer
 }
 
+func (c *Collector) MACs(ctx context.Context, dnsName string) ([]string, error) {
+	if err := c.checkTrustedPeer(ctx, dnsName); err != nil {
+		return nil, err
+	}
+	if c.DB == nil {
+		return []string{}, nil
+	}
+	var cachedTopo string
+	err := c.DB.QueryRowContext(ctx, `SELECT topology FROM peer_cache WHERE dns_name = ?`, dnsName).Scan(&cachedTopo)
+	if errors.Is(err, sql.ErrNoRows) {
+		return []string{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var topo struct {
+		Node struct {
+			MACs []string `json:"macs"`
+		} `json:"node"`
+	}
+	if err := json.Unmarshal([]byte(cachedTopo), &topo); err != nil {
+		return []string{}, nil
+	}
+	if topo.Node.MACs == nil {
+		return []string{}, nil
+	}
+	return topo.Node.MACs, nil
+}
+
 func (c *Collector) SetGrant(ctx context.Context, peer, agentID string, p ops.Policy) (grants.RemoteGrant, error) {
 	if err := c.checkTrustedPeer(ctx, peer); err != nil {
 		return grants.RemoteGrant{}, err

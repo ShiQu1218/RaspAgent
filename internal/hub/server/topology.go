@@ -221,6 +221,7 @@ func registerTopology(mux *http.ServeMux, deps Deps, runner *ops.Runner) {
 			w.WriteHeader(204)
 		}
 	})
+	registerPeerPower(mux, deps, runner)
 }
 
 func readTopology(ctx context.Context, deps Deps) (map[string]any, error) {

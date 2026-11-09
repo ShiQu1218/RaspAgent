@@ -159,22 +159,28 @@ func runNode(ctx context.Context, configPath string) error {
 		return strings.TrimSuffix(caller.NodeName, "."), nil
 	}
 
+	var wakeIface string
+	if cfg.Plugins.WOL != nil {
+		wakeIface = cfg.Plugins.WOL.Interface
+	}
+
 	handler := server.New(server.Deps{
-		Store:        s,
-		Policy:       policy,
-		Approvals:    approvals,
-		HubURL:       mcpURL,
-		Origin:       origin,
-		Owner:        owner,
-		WhoIs:        whois,
-		WhoIsNode:    whoisNode,
-		IdentityMode: identity.ModeTailnet,
-		Version:      version,
-		EngineHosts:  map[string]enginehost.Host{"pc": localHost},
-		Monitor:      cfg.Plugins.Monitor,
-		Plugins:      cfg.EnabledPlugins(),
-		MACs:         node.MACs,
-		Peers:        &peers.Collector{Self: self.DNSName, List: tsClient.Peers, Owner: owner, Port: cfg.Port, DB: s.DB},
+		Store:         s,
+		Policy:        policy,
+		Approvals:     approvals,
+		HubURL:        mcpURL,
+		Origin:        origin,
+		Owner:         owner,
+		WhoIs:         whois,
+		WhoIsNode:     whoisNode,
+		IdentityMode:  identity.ModeTailnet,
+		Version:       version,
+		EngineHosts:   map[string]enginehost.Host{"pc": localHost},
+		Monitor:       cfg.Plugins.Monitor,
+		Plugins:       cfg.EnabledPlugins(),
+		MACs:          node.MACs,
+		WakeInterface: wakeIface,
+		Peers:         &peers.Collector{Self: self.DNSName, List: tsClient.Peers, Owner: owner, Port: cfg.Port, DB: s.DB},
 	})
 
 	listenIP := self.IPv4

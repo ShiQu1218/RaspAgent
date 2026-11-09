@@ -190,6 +190,14 @@ type fakePeers struct {
 	deleteFn  func(context.Context, string, string) error
 	clientsFn func(context.Context, string) []peers.RemoteClient
 	releaseFn func(context.Context, peers.RemoteClient) error
+	macsFn    func(context.Context, string) ([]string, error)
+}
+
+func (f fakePeers) MACs(ctx context.Context, dnsName string) ([]string, error) {
+	if f.macsFn != nil {
+		return f.macsFn(ctx, dnsName)
+	}
+	return nil, peers.ErrUnknownPeer
 }
 
 func (f fakePeers) Views(context.Context) ([]peers.View, error) {

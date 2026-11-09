@@ -46,16 +46,19 @@ type Deps struct {
 	Power        powerController
 	Version      string
 	EngineHosts  map[string]enginehost.Host
-	AgentTester  agents.Tester
-	Monitor      bool
-	Plugins      []string
-	MACs         func() []string
-	Peers        interface {
+	AgentTester     agents.Tester
+	Monitor         bool
+	Plugins         []string
+	MACs            func() []string
+	WakeInterface   string
+	SendMagicPacket func(ctx context.Context, iface, mac string) error
+	Peers           interface {
 		Views(context.Context) ([]peers.View, error)
 		SetGrant(ctx context.Context, peer, agentID string, p ops.Policy) (grants.RemoteGrant, error)
 		DeleteGrant(ctx context.Context, peer, agentID string) error
 		Clients(ctx context.Context, agentID string) []peers.RemoteClient
 		Release(ctx context.Context, rc peers.RemoteClient) error
+		MACs(ctx context.Context, dnsName string) ([]string, error)
 	}
 }
 

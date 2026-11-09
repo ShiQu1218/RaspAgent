@@ -44,6 +44,10 @@ func broadcastAddress(addrs []net.Addr) (net.IP, net.IP, error) {
 	return nil, nil, errors.New("LAN interface has no IPv4 broadcast subnet")
 }
 
+func SendMagicPacket(ctx context.Context, lanInterface, mac string) error {
+	return sendMagicPacket(ctx, lanInterface, mac)
+}
+
 func sendMagicPacket(ctx context.Context, lanInterface, mac string) error {
 	packet, err := magicPacket(mac)
 	if err != nil {

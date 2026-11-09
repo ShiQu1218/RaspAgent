@@ -604,3 +604,45 @@ func TestMonitorPluginMetricsFetch(t *testing.T) {
 	}
 }
 
+func TestMACsFromCachedTopology(t *testing.T) {
+	s := openTestStore(t)
+	topoWithMACs := `{"computers":[],"assistants":[],"models":[],"grants":[],"layout":{},"node":{"plugins":["wol"],"macs":["02:00:00:00:00:01","02:00:00:00:00:02"]}}`
+
+	c := &Collector{
+		Owner: "owner@example.com",
+		Port:  8443,
+		DB:    s.DB,
+		List: func(context.Context) ([]tailscale.Peer, error) {
+			return []tailscale.Peer{
+				{DNSName: "desk.tail1.ts.net", OS: "linux", OwnerLogin: "owner@example.com", Online: true},
+				{DNSName: "uncached.tail1.ts.net", OS: "linux", OwnerLogin: "owner@example.com", Online: false},
+			}, nil
+		},
+		Fetch: func(context.Context, string) ([]byte, error) {
+			return []byte(topoWithMACs), nil
+		},
+	}
+
+	if _, err := c.Views(context.Background()); err != nil {
+		t.Fatalf("Views: %v", err)
+	}
+
+	macs, err := c.MACs(context.Background(), "desk.tail1.ts.net")
+	if err != nil {
+		t.Fatalf("MACs(desk): %v", err)
+	}
+	if len(macs) != 2 || macs[0] != "02:00:00:00:00:01" || macs[1] != "02:00:00:00:00:02" {
+		t.Fatalf("MACs(desk) = %v, want 2 MACs", macs)
+	}
+
+	empty, err := c.MACs(context.Background(), "uncached.tail1.ts.net")
+	if err != nil || len(empty) != 0 {
+		t.Fatalf("MACs(uncached) = %v, err=%v, want empty nil", empty, err)
+	}
+
+	if _, err := c.MACs(context.Background(), "stranger.tail1.ts.net"); !errors.Is(err, ErrUnknownPeer) {
+		t.Fatalf("MACs(stranger) err = %v, want ErrUnknownPeer", err)
+	}
+}
+
+
