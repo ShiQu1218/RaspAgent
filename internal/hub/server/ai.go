@@ -10,7 +10,6 @@ import (
 
 	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
-	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
 )
 
 func decodeAI(w http.ResponseWriter, r *http.Request, v any) error {
@@ -28,14 +27,14 @@ func decodeAI(w http.ResponseWriter, r *http.Request, v any) error {
 func publicPolicy(p ops.Policy) ops.Policy {
 	return ops.Policy{ops.Read: p[ops.Read], ops.Control: p[ops.Control], ops.HighRisk: p[ops.HighRisk], ops.EngineConfig: p[ops.EngineConfig]}
 }
-func registerAI(mux *http.ServeMux, s *store.Store, p *ops.PolicyDecider, a *ops.Approvals, runner *ops.Runner) {
+func registerAI(mux *http.ServeMux, deps Deps, p *ops.PolicyDecider, a *ops.Approvals, runner *ops.Runner) {
 	human := func(w http.ResponseWriter, r *http.Request) (string, bool) {
 		login, ok := identity.HumanFrom(r.Context())
 		if !ok || len(r.Header.Values("Authorization")) != 0 {
 			identity.Error(w, 401, "human_required", "Human identity is required")
 			return "", false
 		}
-		owner, err := s.Owner(r.Context())
+		owner, err := deps.owner(r.Context())
 		if err != nil {
 			serverError(w, err)
 			return "", false

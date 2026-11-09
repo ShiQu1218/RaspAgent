@@ -182,3 +182,40 @@ func TestUnixSocketMode(t *testing.T) {
 		t.Fatal("replaced an existing socket")
 	}
 }
+
+func TestTailnetFixedOwnerAndNoClaimRoute(t *testing.T) {
+	s := testStore(t)
+	const origin = "https://desk.tailnet.ts.net:8443"
+	caller := "owner@example.com"
+	h := New(Deps{
+		Store:        s,
+		HubURL:       "http://127.0.0.1:8444",
+		Origin:       origin,
+		Owner:        "owner@example.com",
+		IdentityMode: identity.ModeTailnet,
+		WhoIs: func(context.Context, string) (string, error) {
+			return caller, nil
+		},
+	})
+
+	// GET /api/v1/setup reports step "agent" without RecordOwner in the database.
+	rSetup := httptest.NewRequest(http.MethodGet, origin+"/api/v1/setup", nil)
+	wSetup := httptest.NewRecorder()
+	h.ServeHTTP(wSetup, rSetup)
+	if wSetup.Code != http.StatusOK || !strings.Contains(wSetup.Body.String(), `"step":"agent"`) {
+		t.Fatalf("GET /api/v1/setup = %d %s", wSetup.Code, wSetup.Body.String())
+	}
+
+	// PUT /api/v1/setup is not used in tailnet mode and must not record an owner in the store.
+	rClaim := httptest.NewRequest(http.MethodPut, origin+"/api/v1/setup", strings.NewReader(`{"step":"owner","completed":false}`))
+	rClaim.Header.Set("Origin", origin)
+	rClaim.Header.Set("Content-Type", "application/json")
+	wClaim := httptest.NewRecorder()
+	h.ServeHTTP(wClaim, rClaim)
+	if wClaim.Code == http.StatusOK {
+		t.Fatalf("PUT /api/v1/setup succeeded in tailnet mode: %d %s", wClaim.Code, wClaim.Body.String())
+	}
+	if dbOwner, err := s.Owner(context.Background()); err != nil || dbOwner != "" {
+		t.Fatalf("store owner = %q, err = %v; want empty", dbOwner, err)
+	}
+}

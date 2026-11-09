@@ -38,11 +38,33 @@ type Deps struct {
 	Policy       *ops.PolicyDecider
 	Approvals    *ops.Approvals
 	HubURL       string
+	Origin       string
+	Owner        string
+	WhoIs        func(context.Context, string) (string, error)
 	IdentityMode identity.Mode
 	Power        powerController
 	Version      string
 	EngineHosts  map[string]enginehost.Host
 	AgentTester  agents.Tester
+}
+
+func (d Deps) owner(ctx context.Context) (string, error) {
+	if d.IdentityMode == identity.ModeTailnet {
+		if owner := strings.TrimSpace(d.Owner); owner != "" {
+			return owner, nil
+		}
+		if login, ok := identity.HumanFrom(ctx); ok {
+			return login, nil
+		}
+		return "", nil
+	}
+	if owner := strings.TrimSpace(d.Owner); owner != "" {
+		return owner, nil
+	}
+	if d.Store == nil {
+		return "", errors.New("store is required")
+	}
+	return d.Store.Owner(ctx)
 }
 
 func New(deps Deps) http.Handler {
@@ -75,12 +97,12 @@ func New(deps Deps) http.Handler {
 	registerPairing(mux, pairing.New(deps.Store, time.Now), runner)
 	var routes http.Handler = mux
 	if deps.Store != nil {
-		registerAI(mux, deps.Store, policy, approvals, runner)
+		registerAI(mux, deps, policy, approvals, runner)
 		registerUpdates(mux, deps, runner)
 		routes = registerComputers(mux, deps, runner, approvals)
 	}
 	mux.HandleFunc("GET /api/v1/setup", func(w http.ResponseWriter, r *http.Request) {
-		owner, err := deps.Store.Owner(r.Context())
+		owner, err := deps.owner(r.Context())
 		if err != nil {
 			serverError(w, err)
 			return
@@ -88,6 +110,10 @@ func New(deps Deps) http.Handler {
 		writeSetup(w, owner)
 	})
 	mux.HandleFunc("PUT /api/v1/setup", func(w http.ResponseWriter, r *http.Request) {
+		if deps.IdentityMode == identity.ModeTailnet {
+			identity.Error(w, http.StatusNotFound, "not_found", "Endpoint not found")
+			return
+		}
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
 		decoder := json.NewDecoder(r.Body)
 		decoder.DisallowUnknownFields()
@@ -142,6 +168,63 @@ func New(deps Deps) http.Handler {
 		files.ServeHTTP(w, r)
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if deps.IdentityMode == identity.ModeTailnet {
+			if r.TLS == nil && r.URL.Path == "/mcp" && deps.Store != nil {
+				if startupErr != nil {
+					serverError(w, startupErr)
+					return
+				}
+				origins := r.Header.Values("Origin")
+				if len(origins) > 1 || len(origins) == 1 && (deps.HubURL == "" || origins[0] != strings.TrimSuffix(deps.HubURL, "/")) {
+					identity.Error(w, 403, "invalid_origin", "Unexpected Origin")
+					return
+				}
+				routes.ServeHTTP(w, r)
+				return
+			}
+			authed := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/mcp" && len(r.Header.Values("Authorization")) != 0 {
+					status := 401
+					if historyPath(r.URL.Path) {
+						status = 403
+					}
+					identity.Error(w, status, "human_required", "Bearer tokens cannot access REST or the website")
+					return
+				}
+				if r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/mcp/") {
+					identity.Error(w, http.StatusNotFound, "not_found", "Endpoint not found")
+					return
+				}
+				if startupErr != nil {
+					serverError(w, startupErr)
+					return
+				}
+				if deps.Store == nil {
+					serverError(w, errors.New("store is required"))
+					return
+				}
+				routes.ServeHTTP(w, r)
+			})
+			owner, err := deps.owner(r.Context())
+			if err != nil {
+				serverError(w, err)
+				return
+			}
+			if login, ok := identity.HumanFrom(r.Context()); ok {
+				if owner == "" || login != owner {
+					identity.Error(w, http.StatusForbidden, "owner_required", "Only the recorded owner is allowed")
+					return
+				}
+				authed.ServeHTTP(w, r)
+				return
+			}
+			origin := deps.Origin
+			if origin == "" {
+				origin = deps.HubURL
+			}
+			identity.TailnetMiddleware(owner, origin, deps.WhoIs)(authed).ServeHTTP(w, r)
+			return
+		}
 		if r.URL.Path != "/mcp" && len(r.Header.Values("Authorization")) != 0 {
 			status := 401
 			if historyPath(r.URL.Path) {
@@ -171,7 +254,7 @@ func New(deps Deps) http.Handler {
 			serverError(w, errors.New("store is required"))
 			return
 		}
-		owner, err := deps.Store.Owner(r.Context())
+		owner, err := deps.owner(r.Context())
 		if err != nil {
 			serverError(w, err)
 			return

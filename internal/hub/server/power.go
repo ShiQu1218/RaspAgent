@@ -39,7 +39,7 @@ func registerPower(mux *http.ServeMux, deps Deps, approvals *ops.Approvals) {
 		if pending, err := approvals.Pending(); err == nil {
 			result.PendingApprovals = len(pending)
 		}
-		if owner, err := deps.Store.Owner(context.Background()); err == nil {
+		if owner, err := deps.owner(context.Background()); err == nil {
 			result.SetupComplete = owner != "" && pc.State != api.Unpaired
 		}
 		return result
