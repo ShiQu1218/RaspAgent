@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -214,6 +215,40 @@ func TestMCPSelectsComputerWithoutChangingDefault(t *testing.T) {
 		raw, _ := json.Marshal(result)
 		if err != nil || result.IsError || !strings.Contains(string(raw), tc.want) || strings.Contains(string(raw), tc.other) {
 			t.Fatalf("MCP: %s %v", raw, err)
+		}
+	}
+}
+
+func TestBoundTokenRefusedOnOtherComputerEndpoint(t *testing.T) {
+	s := testStore(t)
+	if _, err := s.DB.Exec(`INSERT INTO agent_pairing VALUES(1,'first','http://100.64.0.1:8765'),(2,'second','http://100.64.0.2:8765')`); err != nil {
+		t.Fatal(err)
+	}
+	policy := ops.NewPolicyDecider(s, nil)
+	_, token, err := policy.CreateBoundClient(context.Background(), "Task on computer 2", 2, ops.DefaultPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := New(Deps{Store: s, Policy: policy, HubURL: "https://hub.example", IdentityMode: identity.ModeServeSocket})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	client, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(ctx, &mcp.StreamableClientTransport{Endpoint: "https://hub.example/mcp?computer=2", HTTPClient: &http.Client{Transport: mcpTransport{token, h}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	result, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "system_status", Arguments: map[string]any{}})
+	if err != nil || result.IsError {
+		t.Fatalf("bound endpoint: result=%+v err=%v", result, err)
+	}
+	for _, path := range []string{"/mcp?computer=1", "/mcp"} {
+		r := httptest.NewRequest("POST", "https://hub.example"+path, strings.NewReader("{}"))
+		r.Host = "localhost"
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusUnauthorized {
+			t.Fatalf("%s: status=%d body=%s", path, w.Code, w.Body)
 		}
 	}
 }

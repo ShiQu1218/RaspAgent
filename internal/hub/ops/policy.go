@@ -48,6 +48,19 @@ func NewPolicyDecider(s *store.Store, a *Approvals) *PolicyDecider {
 	return &PolicyDecider{store: s, approvals: a}
 }
 func (p *PolicyDecider) CreateClient(ctx context.Context, name string) (Client, string, error) {
+	return p.createClient(ctx, name, nil, DefaultPolicy())
+}
+func (p *PolicyDecider) CreateBoundClient(ctx context.Context, name string, computerID int64, policy Policy) (Client, string, error) {
+	if computerID < 1 {
+		return Client{}, "", ErrDenied
+	}
+	saved, err := NormalizePolicy(policy)
+	if err != nil {
+		return Client{}, "", err
+	}
+	return p.createClient(ctx, name, computerID, saved)
+}
+func (p *PolicyDecider) createClient(ctx context.Context, name string, computerID any, policy Policy) (Client, string, error) {
 	if strings.TrimSpace(name) == "" || utf8.RuneCountInString(name) > 64 {
 		return Client{}, "", ErrInvalidClient
 	}
@@ -57,12 +70,12 @@ func (p *PolicyDecider) CreateClient(ctx context.Context, name string) (Client, 
 	}
 	token := base64.RawURLEncoding.EncodeToString(secret[:])
 	hash := sha256.Sum256([]byte(token))
-	c := Client{ID: rand.Text(), Name: name, CreatedAt: time.Now().UTC(), Policy: DefaultPolicy()}
+	c := Client{ID: rand.Text(), Name: name, CreatedAt: time.Now().UTC(), Policy: policy}
 	raw, err := json.Marshal(c.Policy)
 	if err != nil {
 		return Client{}, "", err
 	}
-	_, err = p.store.DB.ExecContext(ctx, "INSERT INTO ai_clients(id,name,token_hash,created_at,policy) VALUES(?,?,?,?,?)", c.ID, c.Name, hash[:], c.CreatedAt.UnixMilli(), string(raw))
+	_, err = p.store.DB.ExecContext(ctx, "INSERT INTO ai_clients(id,name,token_hash,created_at,policy,computer_id) VALUES(?,?,?,?,?,?)", c.ID, c.Name, hash[:], c.CreatedAt.UnixMilli(), string(raw), computerID)
 	if err != nil {
 		return Client{}, "", err
 	}
@@ -74,7 +87,8 @@ func (p *PolicyDecider) Authenticate(ctx context.Context, token string) (string,
 	}
 	hash := sha256.Sum256([]byte(token))
 	var id string
-	if err := p.store.DB.QueryRowContext(ctx, "SELECT id FROM ai_clients WHERE token_hash=?", hash[:]).Scan(&id); err != nil {
+	var computerID sql.NullInt64
+	if err := p.store.DB.QueryRowContext(ctx, "SELECT id,computer_id FROM ai_clients WHERE token_hash=?", hash[:]).Scan(&id, &computerID); err != nil || computerID.Valid && computerID.Int64 != store.ComputerID(ctx) {
 		return "", ErrDenied
 	}
 	result, err := p.store.DB.ExecContext(ctx, "UPDATE ai_clients SET last_used_at=? WHERE id=?", time.Now().UnixMilli(), id)
@@ -91,7 +105,7 @@ func (p *PolicyDecider) Authenticate(ctx context.Context, token string) (string,
 	return id, nil
 }
 func (p *PolicyDecider) Clients(ctx context.Context) ([]Client, error) {
-	rows, err := p.store.DB.QueryContext(ctx, "SELECT id,name,created_at,last_used_at,policy FROM ai_clients ORDER BY created_at,id")
+	rows, err := p.store.DB.QueryContext(ctx, "SELECT id,name,created_at,last_used_at,policy FROM ai_clients WHERE computer_id IS NULL ORDER BY created_at,id")
 	if err != nil {
 		return nil, err
 	}
