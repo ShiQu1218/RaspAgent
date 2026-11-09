@@ -7,7 +7,7 @@ import type { components } from "../../api/schema";
 import { useLiveStatus } from "../../app/LiveStatus";
 import { useDrawerButton } from "../../app/Shell";
 import { fill, useI18n } from "../../i18n";
-import { Alert, Button, Gauge, Menu, ScreenHeader } from "../../ui/primitives";
+import { Alert, Button, Gauge, ListGroup, ListRow, Menu, ScreenHeader } from "../../ui/primitives";
 import { Sheet } from "../../ui/Sheet";
 import { Icon } from "../../ui/Icon";
 import "./computer.css";
@@ -15,6 +15,7 @@ import "./computer.css";
 type Snapshot = components["schemas"]["MetricsSnapshot"];
 const duration = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 const gb = (used: number, total: number) => `${(used / 1024 ** 3).toFixed(1)} / ${(total / 1024 ** 3).toFixed(1)} GB`;
+const size = (bytes: number) => bytes < 1024 ** 3 ? `${Math.round(bytes / 1024 ** 2)} MB` : `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 
 export function Computer() {
   const { t } = useI18n();
@@ -75,6 +76,11 @@ export function Computer() {
         <div data-testid="metric-memory"><Gauge label={t.metrics.memory} percent={memory ? host.memoryUsedBytes! / host.memoryTotalBytes! * 100 : 0} value={memory ? `${Math.round(host.memoryUsedBytes! / host.memoryTotalBytes! * 100)}%` : t.metrics.notSupported} />{memory && <p className="meta mono">{gb(host.memoryUsedBytes!, host.memoryTotalBytes!)}</p>}</div>
         <div data-testid="metric-gpu"><Gauge label={t.metrics.gpu} percent={host.gpu?.usagePercent ?? 0} value={host.gpu?.usagePercent == null ? t.metrics.notSupported : `${Math.round(host.gpu.usagePercent)}%`} /></div>
         <div data-testid="metric-vram"><Gauge label="VRAM" percent={vram ? host.gpu!.vramUsedBytes! / host.gpu!.vramTotalBytes! * 100 : 0} value={vram ? `${Math.round(host.gpu!.vramUsedBytes! / host.gpu!.vramTotalBytes! * 100)}%` : t.metrics.notSupported} />{vram && <p className="meta mono">{gb(host.gpu!.vramUsedBytes!, host.gpu!.vramTotalBytes!)}</p>}</div>
+        {host.apps?.length ? <ListGroup title={t.metrics.apps}>
+          {host.apps.map((app) => <ListRow key={app.name} testId="app-row" label={app.name}
+            detail={[size(app.memoryBytes), app.gpuPercent == null ? null : `GPU ${Math.round(app.gpuPercent)}%`, app.processes > 1 ? fill(t.metrics.processes, { count: String(app.processes) }) : null].filter(Boolean).join(" · ")}
+            value={<span className="mono">{Math.round(app.cpuPercent)}%</span>} />)}
+        </ListGroup> : null}
       </section>}
       <div className="computer-actions">
         {(state === "offline" || state === "wake-timeout") && <Button variant="primary" block data-testid="primary-action" disabled={busy} onClick={() => void power("wake")}><Icon name="power" />{state === "offline" ? t.action.wake : t.action.retry}</Button>}

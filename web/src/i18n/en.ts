@@ -55,7 +55,7 @@ export const en = {
   pcOffFirst: "Turn on your computer first.",
   save: "Save",
   computer: { actions: "Computer actions", pairing: "Connect your computer", since: "In this state for {elapsed}" },
-  metrics: { cpu: "CPU", memory: "Memory", gpu: "GPU", notSupported: "Not supported", stale: "These readings are out of date." },
+  metrics: { cpu: "CPU", memory: "Memory", gpu: "GPU", apps: "Apps (by CPU)", processes: "{count} processes", notSupported: "Not supported", stale: "These readings are out of date." },
   engines: {
     title: "Local models",
     add: "Add local model",

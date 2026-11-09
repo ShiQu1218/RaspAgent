@@ -28,7 +28,7 @@ func NewAPI(tokenPath string, health func() (agentproto.Health, error), power fu
 	mux.Handle("/clipboard", session.NewPipeClient().Relay())
 	mux.Handle("/engine-host/", session.NewPipeClient().Relay())
 	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), 1500*time.Millisecond)
+		ctx, cancel := context.WithTimeout(r.Context(), 800*time.Millisecond)
 		defer cancel()
 		snapshot, err := winmetrics.Collect(ctx)
 		if err != nil {
