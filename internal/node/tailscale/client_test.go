@@ -387,4 +387,3 @@ func TestPeers(t *testing.T) {
 		}
 	}
 }
-
