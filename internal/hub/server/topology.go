@@ -14,11 +14,12 @@ import (
 	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/power"
+	"github.com/ShiQu1218/RaspAgent/internal/node/peers"
 )
 
 const maxLayoutKeys = 500
 
-var layoutKey = regexp.MustCompile(`^(pi|computer:\d+|assistant:[A-Za-z0-9]+|model:[A-Za-z0-9]+)$`)
+var layoutKey = regexp.MustCompile(`^(pi|computer:\d+|assistant:[A-Za-z0-9]+|model:[A-Za-z0-9]+|peer:[a-z0-9.-]{1,253})$`)
 
 type position struct {
 	X float64 `json:"x"`
@@ -84,6 +85,24 @@ func registerTopology(mux *http.ServeMux, deps Deps, runner *ops.Runner) {
 	}
 	mux.HandleFunc("GET /api/v1/topology", func(w http.ResponseWriter, r *http.Request) {
 		value, ok := run(w, r, "topology_read", ops.Read, func(ctx context.Context) (any, error) { return readTopology(ctx, deps) })
+		if ok {
+			pairingJSON(w, 200, value)
+		}
+	})
+	mux.HandleFunc("GET /api/v1/peers", func(w http.ResponseWriter, r *http.Request) {
+		value, ok := run(w, r, "peers_read", ops.Read, func(ctx context.Context) (any, error) {
+			if deps.Peers == nil {
+				return []peers.View{}, nil
+			}
+			views, err := deps.Peers.Views(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if views == nil {
+				return []peers.View{}, nil
+			}
+			return views, nil
+		})
 		if ok {
 			pairingJSON(w, 200, value)
 		}

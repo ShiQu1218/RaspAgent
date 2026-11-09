@@ -21,6 +21,7 @@ import (
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/update"
+	"github.com/ShiQu1218/RaspAgent/internal/node/peers"
 )
 
 //go:embed dist
@@ -44,6 +45,9 @@ type Deps struct {
 	Version      string
 	EngineHosts  map[string]enginehost.Host
 	AgentTester  agents.Tester
+	Peers        interface {
+		Views(context.Context) ([]peers.View, error)
+	}
 }
 
 func (d Deps) owner(ctx context.Context) (string, error) {

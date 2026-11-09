@@ -9,8 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
+	"github.com/ShiQu1218/RaspAgent/internal/node/peers"
 )
 
 const owner = "owner@example.com"
@@ -180,3 +182,78 @@ func TestAgentWithDeletedEngineStillSaves(t *testing.T) {
 		t.Fatalf("stale engineId: %d %s", w.Code, w.Body)
 	}
 }
+
+type fakePeers struct {
+	views []peers.View
+}
+
+func (f fakePeers) Views(context.Context) ([]peers.View, error) {
+	return f.views, nil
+}
+
+func TestPeersRoute(t *testing.T) {
+	s := testStore(t)
+	if err := s.RecordOwner(context.Background(), owner); err != nil {
+		t.Fatal(err)
+	}
+
+	// nil Peers returns [].
+	nilHandler := handler(s)
+	w := setupRequest(nilHandler, owner, "GET", "/api/v1/peers", "")
+	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != "[]" {
+		t.Fatalf("nil Peers: %d %s", w.Code, w.Body)
+	}
+
+	// With a fake Peers returning one view, owner gets 200 and the array.
+	h := New(Deps{
+		Store:        s,
+		HubURL:       "https://hub.example",
+		IdentityMode: identity.ModeServeSocket,
+		Peers: fakePeers{
+			views: []peers.View{
+				{
+					Name:     "desk",
+					DNSName:  "desk.tail1.ts.net",
+					URL:      "https://desk.tail1.ts.net:8443",
+					OS:       "windows",
+					State:    "online",
+					Topology: json.RawMessage(`{"computers":[],"assistants":[],"models":[],"grants":[],"layout":{}}`),
+				},
+			},
+		},
+	})
+	w = setupRequest(h, owner, "GET", "/api/v1/peers", "")
+	if w.Code != 200 {
+		t.Fatalf("GET /api/v1/peers: %d %s", w.Code, w.Body)
+	}
+	var got []peers.View
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode peers: %v", err)
+	}
+	if len(got) != 1 || got[0].Name != "desk" || got[0].DNSName != "desk.tail1.ts.net" || got[0].State != "online" {
+		t.Fatalf("unexpected peers response: %+v", got)
+	}
+
+	// A request with an Authorization header gets 401 human_required.
+	req := httptest.NewRequest("GET", "http://localhost/api/v1/peers", nil)
+	req.Header.Set("Tailscale-User-Login", owner)
+	req.Header.Set("Authorization", "Bearer some-token")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != 401 || !strings.Contains(rec.Body.String(), "human_required") {
+		t.Fatalf("with Authorization header: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestLayoutAcceptsPeerKey(t *testing.T) {
+	h, _ := topologyHandler(t)
+	w := setupRequest(h, owner, "PUT", "/api/v1/topology/layout", `{"positions":{"peer:desk.tail1.ts.net":{"x":420,"y":0}}}`)
+	if w.Code != 204 {
+		t.Fatalf("PUT peer layout key: %d %s", w.Code, w.Body)
+	}
+	body, raw := getTopology(t, h)
+	if body.Layout["peer:desk.tail1.ts.net"]["x"] != float64(420) {
+		t.Fatalf("peer layout not saved: %s", raw)
+	}
+}
+

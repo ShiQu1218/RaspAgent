@@ -345,6 +345,16 @@ func TestRunServesSiteAndMCP(t *testing.T) {
 		t.Fatalf("GET /api/v1/status = %d, want 200: %s", resp.StatusCode, body)
 	}
 
+	respPeers, err := siteClient.Get(siteOrigin + "/api/v1/peers")
+	if err != nil {
+		t.Fatalf("GET /api/v1/peers: %v", err)
+	}
+	peersBody, _ := io.ReadAll(respPeers.Body)
+	_ = respPeers.Body.Close()
+	if respPeers.StatusCode != http.StatusOK || strings.TrimSpace(string(peersBody)) != "[]" {
+		t.Fatalf("GET /api/v1/peers = %d, want 200 []: %s", respPeers.StatusCode, peersBody)
+	}
+
 	// Verify in-process agent API is wired as computer 1 by replacing and reading shares.
 	shareRoot := t.TempDir()
 	putShares, err := http.NewRequest(http.MethodPut, siteOrigin+"/api/v1/shares", strings.NewReader(fmt.Sprintf(`[{"name":"docs","path":%q}]`, shareRoot)))
