@@ -50,7 +50,7 @@ export const zhTW: Messages = {
   pcOffFirst: "請先開機。",
   save: "儲存",
   computer: { actions: "電腦操作", since: "已維持此狀態 {elapsed}" },
-  metrics: { cpu: "CPU", memory: "記憶體", gpu: "GPU", notSupported: "不支援", stale: "這些數據已過期。" },
+  metrics: { cpu: "CPU", memory: "記憶體", gpu: "GPU", notSupported: "不支援", stale: "這些數據已過期。", off: "這台電腦的監控已關閉。" },
   engines: {
     title: "本機模型",
     add: "新增本機模型",
@@ -434,6 +434,8 @@ export const zhTW: Messages = {
     lastSeen: "{state} · 最後上線 {time}",
     openOn: "在 {name} 上開啟",
     peerOff: "請先開啟那台電腦再變更。",
+    wake: "喚醒",
+    wakeSent: "已送出喚醒封包，可能需要一分鐘。",
     incoming: "{peer} 上的 {assistant} 可以操作這台電腦",
   },
   settings: {

@@ -1,6 +1,6 @@
 import type { Edge, Node } from "@xyflow/react";
 import type { components } from "../../api/schema";
-import { computerLabel, type GrantRef, type Peer, type Policy, type RemoteGrant, type Topology } from "./model";
+import { computerLabel, peerWakeable, type GrantRef, type Peer, type Policy, type RemoteGrant, type Topology } from "./model";
 
 type Schemas = components["schemas"];
 export type Assistant = Schemas["Agent"];
@@ -27,6 +27,8 @@ const FRAME_GAP = 48;
 export const PEER_HEADER = 76;
 /** One incoming remote grant on this computer's frame: a sentence and its policy summary. */
 export const INCOMING_ROW = 44;
+/** A peer frame's Wake button and the line it reports on. */
+const WAKE_ROW = 144;
 
 export type FrameData = { title: string; computerId: number; state?: string; empty: boolean; incoming: RemoteGrant[] };
 /** `remote` are the other nodes that let this assistant operate them. */
@@ -39,7 +41,7 @@ export type FrameNode = Node<FrameData, "frame">;
 export type AssistantNode = Node<AssistantData, "assistant">;
 export type ModelNode = Node<ModelData, "model">;
 export type PeerCard = { kind: "assistant"; assistant: Assistant; model?: Model; grants: Grant[] } | { kind: "model"; model: Model; usedBy: number };
-export type PeerData = { peer: Peer; cards: PeerCard[] };
+export type PeerData = { peer: Peer; cards: PeerCard[]; wake: boolean };
 export type PeerNode = Node<PeerData, "peer">;
 export type TopologyNode = FrameNode | AssistantNode | ModelNode | PeerNode;
 
@@ -129,14 +131,14 @@ export function buildGraph(data: Topology, saved: Record<string, XY>, selfTitle:
   }
 
   const peerCardsOf = new Map(peers.map((p) => [peerKey(p), peerCards(p)]));
-  for (const [key, list] of peerCardsOf) heights[key] = peerHeight(list);
+  for (const p of peers) heights[peerKey(p)] = peerHeight(peerCardsOf.get(peerKey(p))!) + (peerWakeable(p, data) ? WAKE_ROW : 0);
 
   const positions = { ...defaultPositions(data, heights, peers), ...saved };
   const frames: FrameBox[] = keys.map((key) => ({ key, ...positions[key], height: heights[key] }));
   // Peer frames are drawn and fitted but are never drop targets.
   const peerNodes: PeerNode[] = peers.map((peer) => {
     const key = peerKey(peer);
-    return { id: key, type: "peer", position: positions[key], width: FRAME_W, height: heights[key], dragHandle: ".topology-frame-header", data: { peer, cards: peerCardsOf.get(key)! } };
+    return { id: key, type: "peer", position: positions[key], width: FRAME_W, height: heights[key], dragHandle: ".topology-frame-header", data: { peer, cards: peerCardsOf.get(key)!, wake: peerWakeable(peer, data) } };
   });
   const boxes = [...frames, ...peerNodes.map((n) => ({ ...n.position, height: n.height! }))];
   const localNodes: TopologyNode[] = keys.flatMap((key, index) => {

@@ -111,3 +111,18 @@ export const grantPath = (g: GrantRef) =>
 
 /** Only an online peer answers, so only then can its grants change. */
 export const peerEditable = (p: Peer) => p.state === "online";
+
+const GIB = 1024 ** 3;
+/** Bytes as GB with one decimal, dropping ".0": 6.1, 16. */
+const gb = (bytes: number) => (bytes / GIB).toFixed(1).replace(/\.0$/, "");
+
+/** "CPU 23% · Memory 6.1 / 16 GB"; a part whose value is null is left out. */
+export function peerMetrics(m: Schemas["HostMetrics"], t: Strings): string {
+  const parts: string[] = [];
+  if (m.cpuPercent != null) parts.push(`${t.metrics.cpu} ${Math.round(m.cpuPercent)}%`);
+  if (m.memoryUsedBytes != null && m.memoryTotalBytes) parts.push(`${t.metrics.memory} ${gb(m.memoryUsedBytes)} / ${gb(m.memoryTotalBytes)} GB`);
+  return parts.join(" · ");
+}
+
+/** Wake shows for a peer that is not online, when this node has the wol plugin. */
+export const peerWakeable = (p: Peer, data: Topology) => p.state !== "online" && !!data.node?.plugins.includes("wol");

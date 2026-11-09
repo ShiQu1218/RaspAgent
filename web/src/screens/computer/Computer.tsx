@@ -25,11 +25,17 @@ export function Computer() {
   const [failure, setFailure] = useState<string | null>(null);
   // Power is a plugin; a node without it answers 404 and the actions go away quietly.
   const [powerMissing, setPowerMissing] = useState(false);
+  const [monitorOff, setMonitorOff] = useState(false);
   const [confirm, setConfirm] = useState<"shutdown" | "reboot" | null>(null);
   const powerTrigger = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const events = new EventSource(apiUrl("/metrics"));
     events.addEventListener("metrics", (event) => setSnapshot(JSON.parse((event as MessageEvent<string>).data) as Snapshot));
+    // EventSource hides the status; a closed stream may be the monitor plugin being off (404).
+    events.addEventListener("error", () => {
+      if (events.readyState !== EventSource.CLOSED) return;
+      api<Snapshot>("/metrics/snapshot").then(setSnapshot, (error) => { if (error instanceof ApiError && error.code === "not_found") setMonitorOff(true); });
+    });
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => { events.close(); clearInterval(timer); };
   }, []);
@@ -70,7 +76,9 @@ export function Computer() {
       {unreachable && <Alert tone="danger">{t.error.unreachable}</Alert>}
       {failure && <Alert tone="danger">{failure}</Alert>}
       <ComputerCapture />
+      {online && monitorOff && <p className="meta" data-testid="metrics-off">{t.metrics.off}</p>}
       {online && host && <section data-testid="pc-metrics">
+        <h2 className="section-title">{t.pc}</h2>
         {snapshot?.stale && <p className="meta" data-testid="metrics-stale">{t.metrics.stale}</p>}
         <div data-testid="metric-cpu"><Gauge label={t.metrics.cpu} percent={host.cpuPercent ?? 0} value={host.cpuPercent == null ? t.metrics.notSupported : `${Math.round(host.cpuPercent)}%`} /></div>
         <div data-testid="metric-memory"><Gauge label={t.metrics.memory} percent={memory ? host.memoryUsedBytes! / host.memoryTotalBytes! * 100 : 0} value={memory ? `${Math.round(host.memoryUsedBytes! / host.memoryTotalBytes! * 100)}%` : t.metrics.notSupported} />{memory && <p className="meta mono">{gb(host.memoryUsedBytes!, host.memoryTotalBytes!)}</p>}</div>

@@ -3,8 +3,8 @@ import { fill, useI18n } from "../../i18n";
 import { StatusDot } from "../../ui/primitives";
 import { useTopologyActions } from "./edges";
 import { cardHeight, peerCardRows, type AssistantNode, type FrameNode, type ModelNode, type PeerNode } from "./graph";
-import { computerLabel, peerEditable, peerLink, peerStatus, policySummary } from "./model";
-import { warnPhrase } from "./TopologyList";
+import { computerLabel, peerEditable, peerLink, peerMetrics, peerStatus, policySummary } from "./model";
+import { PeerWake, warnPhrase } from "./TopologyList";
 
 export function ComputerFrame({ data }: NodeProps<FrameNode>) {
   const { t } = useI18n();
@@ -138,12 +138,14 @@ export function PeerFrame({ data }: NodeProps<PeerNode>) {
       />
       <div className="topology-peer-meta">
         {status && <span data-testid={`peer-state-${p.dnsName}`}>{status}</span>}
+        {p.metrics && <span data-testid={`peer-metrics-${p.dnsName}`}>{peerMetrics(p.metrics, t)}</span>}
         {link && (
           <a className="nodrag" href={link} target="_blank" rel="noopener" data-testid={`peer-open-${p.dnsName}`}>
             {fill(s.openOn, { name: p.name })}
           </a>
         )}
       </div>
+      {data.wake && <PeerWake peer={p} />}
       {data.cards.length === 0 && <div className="topology-slot">{s.empty}</div>}
       {data.cards.length > 0 && (
         <div className="topology-peer-cards">

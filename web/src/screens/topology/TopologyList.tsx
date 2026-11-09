@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api } from "../../api/client";
+import { api, ApiError } from "../../api/client";
 import type { components } from "../../api/schema";
 import { fill, useI18n } from "../../i18n";
 import { Icon } from "../../ui/Icon";
@@ -7,7 +7,7 @@ import { Alert, Button, ListGroup, ListRow, StatusDot } from "../../ui/primitive
 import { Sheet } from "../../ui/Sheet";
 import { PolicyEditor } from "../settings/PolicyEditor";
 import { peerCards } from "./graph";
-import { computerLabel, findingText, grantPath, peerLink, peerStatus, policySummary, type GrantRef, type Peer, type Policy, type Topology } from "./model";
+import { computerLabel, findingText, grantPath, peerLink, peerMetrics, peerStatus, peerWakeable, policySummary, type GrantRef, type Peer, type Policy, type Topology } from "./model";
 import type { TopologyState } from "./Topology";
 
 type Schemas = components["schemas"];
@@ -155,7 +155,7 @@ export function TopologyList({ data, peers, error, reload }: TopologyState) {
         </section>
       ))}
       {peers.map((p) => (
-        <PeerSection key={p.dnsName} peer={p} t={t} lang={lang} />
+        <PeerSection key={p.dnsName} peer={p} t={t} lang={lang} wake={peerWakeable(p, data)} />
       ))}
       {selected && selectedAssistant && selectedComputer && (
         <Sheet
@@ -180,7 +180,7 @@ export function TopologyList({ data, peers, error, reload }: TopologyState) {
 }
 
 /** Another node's assistants, read-only: editing happens on that node's own site. */
-function PeerSection({ peer, t, lang }: { peer: Peer; t: ReturnType<typeof useI18n>["t"]; lang: string }) {
+function PeerSection({ peer, t, lang, wake }: { peer: Peer; t: ReturnType<typeof useI18n>["t"]; lang: string; wake: boolean }) {
   const s = t.topology;
   const status = peerStatus(peer, t, lang);
   const link = peerLink(peer);
@@ -203,6 +203,8 @@ function PeerSection({ peer, t, lang }: { peer: Peer; t: ReturnType<typeof useI1
           </a>
         )}
       </p>
+      {peer.metrics && <p className="meta" data-testid={`peer-metrics-${peer.dnsName}`}>{peerMetrics(peer.metrics, t)}</p>}
+      {wake && <PeerWake peer={peer} />}
       {assistants.length === 0 && <p className="meta topology-empty">{s.empty}</p>}
       {assistants.map(({ assistant: a, model, grants }) => (
         <ListGroup key={a.id}>
@@ -226,5 +228,32 @@ function PeerSection({ peer, t, lang }: { peer: Peer; t: ReturnType<typeof useI1
         </ListGroup>
       ))}
     </section>
+  );
+}
+
+/** Sends Wake-on-LAN packets for a peer through this node, then says how it went. */
+export function PeerWake({ peer }: { peer: Peer }) {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const wake = async () => {
+    setBusy(true);
+    setResult(null);
+    try {
+      await api(`/peers/${encodeURIComponent(peer.dnsName)}/wake`, { method: "POST", computer: 1 });
+      setResult({ ok: true, text: t.topology.wakeSent });
+    } catch (error) {
+      setResult({ ok: false, text: error instanceof ApiError ? error.message : t.error.unreachable });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="topology-peer-wake nodrag">
+      <Button disabled={busy} onClick={() => void wake()} data-testid={`peer-wake-${peer.dnsName}`}>
+        {t.topology.wake}
+      </Button>
+      {result && <Alert tone={result.ok ? "neutral" : "danger"}>{result.text}</Alert>}
+    </div>
   );
 }

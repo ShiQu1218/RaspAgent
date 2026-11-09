@@ -48,7 +48,7 @@ export const en = {
   pcOffFirst: "Turn on your computer first.",
   save: "Save",
   computer: { actions: "Computer actions", since: "In this state for {elapsed}" },
-  metrics: { cpu: "CPU", memory: "Memory", gpu: "GPU", notSupported: "Not supported", stale: "These readings are out of date." },
+  metrics: { cpu: "CPU", memory: "Memory", gpu: "GPU", notSupported: "Not supported", stale: "These readings are out of date.", off: "Monitoring is off on this computer." },
   engines: {
     title: "Local models",
     add: "Add local model",
@@ -432,6 +432,8 @@ export const en = {
     lastSeen: "{state} · last seen {time}",
     openOn: "Open on {name}",
     peerOff: "Turn that computer on to change this.",
+    wake: "Wake",
+    wakeSent: "Wake packet sent. It can take a minute.",
     incoming: "{assistant} on {peer} may operate this computer",
   },
   settings: {

@@ -90,6 +90,9 @@ export interface TopologyMock {
   remoteDeletes: string[];
   /** Answers the next remote grant PUT with this error instead of saving it. */
   remoteFailure: { status: number; code: string; message: string } | null;
+  wakes: string[];
+  /** Answers the next wake POST with this error instead of 202. */
+  wakeFailure: { status: number; code: string; message: string } | null;
 }
 
 /** `peers` is the /peers answer, or an HTTP status to fail it with. */
@@ -108,6 +111,8 @@ export async function mockTopology(page: Page, topology = sampleTopology(), peer
     remotePuts: [],
     remoteDeletes: [],
     remoteFailure: null,
+    wakes: [],
+    wakeFailure: null,
   };
   const sent = (url: string, body: unknown): Sent => {
     const parsed = new URL(url);
@@ -144,6 +149,15 @@ export async function mockTopology(page: Page, topology = sampleTopology(), peer
     const grant = { peer: "studio.tail1.ts.net", agentId, policy: body.policy };
     update((others) => [...others, grant]);
     return route.fulfill({ json: grant });
+  });
+  await page.route("**/api/v1/peers/*/wake", (route) => {
+    mock.wakes.push(new URL(route.request().url()).pathname);
+    if (mock.wakeFailure) {
+      const { status, code, message } = mock.wakeFailure;
+      mock.wakeFailure = null;
+      return route.fulfill({ status, json: { error: { code, message } } });
+    }
+    return route.fulfill({ status: 202 });
   });
   await page.route("**/api/v1/topology/layout", (route) => {
     mock.layoutPuts.push(route.request().postDataJSON());
