@@ -67,8 +67,17 @@ func (r Repository) Import(ctx context.Context, b Bundle) (api.ImportResult, err
 	result := api.ImportResult{ValuesToReenter: []string{}}
 	agents := make([]Definition, len(b.Agents))
 	es := make([]engines.Definition, len(b.Engines))
+	scope := r.Computer
+	if r.Node && scope == 0 {
+		scope = 1
+	}
 	for i, d := range b.Agents {
-		d.ComputerID = pinImportedComputer(d.Host, d.ComputerID, r.Computer)
+		if r.Node && d.Host == "pi" {
+			d.Host = "pc"
+			d.ComputerID = scope
+			result.ValuesToReenter = append(result.ValuesToReenter, d.Name+": moved from the Raspberry Pi; check its command")
+		}
+		d.ComputerID = pinImportedComputer(d.Host, d.ComputerID, scope)
 		if err := Validate(d); err != nil {
 			return result, err
 		}
@@ -87,12 +96,17 @@ func (r Repository) Import(ctx context.Context, b Bundle) (api.ImportResult, err
 	}
 	for i, d := range b.Engines {
 		d.ID = rand.Text()
+		if r.Node && d.Host == "pi" {
+			d.Host = "pc"
+			d.ComputerID = scope
+			result.ValuesToReenter = append(result.ValuesToReenter, d.Name+": moved from the Raspberry Pi; check its command")
+		}
 		for field, command := range map[string]string{"start": d.Start, "stop": d.Stop, "modelsCommand": d.ModelsCommand, "loadCommand": d.LoadCommand} {
 			if command == CommandRedacted {
 				result.ValuesToReenter = append(result.ValuesToReenter, d.Name+": "+field)
 			}
 		}
-		d.ComputerID = pinImportedComputer(d.Host, d.ComputerID, r.Computer)
+		d.ComputerID = pinImportedComputer(d.Host, d.ComputerID, scope)
 		if err := engines.Validate(d); err != nil {
 			return result, fmt.Errorf("%w: %w", ErrInvalidDefinition, err)
 		}

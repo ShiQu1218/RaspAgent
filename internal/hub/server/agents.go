@@ -37,7 +37,7 @@ func decodeCustomization(w http.ResponseWriter, r *http.Request, value any) bool
 }
 
 func registerAgents(mux *http.ServeMux, deps Deps, runner *ops.Runner) (*sessions.Manager, *models.Manager) {
-	repo := agents.Repository{DB: deps.Store.DB, Computer: computerID(deps)}
+	repo := agents.Repository{DB: deps.Store.DB, Computer: computerID(deps), Node: deps.IdentityMode == identity.ModeTailnet}
 	a := &engineAPI{deps: deps, repo: engines.Repository{DB: deps.Store.DB, Computer: computerID(deps)}, runner: runner}
 	registerClaudeAuth(mux, a)
 	var mu sync.Mutex

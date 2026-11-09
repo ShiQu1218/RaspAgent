@@ -115,6 +115,7 @@ func (d Definition) ExpandEnv(apiBase, model string, contextLength int) (map[str
 type Repository struct {
 	DB       *sql.DB
 	Computer int64
+	Node     bool
 }
 
 // outOfScope reports whether a "pc" definition belongs to another computer than the

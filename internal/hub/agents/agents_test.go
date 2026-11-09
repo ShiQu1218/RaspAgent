@@ -286,3 +286,61 @@ func TestExpandEnvOffersAddressWithoutVersionPath(t *testing.T) {
 	}
 	t.Fatal("no template sets ANTHROPIC_BASE_URL")
 }
+
+func TestNodeImportMovesPiAndRepinsComputer(t *testing.T) {
+	r := repository(t)
+	r.Computer = 1
+	r.Node = true
+	ctx := context.Background()
+
+	bundle := agents.Bundle{
+		Agents: []agents.Definition{
+			{Name: "PiAssist", Host: "pi", Start: "codex acp"},
+			{Name: "PCAssist", Host: "pc", ComputerID: 3, Start: "claude acp"},
+		},
+		Engines: []engines.Definition{
+			{
+				Name:      "PiLlama",
+				Host:      "pi",
+				Type:      "openai-api",
+				Start:     "llama-server",
+				HealthURL: "http://127.0.0.1:8080/health",
+				APIBase:   "http://127.0.0.1:8080/v1",
+			},
+		},
+	}
+
+	res, err := r.Import(ctx, bundle)
+	if err != nil {
+		t.Fatalf("Import failed: %v", err)
+	}
+	if res.Agents != 2 || res.Engines != 1 {
+		t.Fatalf("Import counts = %+v, want 2 agents and 1 engine", res)
+	}
+	wantReenter := []string{
+		"PiAssist: moved from the Raspberry Pi; check its command",
+		"PiLlama: moved from the Raspberry Pi; check its command",
+	}
+	if len(res.ValuesToReenter) != 2 || res.ValuesToReenter[0] != wantReenter[0] || res.ValuesToReenter[1] != wantReenter[1] {
+		t.Fatalf("ValuesToReenter = %v, want %v", res.ValuesToReenter, wantReenter)
+	}
+
+	gotAgents, err := r.List(ctx)
+	if err != nil || len(gotAgents) != 2 {
+		t.Fatalf("List agents = %+v, err=%v", gotAgents, err)
+	}
+	for _, a := range gotAgents {
+		if a.Host != "pc" || a.ComputerID != 1 {
+			t.Errorf("agent %q: host=%q computerId=%d, want pc and 1", a.Name, a.Host, a.ComputerID)
+		}
+	}
+
+	gotEngines, err := (engines.Repository{DB: r.DB}).List(ctx)
+	if err != nil || len(gotEngines) != 1 {
+		t.Fatalf("List engines = %+v, err=%v", gotEngines, err)
+	}
+	if gotEngines[0].Host != "pc" || gotEngines[0].ComputerID != 1 {
+		t.Errorf("engine %q: host=%q computerId=%d, want pc and 1", gotEngines[0].Name, gotEngines[0].Host, gotEngines[0].ComputerID)
+	}
+}
+

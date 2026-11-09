@@ -26,6 +26,7 @@ import (
 	"github.com/ShiQu1218/RaspAgent/internal/agent/service"
 	"github.com/ShiQu1218/RaspAgent/internal/agent/session"
 	"github.com/ShiQu1218/RaspAgent/internal/agentproto"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/capture"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/enginehost"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
@@ -164,7 +165,14 @@ func runNode(ctx context.Context, configPath string) error {
 		wakeIface = cfg.Plugins.WOL.Interface
 	}
 
+	var capSvc *capture.Service
+	if cfg.Plugins.Capture {
+		capSvc = capture.New(capture.Options{})
+		defer capSvc.Close()
+	}
+
 	handler := server.New(server.Deps{
+		Capture:       capSvc,
 		Store:         s,
 		Policy:        policy,
 		Approvals:     approvals,
