@@ -26,8 +26,9 @@ The Pi Hub remains the only router. Computers never connect to each other direct
 Nodes are the existing records. No separate graph table holds them.
 
 - **Computers:** the existing `computers` table. The Pi is a fixed node.
-- **AI assistants:** `agents.Definition.Host` changes from `"pc" | "pi"` to `"pi"` or `"computer:<id>"`. New field `EngineID` (optional) stores the *uses model* link.
-- **Local models:** `engines.Definition.Host` changes the same way.
+- **AI assistants:** `agents.Definition.Host` stays `"pc" | "pi"` (the runtime kind, used throughout the code). New field `ComputerID` (`computerId`) pins a `"pc"` assistant to one paired computer; it is required for `"pc"` and must be `0` for `"pi"`. New field `EngineID` (optional) stores the *uses model* link, which acts as the default model only; the work screen's model picker can still change it per task.
+- **Local models:** `engines.Definition` gains the same `ComputerID` rule.
+- **Scoping:** today `"pc"` means "the computer selected by `?computer=N`" and definitions are shared. After this change each computer's scope lists only Pi definitions and the definitions pinned to it, and starting a pinned definition from another computer's scope fails as not found. Creating a `"pc"` definition without `computerId` pins it to the scope's computer.
 - **Control grants:** new table `control_grants(agent_id, computer_id, policy JSON, PRIMARY KEY(agent_id, computer_id))`. The policy is the existing five-class `ops.Policy` (`read`, `control`, `high_risk`, `engine_config`, `permission_admin` → `allow | approve | deny`). Cascade delete when the agent or computer is deleted.
 - **No grant means deny** for every tool call that targets that computer.
 - Grants target paired computers only. The Pi is a node that hosts assistants and models but cannot be the target of a grant in this project; Hub-level tools keep their current behaviour.
@@ -35,13 +36,16 @@ Nodes are the existing records. No separate graph table holds them.
 
 ### Migration
 
-- Every `"pc"` host on agents and engines becomes `"computer:1"`.
-- Every existing agent gets one grant to `computer:1` with `ops.DefaultPolicy()`, so behaviour after the upgrade is unchanged.
+- Every `"pc"` agent and engine gets `computerId: 1`. Owners who used a shared definition on computers 2 and later must copy or move it in the topology screen.
+- Every existing Pi-hosted agent gets a grant to every paired computer with `ops.DefaultPolicy()`, matching its previous reach (it could operate any computer by being started from that computer's scope). Computer-hosted agents get no grants, matching their previous lack of MCP.
 - Covered by a migration test in the style of `internal/hub/store/cli_migration_test.go`.
 
 ## Permission enforcement
 
-- MCP tools currently build `ops.Request` with `Target: "hub"`. Each computer-scoped tool gains a `computer` argument. When it is missing and exactly one computer is paired, that computer is used, for compatibility; when it is missing and several are paired, the call fails with an error listing the computers the assistant may operate. The Hub looks up the grant for `(agent, computer)` and passes the result to the existing `ops.Runner` and `Approvals`.
+- The MCP endpoint is already scoped per computer (`/mcp?computer=N`), and each token's client carries one policy. When a task starts, the Hub gives the assistant one MCP server per grant (`raspagent-computer-N`), each with its own temporary client whose policy is the grant's policy. The 17 existing tools do not change.
+- A temporary client is **bound** to its computer (`ai_clients.computer_id`). Authentication refuses a bound token on any other computer's endpoint. External clients stay unbound, as today.
+- Temporary clients are revoked when the task ends.
+- Any assistant whose start command uses `@agentclientprotocol/claude-agent-acp` receives these servers, on the Pi or on a computer. Today only Pi-hosted Claude Code receives MCP.
 - An assistant cannot create or widen its own grants, even with `permission_admin: allow`.
 - External AI clients (token-based, `AIClients.tsx`) keep their current global policy and are not drawn on the graph in this project.
 
@@ -107,7 +111,7 @@ Phase 3 is separate because `modelproxy` listens only on the Hub's `127.0.0.1`. 
 
 ## Testing
 
-- Go: migration (`pc` → `computer:1`, default grant, unchanged behaviour); MCP call denied without a grant; each computer applies its own policy; `409` on moving a working assistant; owner-only access to the new endpoints.
+- Go: migration (`computerId: 1` on `pc` definitions, grants for Pi-hosted agents); no MCP server without a grant; a bound token refused on another computer; each computer applies its own policy; `409` on moving a working assistant; owner-only access to the new endpoints.
 - Vitest: link label wording; finding display.
 - Playwright: desktop drag-to-connect and policy edit; phone list opening the policy sheet.
 
