@@ -171,7 +171,7 @@ func runNode(ctx context.Context, configPath string) error {
 		IdentityMode: identity.ModeTailnet,
 		Version:      version,
 		EngineHosts:  map[string]enginehost.Host{"pc": localHost},
-		Peers:        &peers.Collector{List: tsClient.Peers, Owner: owner, Port: cfg.Port, DB: s.DB},
+		Peers:        &peers.Collector{Self: self.DNSName, List: tsClient.Peers, Owner: owner, Port: cfg.Port, DB: s.DB},
 	})
 
 	listenIP := self.IPv4

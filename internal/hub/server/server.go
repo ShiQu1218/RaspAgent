@@ -49,6 +49,10 @@ type Deps struct {
 	AgentTester  agents.Tester
 	Peers        interface {
 		Views(context.Context) ([]peers.View, error)
+		SetGrant(ctx context.Context, peer, agentID string, p ops.Policy) (grants.RemoteGrant, error)
+		DeleteGrant(ctx context.Context, peer, agentID string) error
+		Clients(ctx context.Context, agentID string) []peers.RemoteClient
+		Release(ctx context.Context, rc peers.RemoteClient) error
 	}
 }
 
@@ -98,6 +102,14 @@ func New(deps Deps) http.Handler {
 		registerAI(mux, deps, policy, approvals, runner)
 		registerUpdates(mux, deps, runner)
 		routes = registerComputers(mux, deps, runner, approvals)
+		inner := routes
+		routes = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, "/api/") && path.Clean(r.URL.Path) != r.URL.Path {
+				identity.Error(w, http.StatusBadRequest, "invalid_peer", "Invalid request path")
+				return
+			}
+			inner.ServeHTTP(w, r)
+		})
 	}
 	mux.HandleFunc("GET /api/v1/setup", func(w http.ResponseWriter, r *http.Request) {
 		owner, err := deps.owner(r.Context())

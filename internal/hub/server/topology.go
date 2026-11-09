@@ -138,6 +138,89 @@ func registerTopology(mux *http.ServeMux, deps Deps, runner *ops.Runner) {
 			w.WriteHeader(204)
 		}
 	})
+	runPeerGrant := func(w http.ResponseWriter, r *http.Request, op string, params map[string]any, fn func(context.Context) (any, error)) (any, bool) {
+		login, ok := identity.HumanFrom(r.Context())
+		if !ok || len(r.Header.Values("Authorization")) != 0 {
+			identity.Error(w, 401, "human_required", "A human identity is required")
+			return nil, false
+		}
+		value, err := runner.Run(r.Context(), ops.Request{Actor: ops.Actor{Kind: "human", ID: login}, Op: op, Class: ops.PermissionAdmin, Target: "hub", Params: params}, fn)
+		if err != nil {
+			switch {
+			case errors.Is(err, ops.ErrAuditUnavailable):
+				identity.Error(w, 503, "audit_unavailable", "Audit storage is unavailable")
+			case errors.Is(err, sql.ErrNoRows), errors.Is(err, peers.ErrUnknownPeer):
+				identity.Error(w, 404, "not_found", "Agent, peer, or grant not found")
+			case errors.Is(err, ops.ErrInvalidPolicy), errors.Is(err, ops.ErrDenied):
+				identity.Error(w, 400, "invalid_policy", "A valid policy is required")
+			default:
+				identity.Error(w, 502, "peer_unreachable", "That computer is not answering.")
+			}
+			return nil, false
+		}
+		return value, true
+	}
+	mux.HandleFunc("PUT /api/v1/peers/{dnsName}/remote-grants/{agentId}", func(w http.ResponseWriter, r *http.Request) {
+		dnsName := r.PathValue("dnsName")
+		if !grants.ValidPeerName(dnsName) {
+			identity.Error(w, 400, "invalid_peer", "A valid peer MagicDNS name is required")
+			return
+		}
+		agentID := r.PathValue("agentId")
+		if !remoteAgentID.MatchString(agentID) {
+			identity.Error(w, 400, "invalid_agent", "A valid agent ID is required")
+			return
+		}
+		var body struct {
+			Policy ops.Policy `json:"policy"`
+		}
+		if err := decodeAI(w, r, &body); err != nil {
+			identity.Error(w, 400, "invalid_policy", "A valid policy is required")
+			return
+		}
+		if _, err := ops.NormalizePolicy(body.Policy); err != nil {
+			identity.Error(w, 400, "invalid_policy", "A valid policy is required")
+			return
+		}
+		value, ok := runPeerGrant(w, r, "peer_grant_set", map[string]any{"peer": dnsName, "agentId": agentID, "policy": body.Policy}, func(ctx context.Context) (any, error) {
+			if deps.Peers == nil {
+				return nil, sql.ErrNoRows
+			}
+			var exists int
+			if err := db.QueryRowContext(ctx, "SELECT 1 FROM agents WHERE id=?", agentID).Scan(&exists); err != nil {
+				return nil, err
+			}
+			return deps.Peers.SetGrant(ctx, dnsName, agentID, body.Policy)
+		})
+		if ok {
+			pairingJSON(w, 200, value)
+		}
+	})
+	mux.HandleFunc("DELETE /api/v1/peers/{dnsName}/remote-grants/{agentId}", func(w http.ResponseWriter, r *http.Request) {
+		dnsName := r.PathValue("dnsName")
+		if !grants.ValidPeerName(dnsName) {
+			identity.Error(w, 400, "invalid_peer", "A valid peer MagicDNS name is required")
+			return
+		}
+		agentID := r.PathValue("agentId")
+		if !remoteAgentID.MatchString(agentID) {
+			identity.Error(w, 400, "invalid_agent", "A valid agent ID is required")
+			return
+		}
+		_, ok := runPeerGrant(w, r, "peer_grant_delete", map[string]any{"peer": dnsName, "agentId": agentID}, func(ctx context.Context) (any, error) {
+			if deps.Peers == nil {
+				return nil, sql.ErrNoRows
+			}
+			var exists int
+			if err := db.QueryRowContext(ctx, "SELECT 1 FROM agents WHERE id=?", agentID).Scan(&exists); err != nil {
+				return nil, err
+			}
+			return nil, deps.Peers.DeleteGrant(ctx, dnsName, agentID)
+		})
+		if ok {
+			w.WriteHeader(204)
+		}
+	})
 }
 
 func readTopology(ctx context.Context, deps Deps) (map[string]any, error) {

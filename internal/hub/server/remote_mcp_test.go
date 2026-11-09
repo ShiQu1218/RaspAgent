@@ -10,10 +10,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ShiQu1218/RaspAgent/internal/hub/agents"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/enginehost"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/grants"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
+	"github.com/ShiQu1218/RaspAgent/internal/node/peers"
 )
 
 const (
@@ -236,5 +239,156 @@ func TestRevokeOnlyOwnPeerClient(t *testing.T) {
 	w = tlsRequest(h, addrB, "DELETE", "/api/v1/remote-clients/"+created.ID, "", "")
 	if w.Code != 204 {
 		t.Fatalf("B delete own client: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestPeerGrantRejectsBadName(t *testing.T) {
+	s := testStore(t)
+	if err := s.RecordOwner(context.Background(), owner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB.Exec(`INSERT INTO agent_pairing VALUES(1,'02:00:00:00:00:01','http://127.0.0.1:8765'); INSERT INTO agents(id,definition) VALUES('claude','{"id":"claude","host":"pc","computerId":1}')`); err != nil {
+		t.Fatal(err)
+	}
+	called := false
+	h := New(Deps{
+		Store:        s,
+		HubURL:       "https://hub.example",
+		IdentityMode: identity.ModeServeSocket,
+		Peers: fakePeers{
+			setFn: func(context.Context, string, string, ops.Policy) (grants.RemoteGrant, error) {
+				called = true
+				return grants.RemoteGrant{}, nil
+			},
+			deleteFn: func(context.Context, string, string) error {
+				called = true
+				return nil
+			},
+		},
+	})
+	body := `{"policy":{"read":"allow","control":"allow","high-risk":"approve","engine-config":"deny"}}`
+	for _, bad := range []string{"../x", "Desk.ts.net", "", "desk", "-bad.ts.net"} {
+		w := setupRequest(h, owner, "PUT", "/api/v1/peers/"+bad+"/remote-grants/claude", body)
+		if w.Code != 400 && w.Code != 404 {
+			t.Fatalf("PUT bad peer %q: %d %s", bad, w.Code, w.Body)
+		}
+		w = setupRequest(h, owner, "DELETE", "/api/v1/peers/"+bad+"/remote-grants/claude", "")
+		if w.Code != 400 && w.Code != 404 {
+			t.Fatalf("DELETE bad peer %q: %d %s", bad, w.Code, w.Body)
+		}
+	}
+	if called {
+		t.Fatal("network call was made for invalid peer name")
+	}
+}
+
+func TestPeerGrantUnreachable(t *testing.T) {
+	s := testStore(t)
+	if err := s.RecordOwner(context.Background(), owner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB.Exec(`INSERT INTO agent_pairing VALUES(1,'02:00:00:00:00:01','http://127.0.0.1:8765'); INSERT INTO agents(id,definition) VALUES('claude','{"id":"claude","host":"pc","computerId":1}')`); err != nil {
+		t.Fatal(err)
+	}
+	h := New(Deps{
+		Store:        s,
+		HubURL:       "https://hub.example",
+		IdentityMode: identity.ModeServeSocket,
+		Peers: fakePeers{
+			setFn: func(context.Context, string, string, ops.Policy) (grants.RemoteGrant, error) {
+				return grants.RemoteGrant{}, errors.New("dial tcp: i/o timeout")
+			},
+			deleteFn: func(context.Context, string, string) error {
+				return errors.New("dial tcp: i/o timeout")
+			},
+		},
+	})
+	body := `{"policy":{"read":"allow","control":"allow","high-risk":"approve","engine-config":"deny"}}`
+
+	// Missing local agent -> 404.
+	w := setupRequest(h, owner, "PUT", "/api/v1/peers/c.tail1.ts.net/remote-grants/missing", body)
+	if w.Code != 404 {
+		t.Fatalf("missing local agent: %d %s", w.Code, w.Body)
+	}
+
+	// Unreachable peer -> 502 peer_unreachable with message "That computer is not answering."
+	w = setupRequest(h, owner, "PUT", "/api/v1/peers/c.tail1.ts.net/remote-grants/claude", body)
+	if w.Code != 502 || !strings.Contains(w.Body.String(), "peer_unreachable") || !strings.Contains(w.Body.String(), "That computer is not answering.") {
+		t.Fatalf("PUT unreachable: %d %s", w.Code, w.Body)
+	}
+	w = setupRequest(h, owner, "DELETE", "/api/v1/peers/c.tail1.ts.net/remote-grants/claude", "")
+	if w.Code != 502 || !strings.Contains(w.Body.String(), "peer_unreachable") || !strings.Contains(w.Body.String(), "That computer is not answering.") {
+		t.Fatalf("DELETE unreachable: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestTaskSkipsUnreachablePeer(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	if err := s.RecordOwner(ctx, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB.Exec(`INSERT INTO agent_pairing VALUES(1,'one','http://one')`); err != nil {
+		t.Fatal(err)
+	}
+	d := agents.Definition{ID: "claude", Name: "Claude", Host: "pc", ComputerID: 1, Start: "npx @agentclientprotocol/claude-agent-acp"}
+	if err := (agents.Repository{DB: s.DB}).Save(ctx, d, true, true); err != nil {
+		t.Fatal(err)
+	}
+	policy := ops.NewPolicyDecider(s, ops.NewApprovals(s))
+	pc := &sessionMCPHost{}
+	var released []peers.RemoteClient
+
+	h := New(Deps{
+		Store:        s,
+		HubURL:       "https://hub.example",
+		IdentityMode: identity.ModeServeSocket,
+		Policy:       policy,
+		EngineHosts:  map[string]enginehost.Host{"pc": pc},
+		Peers: fakePeers{
+			clientsFn: func(_ context.Context, agentID string) []peers.RemoteClient {
+				if agentID != "claude" {
+					return nil
+				}
+				return []peers.RemoteClient{
+					{Peer: "desk.tail1.ts.net", ID: "rc-99", Token: "remote-tok", URL: "https://desk.tail1.ts.net:8443/mcp?computer=1"},
+				}
+			},
+			releaseFn: func(_ context.Context, rc peers.RemoteClient) error {
+				released = append(released, rc)
+				return nil
+			},
+		},
+	})
+
+	putGrant(t, h, "claude", 1)
+
+	w := setupRequest(h, "owner", "POST", "/api/v1/sessions", `{"agentId":"claude"}`)
+	if w.Code != 201 {
+		t.Fatalf("create session: %d %s", w.Code, w.Body)
+	}
+	var sess struct{ ID string }
+	if err := json.Unmarshal(w.Body.Bytes(), &sess); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(pc.command.MCPServers) != 2 {
+		t.Fatalf("MCPServers = %+v, want 2", pc.command.MCPServers)
+	}
+	localSrv := pc.command.MCPServers[0]
+	remoteSrv := pc.command.MCPServers[1]
+	if localSrv.Name != "raspagent-computer-1" || localSrv.URL != "https://hub.example/mcp?computer=1" {
+		t.Fatalf("localSrv = %+v", localSrv)
+	}
+	if remoteSrv.Type != "http" || remoteSrv.Name != "raspagent-desk" || remoteSrv.URL != "https://desk.tail1.ts.net:8443/mcp?computer=1" || len(remoteSrv.Headers) != 1 || remoteSrv.Headers[0].Name != "Authorization" || remoteSrv.Headers[0].Value != "Bearer remote-tok" {
+		t.Fatalf("remoteSrv = %+v", remoteSrv)
+	}
+
+	w = setupRequest(h, "owner", "DELETE", "/api/v1/sessions/"+sess.ID, "")
+	if w.Code != 204 {
+		t.Fatalf("close session: %d %s", w.Code, w.Body)
+	}
+	if len(released) != 1 || released[0].ID != "rc-99" || released[0].Peer != "desk.tail1.ts.net" {
+		t.Fatalf("released = %+v", released)
 	}
 }

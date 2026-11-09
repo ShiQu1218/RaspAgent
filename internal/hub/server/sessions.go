@@ -21,6 +21,7 @@ import (
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/sessions"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/work"
+	"github.com/ShiQu1218/RaspAgent/internal/node/peers"
 )
 
 func sessionError(w http.ResponseWriter, err error) {
@@ -69,12 +70,18 @@ func registerSessions(mux *http.ServeMux, deps Deps, runner *ops.Runner, a *engi
 		}
 		var servers []acp.MCPServer
 		var clientIDs []string
+		var remoteClients []peers.RemoteClient
 		closeClient := func() error {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			var result error
 			for _, id := range clientIDs {
 				result = errors.Join(result, deps.Policy.Revoke(ctx, id))
+			}
+			if deps.Peers != nil {
+				for _, rc := range remoteClients {
+					result = errors.Join(result, deps.Peers.Release(ctx, rc))
+				}
 			}
 			return result
 		}
@@ -86,6 +93,18 @@ func registerSessions(mux *http.ServeMux, deps Deps, runner *ops.Runner, a *engi
 			clientIDs = append(clientIDs, client.ID)
 			computer := strconv.FormatInt(grant.ComputerID, 10)
 			servers = append(servers, acp.MCPServer{Type: "http", Name: "raspagent-computer-" + computer, URL: strings.TrimRight(deps.HubURL, "/") + "/mcp?computer=" + computer, Headers: []acp.MCPHeader{{Name: "Authorization", Value: "Bearer " + token}}})
+		}
+		if deps.Peers != nil {
+			for _, rc := range deps.Peers.Clients(ctx, d.ID) {
+				remoteClients = append(remoteClients, rc)
+				label, _, _ := strings.Cut(rc.Peer, ".")
+				servers = append(servers, acp.MCPServer{
+					Type:    "http",
+					Name:    "raspagent-" + label,
+					URL:     rc.URL,
+					Headers: []acp.MCPHeader{{Name: "Authorization", Value: "Bearer " + rc.Token}},
+				})
+			}
 		}
 		if len(servers) == 0 {
 			return nil, nil, nil

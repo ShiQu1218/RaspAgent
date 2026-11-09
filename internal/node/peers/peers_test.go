@@ -15,9 +15,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
 	"github.com/ShiQu1218/RaspAgent/internal/node/tailscale"
 )
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}
 
 func openTestStore(t *testing.T) *store.Store {
 	t.Helper()
@@ -371,5 +378,162 @@ func TestDefaultFetcherTLSRedirectsAndSizeCap(t *testing.T) {
 	views, err := c.Views(context.Background())
 	if err != nil || len(views) != 1 || views[0].State != "online" {
 		t.Fatalf("Collector with defaultFetch: views=%+v err=%v", views, err)
+	}
+}
+
+func TestViewRemoteGrantsFiltersToSelf(t *testing.T) {
+	s := openTestStore(t)
+	topoWithGrants := `{"computers":[],"assistants":[],"models":[],"grants":[],"remoteGrants":[{"peer":"b.tail1.ts.net","agentId":"a1","policy":{"read":"allow","control":"allow","high-risk":"approve","engine-config":"deny","permission-admin":"deny"}},{"peer":"other.tail1.ts.net","agentId":"a2","policy":{"read":"allow","control":"allow","high-risk":"approve","engine-config":"deny","permission-admin":"deny"}}],"layout":{}}`
+
+	c := &Collector{
+		Self:  "b.tail1.ts.net",
+		Owner: "owner@example.com",
+		Port:  8443,
+		DB:    s.DB,
+		List: func(context.Context) ([]tailscale.Peer, error) {
+			return []tailscale.Peer{
+				{DNSName: "c.tail1.ts.net", OS: "linux", OwnerLogin: "owner@example.com", Online: true},
+			}, nil
+		},
+		Fetch: func(context.Context, string) ([]byte, error) {
+			return []byte(topoWithGrants), nil
+		},
+	}
+
+	views, err := c.Views(context.Background())
+	if err != nil || len(views) != 1 {
+		t.Fatalf("Views: %+v, err=%v", views, err)
+	}
+	if len(views[0].RemoteGrants) != 1 || views[0].RemoteGrants[0].Peer != "b.tail1.ts.net" || views[0].RemoteGrants[0].AgentID != "a1" {
+		t.Fatalf("RemoteGrants = %+v", views[0].RemoteGrants)
+	}
+}
+
+func TestSetAndDeleteGrantForwardToPeerWithOrigin(t *testing.T) {
+	s := openTestStore(t)
+	var gotMethod, gotURL, gotOrigin, gotContentType string
+
+	origClient := httpClient
+	t.Cleanup(func() { httpClient = origClient })
+	httpClient = &http.Client{
+		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			gotMethod = r.Method
+			gotURL = r.URL.String()
+			gotOrigin = r.Header.Get("Origin")
+			gotContentType = r.Header.Get("Content-Type")
+			rec := httptest.NewRecorder()
+			if r.Method == http.MethodPut {
+				rec.Header().Set("Content-Type", "application/json")
+				rec.WriteHeader(http.StatusOK)
+				_, _ = rec.WriteString(`{"peer":"b.tail1.ts.net","agentId":"X","policy":{"read":"allow","control":"allow","high-risk":"approve","engine-config":"deny","permission-admin":"deny"}}`)
+			} else if r.Method == http.MethodDelete {
+				rec.WriteHeader(http.StatusNoContent)
+			}
+			return rec.Result(), nil
+		}),
+	}
+
+	c := &Collector{
+		Self:  "b.tail1.ts.net",
+		Owner: "owner@example.com",
+		Port:  8443,
+		DB:    s.DB,
+		List: func(context.Context) ([]tailscale.Peer, error) {
+			return []tailscale.Peer{
+				{DNSName: "c.tail1.ts.net", OS: "linux", OwnerLogin: "owner@example.com", Online: true},
+			}, nil
+		},
+	}
+
+	rg, err := c.SetGrant(context.Background(), "c.tail1.ts.net", "X", ops.DefaultPolicy())
+	if err != nil {
+		t.Fatalf("SetGrant: %v", err)
+	}
+	if gotMethod != http.MethodPut || gotURL != "https://c.tail1.ts.net:8443/api/v1/remote-grants/b.tail1.ts.net/X" {
+		t.Fatalf("got %s %s", gotMethod, gotURL)
+	}
+	if gotOrigin != "https://c.tail1.ts.net:8443" || gotContentType != "application/json" {
+		t.Fatalf("headers: Origin=%q Content-Type=%q", gotOrigin, gotContentType)
+	}
+	if rg.Peer != "b.tail1.ts.net" || rg.AgentID != "X" {
+		t.Fatalf("RemoteGrant = %+v", rg)
+	}
+
+	if err := c.DeleteGrant(context.Background(), "c.tail1.ts.net", "X"); err != nil {
+		t.Fatalf("DeleteGrant: %v", err)
+	}
+	if gotMethod != http.MethodDelete || gotURL != "https://c.tail1.ts.net:8443/api/v1/remote-grants/b.tail1.ts.net/X" || gotOrigin != "https://c.tail1.ts.net:8443" {
+		t.Fatalf("delete got %s %s Origin=%q", gotMethod, gotURL, gotOrigin)
+	}
+
+	// Unknown or invalid peer is rejected before network call.
+	if _, err := c.SetGrant(context.Background(), "unknown.tail1.ts.net", "X", ops.DefaultPolicy()); !errors.Is(err, ErrUnknownPeer) {
+		t.Fatalf("unknown peer: %v", err)
+	}
+	if _, err := c.SetGrant(context.Background(), "../bad", "X", ops.DefaultPolicy()); !errors.Is(err, ErrUnknownPeer) {
+		t.Fatalf("bad peer name: %v", err)
+	}
+}
+
+func TestClientsSkipsFailingPeerAndReleaseCallsDelete(t *testing.T) {
+	s := openTestStore(t)
+	topoGrantX := `{"computers":[],"assistants":[],"models":[],"grants":[],"remoteGrants":[{"peer":"b.tail1.ts.net","agentId":"X","policy":{"read":"allow","control":"allow","high-risk":"approve","engine-config":"deny","permission-admin":"deny"}}],"layout":{}}`
+
+	c := &Collector{
+		Self:  "b.tail1.ts.net",
+		Owner: "owner@example.com",
+		Port:  8443,
+		DB:    s.DB,
+		List: func(context.Context) ([]tailscale.Peer, error) {
+			return []tailscale.Peer{
+				{DNSName: "c.tail1.ts.net", OS: "linux", OwnerLogin: "owner@example.com", Online: true},
+				{DNSName: "d.tail1.ts.net", OS: "linux", OwnerLogin: "owner@example.com", Online: true},
+			}, nil
+		},
+		Fetch: func(context.Context, string) ([]byte, error) {
+			return []byte(topoGrantX), nil
+		},
+	}
+
+	if _, err := c.Views(context.Background()); err != nil {
+		t.Fatalf("Views: %v", err)
+	}
+
+	var releasedURL string
+	origClient := httpClient
+	t.Cleanup(func() { httpClient = origClient })
+	httpClient = &http.Client{
+		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			if r.Host == "c.tail1.ts.net:8443" && r.Method == http.MethodPost && r.URL.Path == "/api/v1/remote-clients" {
+				return nil, errors.New("connection refused")
+			}
+			if r.Host == "d.tail1.ts.net:8443" && r.Method == http.MethodPost && r.URL.Path == "/api/v1/remote-clients" {
+				rec := httptest.NewRecorder()
+				rec.Header().Set("Content-Type", "application/json")
+				rec.WriteHeader(http.StatusCreated)
+				_, _ = rec.WriteString(`{"id":"rc-1","token":"tok-d","url":"https://d.tail1.ts.net:8443/mcp?computer=1"}`)
+				return rec.Result(), nil
+			}
+			if r.Method == http.MethodDelete {
+				releasedURL = r.URL.String()
+				rec := httptest.NewRecorder()
+				rec.WriteHeader(http.StatusNoContent)
+				return rec.Result(), nil
+			}
+			t.Fatalf("unexpected request: %s %s", r.Method, r.URL.String())
+			return nil, nil
+		}),
+	}
+
+	clients := c.Clients(context.Background(), "X")
+	if len(clients) != 1 || clients[0].Peer != "d.tail1.ts.net" || clients[0].ID != "rc-1" || clients[0].Token != "tok-d" || clients[0].URL != "https://d.tail1.ts.net:8443/mcp?computer=1" {
+		t.Fatalf("Clients = %+v", clients)
+	}
+
+	if err := c.Release(context.Background(), clients[0]); err != nil {
+		t.Fatalf("Release: %v", err)
+	}
+	if releasedURL != "https://d.tail1.ts.net:8443/api/v1/remote-clients/rc-1" {
+		t.Fatalf("releasedURL = %q", releasedURL)
 	}
 }

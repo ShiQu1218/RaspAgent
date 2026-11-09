@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ShiQu1218/RaspAgent/internal/hub/grants"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
@@ -184,11 +185,43 @@ func TestAgentWithDeletedEngineStillSaves(t *testing.T) {
 }
 
 type fakePeers struct {
-	views []peers.View
+	views     []peers.View
+	setFn     func(context.Context, string, string, ops.Policy) (grants.RemoteGrant, error)
+	deleteFn  func(context.Context, string, string) error
+	clientsFn func(context.Context, string) []peers.RemoteClient
+	releaseFn func(context.Context, peers.RemoteClient) error
 }
 
 func (f fakePeers) Views(context.Context) ([]peers.View, error) {
 	return f.views, nil
+}
+
+func (f fakePeers) SetGrant(ctx context.Context, peer, agentID string, p ops.Policy) (grants.RemoteGrant, error) {
+	if f.setFn != nil {
+		return f.setFn(ctx, peer, agentID, p)
+	}
+	return grants.RemoteGrant{}, peers.ErrUnknownPeer
+}
+
+func (f fakePeers) DeleteGrant(ctx context.Context, peer, agentID string) error {
+	if f.deleteFn != nil {
+		return f.deleteFn(ctx, peer, agentID)
+	}
+	return peers.ErrUnknownPeer
+}
+
+func (f fakePeers) Clients(ctx context.Context, agentID string) []peers.RemoteClient {
+	if f.clientsFn != nil {
+		return f.clientsFn(ctx, agentID)
+	}
+	return nil
+}
+
+func (f fakePeers) Release(ctx context.Context, rc peers.RemoteClient) error {
+	if f.releaseFn != nil {
+		return f.releaseFn(ctx, rc)
+	}
+	return nil
 }
 
 func TestPeersRoute(t *testing.T) {
