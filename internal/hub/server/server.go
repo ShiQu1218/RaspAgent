@@ -50,13 +50,8 @@ type Deps struct {
 
 func (d Deps) owner(ctx context.Context) (string, error) {
 	if d.IdentityMode == identity.ModeTailnet {
-		if owner := strings.TrimSpace(d.Owner); owner != "" {
-			return owner, nil
-		}
-		if login, ok := identity.HumanFrom(ctx); ok {
-			return login, nil
-		}
-		return "", nil
+		// The owner is fixed at start-up; the caller's own login must never stand in for it.
+		return strings.TrimSpace(d.Owner), nil
 	}
 	if owner := strings.TrimSpace(d.Owner); owner != "" {
 		return owner, nil

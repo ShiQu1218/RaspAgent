@@ -219,3 +219,25 @@ func TestTailnetFixedOwnerAndNoClaimRoute(t *testing.T) {
 		t.Fatalf("store owner = %q, err = %v; want empty", dbOwner, err)
 	}
 }
+
+// A tailnet node without a configured owner must never treat the caller as the owner.
+func TestTailnetWithoutOwnerRefusesEveryone(t *testing.T) {
+	s := testStore(t)
+	h := New(Deps{
+		Store:        s,
+		HubURL:       "http://127.0.0.1:8444",
+		Origin:       "https://desk.tailnet.ts.net:8443",
+		IdentityMode: identity.ModeTailnet,
+		WhoIs:        func(context.Context, string) (string, error) { return "anyone@example.com", nil },
+	})
+	for _, path := range []string{"/api/v1/status", "/api/v1/ai-clients"} {
+		r := httptest.NewRequest("GET", "https://desk.tailnet.ts.net:8443"+path, nil)
+		w := httptest.NewRecorder()
+		// The outer middleware marks the caller as human; the server must still demand a configured owner.
+		wrapped := identity.TailnetMiddleware("anyone@example.com", "https://desk.tailnet.ts.net:8443", func(context.Context, string) (string, error) { return "anyone@example.com", nil })(h)
+		wrapped.ServeHTTP(w, r)
+		if w.Code == 200 {
+			t.Fatalf("%s served without an owner: %d %s", path, w.Code, w.Body)
+		}
+	}
+}
