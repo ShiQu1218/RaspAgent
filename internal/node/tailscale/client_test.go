@@ -297,3 +297,94 @@ func TestTLSConfigKeepsValidCertWhenRenewalFails(t *testing.T) {
 		t.Fatalf("renewal failure: cert=%v err=%v fetches=%d", again, err, fetches.Load())
 	}
 }
+
+func TestPeers(t *testing.T) {
+	c := newFakeLocalAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/localapi/v0/status" {
+			t.Fatalf("unexpected request: %s %s", r.Method, r.URL.String())
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"Self": {
+				"DNSName": "desk.tailnet.ts.net.",
+				"TailscaleIPs": ["100.64.0.10"],
+				"UserID": 101
+			},
+			"Peer": {
+				"nodekey:z": {
+					"DNSName": "srv.tailnet.ts.net.",
+					"HostName": "srv",
+					"OS": "linux",
+					"UserID": 202,
+					"Tags": ["tag:node"],
+					"Online": true
+				},
+				"nodekey:a": {
+					"DNSName": "box.tailnet.ts.net.",
+					"HostName": "box",
+					"OS": "windows",
+					"UserID": 101,
+					"Online": true
+				},
+				"nodekey:m": {
+					"DNSName": "nas.tailnet.ts.net.",
+					"HostName": "nas",
+					"OS": "linux",
+					"UserID": 101,
+					"Online": false
+				},
+				"nodekey:empty": {
+					"DNSName": "",
+					"HostName": "ghost",
+					"OS": "linux",
+					"UserID": 101,
+					"Online": true
+				}
+			},
+			"User": {
+				"101": {"LoginName": "owner@example.com"},
+				"202": {"LoginName": "tagged-devices"}
+			}
+		}`))
+	})
+
+	peers, err := c.Peers(context.Background())
+	if err != nil {
+		t.Fatalf("Peers returned error: %v", err)
+	}
+	want := []Peer{
+		{
+			DNSName:    "box.tailnet.ts.net",
+			HostName:   "box",
+			OS:         "windows",
+			OwnerLogin: "owner@example.com",
+			Tagged:     false,
+			Online:     true,
+		},
+		{
+			DNSName:    "nas.tailnet.ts.net",
+			HostName:   "nas",
+			OS:         "linux",
+			OwnerLogin: "owner@example.com",
+			Tagged:     false,
+			Online:     false,
+		},
+		{
+			DNSName:    "srv.tailnet.ts.net",
+			HostName:   "srv",
+			OS:         "linux",
+			OwnerLogin: "",
+			Tagged:     true,
+			Online:     true,
+		},
+	}
+	if len(peers) != len(want) {
+		t.Fatalf("len(peers) = %d, want %d: %+v", len(peers), len(want), peers)
+	}
+	for i := range want {
+		if peers[i] != want[i] {
+			t.Errorf("peers[%d] = %+v, want %+v", i, peers[i], want[i])
+		}
+	}
+}
+

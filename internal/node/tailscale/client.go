@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -27,6 +28,15 @@ type Self struct {
 	IPv4       netip.Addr
 	OwnerLogin string
 	Tagged     bool
+}
+
+type Peer struct {
+	DNSName    string // trailing dot removed
+	HostName   string
+	OS         string
+	OwnerLogin string // "" when tagged
+	Tagged     bool
+	Online     bool
 }
 
 type Caller struct {
@@ -81,9 +91,54 @@ type statusResponse struct {
 		UserID       json.Number `json:"UserID"`
 		Tags         []string    `json:"Tags"`
 	} `json:"Self"`
+	Peer map[string]struct {
+		DNSName  string      `json:"DNSName"`
+		HostName string      `json:"HostName"`
+		OS       string      `json:"OS"`
+		UserID   json.Number `json:"UserID"`
+		Tags     []string    `json:"Tags"`
+		Online   bool        `json:"Online"`
+	} `json:"Peer"`
 	User map[string]struct {
 		LoginName string `json:"LoginName"`
 	} `json:"User"`
+}
+
+func (c *Client) Peers(ctx context.Context) ([]Peer, error) {
+	body, err := c.get(ctx, "/localapi/v0/status")
+	if err != nil {
+		return nil, err
+	}
+	var st statusResponse
+	if err := json.Unmarshal(body, &st); err != nil {
+		return nil, fmt.Errorf("decode tailscale status: %w", err)
+	}
+	peers := make([]Peer, 0, len(st.Peer))
+	for _, p := range st.Peer {
+		dnsName := strings.TrimSuffix(strings.TrimSpace(p.DNSName), ".")
+		if dnsName == "" {
+			continue
+		}
+		tagged := len(p.Tags) > 0
+		ownerLogin := ""
+		if !tagged {
+			if u, ok := st.User[p.UserID.String()]; ok {
+				ownerLogin = strings.TrimSpace(u.LoginName)
+			}
+		}
+		peers = append(peers, Peer{
+			DNSName:    dnsName,
+			HostName:   strings.TrimSpace(p.HostName),
+			OS:         strings.TrimSpace(p.OS),
+			OwnerLogin: ownerLogin,
+			Tagged:     tagged,
+			Online:     p.Online,
+		})
+	}
+	slices.SortFunc(peers, func(a, b Peer) int {
+		return strings.Compare(a.DNSName, b.DNSName)
+	})
+	return peers, nil
 }
 
 func (c *Client) Self(ctx context.Context) (Self, error) {
