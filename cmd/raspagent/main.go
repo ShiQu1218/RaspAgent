@@ -151,6 +151,13 @@ func runNode(ctx context.Context, configPath string) error {
 		}
 		return caller.Login, nil
 	}
+	whoisNode := func(reqCtx context.Context, remoteAddr string) (string, error) {
+		caller, err := tsClient.WhoIs(reqCtx, remoteAddr)
+		if err != nil {
+			return "", err
+		}
+		return strings.TrimSuffix(caller.NodeName, "."), nil
+	}
 
 	handler := server.New(server.Deps{
 		Store:        s,
@@ -160,6 +167,7 @@ func runNode(ctx context.Context, configPath string) error {
 		Origin:       origin,
 		Owner:        owner,
 		WhoIs:        whois,
+		WhoIsNode:    whoisNode,
 		IdentityMode: identity.ModeTailnet,
 		Version:      version,
 		EngineHosts:  map[string]enginehost.Host{"pc": localHost},

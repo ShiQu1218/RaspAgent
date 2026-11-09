@@ -16,6 +16,7 @@ import (
 	"github.com/ShiQu1218/RaspAgent/internal/hub/agents"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/capture"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/enginehost"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/grants"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/models"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
@@ -40,6 +41,7 @@ type Deps struct {
 	Origin       string
 	Owner        string
 	WhoIs        func(context.Context, string) (string, error)
+	WhoIsNode    func(context.Context, string) (string, error)
 	IdentityMode identity.Mode
 	Power        powerController
 	Version      string
@@ -178,6 +180,39 @@ func New(deps Deps) http.Handler {
 				routes.ServeHTTP(w, r)
 				return
 			}
+			if r.TLS != nil && r.URL.Path == "/mcp" && deps.Store != nil {
+				if startupErr != nil {
+					serverError(w, startupErr)
+					return
+				}
+				if len(r.Header.Values("Origin")) != 0 {
+					identity.Error(w, 403, "invalid_origin", "Unexpected Origin")
+					return
+				}
+				owner, err := deps.owner(r.Context())
+				if err != nil {
+					serverError(w, err)
+					return
+				}
+				if owner == "" || deps.WhoIs == nil || deps.WhoIsNode == nil {
+					identity.Error(w, 403, "owner_required", "Only the recorded owner is allowed")
+					return
+				}
+				login, err := deps.WhoIs(r.Context(), r.RemoteAddr)
+				login = strings.TrimSpace(login)
+				if err != nil || login == "" || login != owner || strings.ContainsAny(login, ",\r\n") {
+					identity.Error(w, 403, "owner_required", "Only the recorded owner is allowed")
+					return
+				}
+				node, err := deps.WhoIsNode(r.Context(), r.RemoteAddr)
+				node = strings.TrimSuffix(strings.TrimSpace(node), ".")
+				if err != nil || !grants.ValidPeerName(node) {
+					identity.Error(w, 403, "owner_required", "Only the recorded owner is allowed")
+					return
+				}
+				routes.ServeHTTP(tlsMCPWriter{w}, r.WithContext(ops.WithPeer(r.Context(), node)))
+				return
+			}
 			authed := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path != "/mcp" && len(r.Header.Values("Authorization")) != 0 {
 					status := 401
@@ -293,4 +328,17 @@ func pairingJSON(w http.ResponseWriter, status int, value any) {
 func serverError(w http.ResponseWriter, err error) {
 	log.Printf("Hub request failed: %v", err)
 	identity.Error(w, http.StatusInternalServerError, "internal_error", "Hub storage is unavailable")
+}
+
+type tlsMCPWriter struct {
+	http.ResponseWriter
+}
+
+func (w tlsMCPWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (w tlsMCPWriter) WriteHeader(code int) {
+	if code == http.StatusUnauthorized {
+		code = http.StatusForbidden
+	}
+	w.ResponseWriter.WriteHeader(code)
 }

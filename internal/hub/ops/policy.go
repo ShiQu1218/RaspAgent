@@ -44,11 +44,22 @@ type PolicyDecider struct {
 	approvals *Approvals
 }
 
+type peerKey struct{}
+
+func WithPeer(ctx context.Context, peer string) context.Context {
+	return context.WithValue(ctx, peerKey{}, peer)
+}
+
+func PeerFrom(ctx context.Context) string {
+	peer, _ := ctx.Value(peerKey{}).(string)
+	return peer
+}
+
 func NewPolicyDecider(s *store.Store, a *Approvals) *PolicyDecider {
 	return &PolicyDecider{store: s, approvals: a}
 }
 func (p *PolicyDecider) CreateClient(ctx context.Context, name string) (Client, string, error) {
-	return p.createClient(ctx, name, nil, nil, DefaultPolicy())
+	return p.createClient(ctx, name, nil, nil, nil, DefaultPolicy())
 }
 func (p *PolicyDecider) CreateBoundClient(ctx context.Context, name, agentID string, computerID int64, policy Policy) (Client, string, error) {
 	if computerID < 1 {
@@ -58,9 +69,19 @@ func (p *PolicyDecider) CreateBoundClient(ctx context.Context, name, agentID str
 	if err != nil {
 		return Client{}, "", err
 	}
-	return p.createClient(ctx, name, agentID, computerID, saved)
+	return p.createClient(ctx, name, agentID, computerID, nil, saved)
 }
-func (p *PolicyDecider) createClient(ctx context.Context, name string, agentID, computerID any, policy Policy) (Client, string, error) {
+func (p *PolicyDecider) CreatePeerClient(ctx context.Context, name, peer, agentID string, policy Policy) (Client, string, error) {
+	if strings.TrimSpace(peer) == "" || strings.TrimSpace(agentID) == "" {
+		return Client{}, "", ErrDenied
+	}
+	saved, err := NormalizePolicy(policy)
+	if err != nil {
+		return Client{}, "", err
+	}
+	return p.createClient(ctx, name, agentID, int64(1), peer, saved)
+}
+func (p *PolicyDecider) createClient(ctx context.Context, name string, agentID, computerID, peer any, policy Policy) (Client, string, error) {
 	if strings.TrimSpace(name) == "" || utf8.RuneCountInString(name) > 64 {
 		return Client{}, "", ErrInvalidClient
 	}
@@ -75,7 +96,7 @@ func (p *PolicyDecider) createClient(ctx context.Context, name string, agentID, 
 	if err != nil {
 		return Client{}, "", err
 	}
-	_, err = p.store.DB.ExecContext(ctx, "INSERT INTO ai_clients(id,name,token_hash,created_at,policy,computer_id,agent_id) VALUES(?,?,?,?,?,?,?)", c.ID, c.Name, hash[:], c.CreatedAt.UnixMilli(), string(raw), computerID, agentID)
+	_, err = p.store.DB.ExecContext(ctx, "INSERT INTO ai_clients(id,name,token_hash,created_at,policy,computer_id,agent_id,peer) VALUES(?,?,?,?,?,?,?,?)", c.ID, c.Name, hash[:], c.CreatedAt.UnixMilli(), string(raw), computerID, agentID, peer)
 	if err != nil {
 		return Client{}, "", err
 	}
@@ -88,7 +109,9 @@ func (p *PolicyDecider) Authenticate(ctx context.Context, token string) (string,
 	hash := sha256.Sum256([]byte(token))
 	var id string
 	var computerID sql.NullInt64
-	if err := p.store.DB.QueryRowContext(ctx, "SELECT id,computer_id FROM ai_clients WHERE token_hash=?", hash[:]).Scan(&id, &computerID); err != nil || computerID.Valid && computerID.Int64 != store.ComputerID(ctx) {
+	var peer sql.NullString
+	wantPeer := PeerFrom(ctx)
+	if err := p.store.DB.QueryRowContext(ctx, "SELECT id,computer_id,peer FROM ai_clients WHERE token_hash=?", hash[:]).Scan(&id, &computerID, &peer); err != nil || computerID.Valid && computerID.Int64 != store.ComputerID(ctx) || peer.Valid != (wantPeer != "") || peer.String != wantPeer {
 		return "", ErrDenied
 	}
 	result, err := p.store.DB.ExecContext(ctx, "UPDATE ai_clients SET last_used_at=? WHERE id=?", time.Now().UnixMilli(), id)
@@ -197,6 +220,24 @@ func (p *PolicyDecider) Revoke(ctx context.Context, id string) error {
 	}
 	defer tx.Rollback()
 	result, err := tx.ExecContext(ctx, "DELETE FROM ai_clients WHERE id=?", id)
+	if err := policyChanged(result, err); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE approvals SET decision='deny' WHERE client_id=? AND decision='pending'", id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+func (p *PolicyDecider) RevokePeerClient(ctx context.Context, id, peer string) error {
+	if strings.TrimSpace(peer) == "" {
+		return sql.ErrNoRows
+	}
+	tx, err := p.store.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, "DELETE FROM ai_clients WHERE id=? AND peer=?", id, peer)
 	if err := policyChanged(result, err); err != nil {
 		return err
 	}

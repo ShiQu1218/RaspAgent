@@ -137,3 +137,51 @@ func TestAuditRedactsSecretLikeNames(t *testing.T) {
 		t.Fatal("command lost")
 	}
 }
+
+func TestPeerClientBindAndRevoke(t *testing.T) {
+	s := auditStore(t)
+	if _, err := s.DB.Exec(`INSERT INTO agent_pairing VALUES(1,'02:00:00:00:00:01','http://127.0.0.1:8765')`); err != nil {
+		t.Fatal(err)
+	}
+	p := NewPolicyDecider(s, NewApprovals(s))
+	ctx := context.Background()
+
+	peerClient, peerToken, err := p.CreatePeerClient(ctx, "Task from b.tail1.ts.net", "b.tail1.ts.net", "claude", DefaultPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, localToken, err := p.CreateBoundClient(ctx, "Local task", "claude", 1, DefaultPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Peer token requires matching PeerFrom(ctx).
+	if _, err := p.Authenticate(ctx, peerToken); !errors.Is(err, ErrDenied) {
+		t.Fatalf("peer token without PeerFrom: %v", err)
+	}
+	if _, err := p.Authenticate(WithPeer(ctx, "d.tail1.ts.net"), peerToken); !errors.Is(err, ErrDenied) {
+		t.Fatalf("peer token with wrong PeerFrom: %v", err)
+	}
+	if gotID, err := p.Authenticate(WithPeer(ctx, "b.tail1.ts.net"), peerToken); err != nil || gotID != peerClient.ID {
+		t.Fatalf("peer token with matching PeerFrom: id=%q err=%v", gotID, err)
+	}
+
+	// Local token requires empty PeerFrom(ctx).
+	if _, err := p.Authenticate(WithPeer(ctx, "b.tail1.ts.net"), localToken); !errors.Is(err, ErrDenied) {
+		t.Fatalf("local token with PeerFrom set: %v", err)
+	}
+	if _, err := p.Authenticate(ctx, localToken); err != nil {
+		t.Fatalf("local token with empty PeerFrom: %v", err)
+	}
+
+	// RevokePeerClient only revokes when peer matches.
+	if err := p.RevokePeerClient(ctx, peerClient.ID, "d.tail1.ts.net"); err == nil {
+		t.Fatal("RevokePeerClient succeeded for wrong peer")
+	}
+	if err := p.RevokePeerClient(ctx, peerClient.ID, "b.tail1.ts.net"); err != nil {
+		t.Fatalf("RevokePeerClient for own peer: %v", err)
+	}
+	if _, err := p.Authenticate(WithPeer(ctx, "b.tail1.ts.net"), peerToken); !errors.Is(err, ErrDenied) {
+		t.Fatalf("revoked peer token accepted: %v", err)
+	}
+}
