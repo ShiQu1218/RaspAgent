@@ -290,3 +290,48 @@ func TestLayoutAcceptsPeerKey(t *testing.T) {
 	}
 }
 
+func TestTopologyNodePluginsAndMACs(t *testing.T) {
+	s := testStore(t)
+	if err := s.RecordOwner(context.Background(), owner); err != nil {
+		t.Fatal(err)
+	}
+
+	// Default Deps (nil Plugins and nil MACs) still produces non-null arrays.
+	defaultHandler := handler(s)
+	w := setupRequest(defaultHandler, owner, "GET", "/api/v1/topology", "")
+	if w.Code != 200 {
+		t.Fatalf("GET default topology: %d %s", w.Code, w.Body)
+	}
+	if !strings.Contains(w.Body.String(), `"node":{"macs":[],"plugins":[]}`) && !strings.Contains(w.Body.String(), `"node":{"plugins":[],"macs":[]}`) {
+		t.Fatalf("default topology missing non-null node fields: %s", w.Body)
+	}
+
+	h := New(Deps{
+		Store:        s,
+		HubURL:       "https://hub.example",
+		IdentityMode: identity.ModeServeSocket,
+		Plugins:      []string{"monitor", "wol"},
+		MACs:         func() []string { return []string{"aa:bb:cc:dd:ee:ff"} },
+	})
+	w = setupRequest(h, owner, "GET", "/api/v1/topology", "")
+	if w.Code != 200 {
+		t.Fatalf("GET topology: %d %s", w.Code, w.Body)
+	}
+	var got struct {
+		Node struct {
+			Plugins []string `json:"plugins"`
+			MACs    []string `json:"macs"`
+		} `json:"node"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode topology: %v", err)
+	}
+	if len(got.Node.Plugins) != 2 || got.Node.Plugins[0] != "monitor" || got.Node.Plugins[1] != "wol" {
+		t.Fatalf("node.plugins = %v, want [monitor wol]", got.Node.Plugins)
+	}
+	if len(got.Node.MACs) != 1 || got.Node.MACs[0] != "aa:bb:cc:dd:ee:ff" {
+		t.Fatalf("node.macs = %v, want [aa:bb:cc:dd:ee:ff]", got.Node.MACs)
+	}
+}
+
+

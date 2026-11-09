@@ -47,6 +47,8 @@ type Deps struct {
 	Version      string
 	EngineHosts  map[string]enginehost.Host
 	AgentTester  agents.Tester
+	Plugins      []string
+	MACs         func() []string
 	Peers        interface {
 		Views(context.Context) ([]peers.View, error)
 		SetGrant(ctx context.Context, peer, agentID string, p ops.Policy) (grants.RemoteGrant, error)

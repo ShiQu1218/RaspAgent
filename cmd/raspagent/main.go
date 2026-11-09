@@ -171,6 +171,8 @@ func runNode(ctx context.Context, configPath string) error {
 		IdentityMode: identity.ModeTailnet,
 		Version:      version,
 		EngineHosts:  map[string]enginehost.Host{"pc": localHost},
+		Plugins:      cfg.EnabledPlugins(),
+		MACs:         node.MACs,
 		Peers:        &peers.Collector{Self: self.DNSName, List: tsClient.Peers, Owner: owner, Port: cfg.Port, DB: s.DB},
 	})
 

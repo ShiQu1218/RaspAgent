@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -23,6 +24,27 @@ type Config struct {
 	MCPPort         int
 	OwnerLogin      string
 	TailscaleSocket string
+	Plugins         struct {
+		Monitor bool
+		WOL     *struct {
+			Interface string
+		}
+		Capture bool
+	}
+}
+
+func (c Config) EnabledPlugins() []string {
+	out := []string{}
+	if c.Plugins.Monitor {
+		out = append(out, "monitor")
+	}
+	if c.Plugins.WOL != nil {
+		out = append(out, "wol")
+	}
+	if c.Plugins.Capture {
+		out = append(out, "capture")
+	}
+	return out
 }
 
 type rawConfig struct {
@@ -31,6 +53,13 @@ type rawConfig struct {
 	MCPPort         *int   `yaml:"mcp_port"`
 	OwnerLogin      string `yaml:"owner_login"`
 	TailscaleSocket string `yaml:"tailscale_socket"`
+	Plugins         struct {
+		Monitor bool `yaml:"monitor"`
+		WOL     *struct {
+			Interface string `yaml:"interface"`
+		} `yaml:"wol"`
+		Capture bool `yaml:"capture"`
+	} `yaml:"plugins"`
 }
 
 func loadConfig(configPath string) (Config, error) {
@@ -83,13 +112,27 @@ func readConfig(r io.Reader) (Config, error) {
 		return Config{}, errors.New("port and mcp_port must be distinct")
 	}
 
-	return Config{
+	cfg := Config{
 		DataDir:         dataDir,
 		Port:            port,
 		MCPPort:         mcpPort,
 		OwnerLogin:      strings.TrimSpace(raw.OwnerLogin),
 		TailscaleSocket: strings.TrimSpace(raw.TailscaleSocket),
-	}, nil
+	}
+	cfg.Plugins.Monitor = raw.Plugins.Monitor
+	cfg.Plugins.Capture = raw.Plugins.Capture
+	if raw.Plugins.WOL != nil {
+		iface := strings.TrimSpace(raw.Plugins.WOL.Interface)
+		if iface == "" {
+			return Config{}, errors.New("plugins.wol.interface is required")
+		}
+		cfg.Plugins.WOL = &struct{ Interface string }{Interface: iface}
+	}
+	if cfg.Plugins.Capture && runtime.GOOS != "linux" {
+		return Config{}, errors.New("the capture plugin needs Linux")
+	}
+
+	return cfg, nil
 }
 
 func isAbsPath(p string) bool {

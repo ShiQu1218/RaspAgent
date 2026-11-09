@@ -291,5 +291,25 @@ func readTopology(ctx context.Context, deps Deps) (map[string]any, error) {
 			break
 		}
 	}
-	return map[string]any{"computers": computers, "assistants": assistants, "models": models, "grants": grantList, "remoteGrants": remoteGrants, "layout": layout, "finding": finding}, nil
+	plugins := deps.Plugins
+	if plugins == nil {
+		plugins = []string{}
+	}
+	var macs []string
+	if deps.MACs != nil {
+		macs = deps.MACs()
+	}
+	if macs == nil {
+		macs = []string{}
+	}
+	return map[string]any{
+		"computers":    computers,
+		"assistants":   assistants,
+		"models":       models,
+		"grants":       grantList,
+		"remoteGrants": remoteGrants,
+		"layout":       layout,
+		"finding":      finding,
+		"node":         map[string]any{"plugins": plugins, "macs": macs},
+	}, nil
 }
