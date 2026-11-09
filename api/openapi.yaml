@@ -102,6 +102,105 @@ paths:
                 type: array
                 items: { $ref: "#/components/schemas/Peer" }
         default: { $ref: "#/components/responses/Error" }
+  /peers/{dnsName}/remote-grants/{agentId}:
+    parameters:
+      - { name: dnsName, in: path, required: true, schema: { type: string } }
+      - { name: agentId, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: setPeerGrant
+      x-op-class: permission-admin
+      description: Human owner only. Lets this node's assistant operate the peer node; forwarded to the peer, which stores it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [policy]
+              properties:
+                policy: { $ref: "#/components/schemas/GrantPolicy" }
+      responses:
+        "200":
+          description: Saved grant on the peer
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RemoteGrant" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deletePeerGrant
+      x-op-class: permission-admin
+      description: Human owner only. Removes the grant from the peer node.
+      responses:
+        "204": { description: Grant removed on the peer }
+        default: { $ref: "#/components/responses/Error" }
+  /remote-grants/{peer}/{agentId}:
+    parameters:
+      - { name: peer, in: path, required: true, schema: { type: string } }
+      - { name: agentId, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: setRemoteGrant
+      x-op-class: permission-admin
+      description: Human owner only. Lets assistant agentId on node peer (its MagicDNS name) operate this node.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [policy]
+              properties:
+                policy: { $ref: "#/components/schemas/GrantPolicy" }
+      responses:
+        "200":
+          description: Saved grant
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RemoteGrant" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteRemoteGrant
+      x-op-class: permission-admin
+      description: Human owner only. Removes the grant and revokes its live task clients.
+      responses:
+        "204": { description: Grant removed }
+        default: { $ref: "#/components/responses/Error" }
+  /remote-clients:
+    post:
+      operationId: createRemoteClient
+      x-op-class: control
+      description: Called by a peer node starting a task. The calling node is identified by whois; a remote grant for (calling node, agentId) must exist. Returns a task token usable only from that node at this node's /mcp.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [agentId]
+              properties:
+                agentId: { type: string }
+      responses:
+        "201":
+          description: Task client
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, token, url]
+                properties:
+                  id: { type: string }
+                  token: { type: string }
+                  url: { type: string, description: "https://<this node>:<port>/mcp?computer=1" }
+        default: { $ref: "#/components/responses/Error" }
+  /remote-clients/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: deleteRemoteClient
+      x-op-class: control
+      description: Called by the peer node that created the client when its task ends.
+      responses:
+        "204": { description: Client revoked }
+        default: { $ref: "#/components/responses/Error" }
   /computers:
     get:
       operationId: listComputers
@@ -1291,6 +1390,10 @@ components:
           description: "online: fetched just now. offline: Tailscale reports the device off. unreachable: the device is on but its node did not answer."
         fetchedAt: { type: string, format: date-time, description: "When topology was last fetched; absent only if never." }
         topology: { $ref: "#/components/schemas/Topology" }
+        remoteGrants:
+          type: array
+          description: "Grants stored on this peer that let assistants of the node answering this request operate the peer. peer is always the answering node."
+          items: { $ref: "#/components/schemas/RemoteGrant" }
     Topology:
       type: object
       required: [computers, assistants, models, grants, layout]
@@ -1309,10 +1412,21 @@ components:
               computerId: { type: integer, format: int64, minimum: 0 }
         grants: { type: array, items: { $ref: "#/components/schemas/Grant" } }
         layout: { type: object, additionalProperties: { $ref: "#/components/schemas/TopologyPosition" } }
+        remoteGrants:
+          type: array
+          description: Assistants on other nodes allowed to operate this node.
+          items: { $ref: "#/components/schemas/RemoteGrant" }
         finding:
           nullable: true
           allOf:
             - { $ref: "#/components/schemas/TopologyFinding" }
+    RemoteGrant:
+      type: object
+      required: [peer, agentId, policy]
+      properties:
+        peer: { type: string, description: "MagicDNS name of the node the assistant lives on." }
+        agentId: { type: string }
+        policy: { $ref: "#/components/schemas/GrantPolicy" }
     Grant:
       type: object
       required: [agentId, computerId, policy]

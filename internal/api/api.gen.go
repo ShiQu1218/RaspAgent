@@ -732,6 +732,9 @@ type Peer struct {
 	Name string `json:"name"`
 	Os   string `json:"os"`
 
+	// RemoteGrants Grants stored on this peer that let assistants of the node answering this request operate the peer. peer is always the answering node.
+	RemoteGrants *[]RemoteGrant `json:"remoteGrants,omitempty"`
+
 	// State online: fetched just now. offline: Tailscale reports the device off. unreachable: the device is on but its node did not answer.
 	State    string    `json:"state"`
 	Topology *Topology `json:"topology,omitempty"`
@@ -742,6 +745,15 @@ type Peer struct {
 
 // PolicyDecision defines model for PolicyDecision.
 type PolicyDecision string
+
+// RemoteGrant defines model for RemoteGrant.
+type RemoteGrant struct {
+	AgentId string `json:"agentId"`
+
+	// Peer MagicDNS name of the node the assistant lives on.
+	Peer   string      `json:"peer"`
+	Policy GrantPolicy `json:"policy"`
+}
 
 // SessionInput defines model for SessionInput.
 type SessionInput struct {
@@ -797,6 +809,9 @@ type Topology struct {
 		Id         string             `json:"id"`
 		Name       string             `json:"name"`
 	} `json:"models"`
+
+	// RemoteGrants Assistants on other nodes allowed to operate this node.
+	RemoteGrants *[]RemoteGrant `json:"remoteGrants,omitempty"`
 }
 
 // TopologyModelsHost defines model for Topology.Models.Host.
@@ -1017,6 +1032,11 @@ type CompletePairingJSONBody struct {
 	Protocol     int    `json:"protocol"`
 }
 
+// SetPeerGrantJSONBody defines parameters for SetPeerGrant.
+type SetPeerGrantJSONBody struct {
+	Policy GrantPolicy `json:"policy"`
+}
+
 // RebootPcJSONBody defines parameters for RebootPc.
 type RebootPcJSONBody struct {
 	Confirmed bool `json:"confirmed"`
@@ -1025,6 +1045,16 @@ type RebootPcJSONBody struct {
 // ShutdownPcJSONBody defines parameters for ShutdownPc.
 type ShutdownPcJSONBody struct {
 	Confirmed bool `json:"confirmed"`
+}
+
+// CreateRemoteClientJSONBody defines parameters for CreateRemoteClient.
+type CreateRemoteClientJSONBody struct {
+	AgentId string `json:"agentId"`
+}
+
+// SetRemoteGrantJSONBody defines parameters for SetRemoteGrant.
+type SetRemoteGrantJSONBody struct {
+	Policy GrantPolicy `json:"policy"`
 }
 
 // UploadSessionAttachmentParams defines parameters for UploadSessionAttachment.
@@ -1122,11 +1152,20 @@ type SetGrantJSONRequestBody SetGrantJSONBody
 // CompletePairingJSONRequestBody defines body for CompletePairing for application/json ContentType.
 type CompletePairingJSONRequestBody CompletePairingJSONBody
 
+// SetPeerGrantJSONRequestBody defines body for SetPeerGrant for application/json ContentType.
+type SetPeerGrantJSONRequestBody SetPeerGrantJSONBody
+
 // RebootPcJSONRequestBody defines body for RebootPc for application/json ContentType.
 type RebootPcJSONRequestBody RebootPcJSONBody
 
 // ShutdownPcJSONRequestBody defines body for ShutdownPc for application/json ContentType.
 type ShutdownPcJSONRequestBody ShutdownPcJSONBody
+
+// CreateRemoteClientJSONRequestBody defines body for CreateRemoteClient for application/json ContentType.
+type CreateRemoteClientJSONRequestBody CreateRemoteClientJSONBody
+
+// SetRemoteGrantJSONRequestBody defines body for SetRemoteGrant for application/json ContentType.
+type SetRemoteGrantJSONRequestBody SetRemoteGrantJSONBody
 
 // CreateSessionJSONRequestBody defines body for CreateSession for application/json ContentType.
 type CreateSessionJSONRequestBody = SessionInput

@@ -93,6 +93,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/peers/{dnsName}/remote-grants/{agentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dnsName: string;
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Human owner only. Lets this node's assistant operate the peer node; forwarded to the peer, which stores it. */
+        put: operations["setPeerGrant"];
+        post?: never;
+        /** @description Human owner only. Removes the grant from the peer node. */
+        delete: operations["deletePeerGrant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/remote-grants/{peer}/{agentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                peer: string;
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Human owner only. Lets assistant agentId on node peer (its MagicDNS name) operate this node. */
+        put: operations["setRemoteGrant"];
+        post?: never;
+        /** @description Human owner only. Removes the grant and revokes its live task clients. */
+        delete: operations["deleteRemoteGrant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/remote-clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Called by a peer node starting a task. The calling node is identified by whois; a remote grant for (calling node, agentId) must exist. Returns a task token usable only from that node at this node's /mcp. */
+        post: operations["createRemoteClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/remote-clients/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Called by the peer node that created the client when its task ends. */
+        delete: operations["deleteRemoteClient"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/computers": {
         parameters: {
             query?: never;
@@ -1172,6 +1250,8 @@ export interface components {
              */
             fetchedAt?: string;
             topology?: components["schemas"]["Topology"];
+            /** @description Grants stored on this peer that let assistants of the node answering this request operate the peer. peer is always the answering node. */
+            remoteGrants?: components["schemas"]["RemoteGrant"][];
         };
         Topology: {
             computers: components["schemas"]["TopologyComputer"][];
@@ -1188,7 +1268,15 @@ export interface components {
             layout: {
                 [key: string]: components["schemas"]["TopologyPosition"];
             };
+            /** @description Assistants on other nodes allowed to operate this node. */
+            remoteGrants?: components["schemas"]["RemoteGrant"][];
             finding?: components["schemas"]["TopologyFinding"] | null;
+        };
+        RemoteGrant: {
+            /** @description MagicDNS name of the node the assistant lives on. */
+            peer: string;
+            agentId: string;
+            policy: components["schemas"]["GrantPolicy"];
         };
         Grant: {
             agentId: string;
@@ -1782,6 +1870,163 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Peer"][];
                 };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setPeerGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dnsName: string;
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    policy: components["schemas"]["GrantPolicy"];
+                };
+            };
+        };
+        responses: {
+            /** @description Saved grant on the peer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteGrant"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deletePeerGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dnsName: string;
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Grant removed on the peer */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setRemoteGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                peer: string;
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    policy: components["schemas"]["GrantPolicy"];
+                };
+            };
+        };
+        responses: {
+            /** @description Saved grant */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteGrant"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteRemoteGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                peer: string;
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Grant removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createRemoteClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    agentId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Task client */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        token: string;
+                        /** @description https://<this node>:<port>/mcp?computer=1 */
+                        url: string;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteRemoteClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Error"];
         };
