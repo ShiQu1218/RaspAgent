@@ -7,12 +7,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/ShiQu1218/RaspAgent/internal/agent/session"
 
+	"github.com/ShiQu1218/RaspAgent/internal/hub/agents"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/enginehost"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/engines"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
@@ -67,6 +69,66 @@ func TestTemplatesHaveValidDefinitions(t *testing.T) {
 		}
 		if err := engines.Validate(d); err != nil {
 			t.Errorf("%s: %v", d.Name, err)
+		}
+	}
+}
+
+func TestPiHostRejected(t *testing.T) {
+	ed := definition()
+	ed.Host = "pi"
+	ed.ComputerID = 0
+	if err := engines.Validate(ed); err == nil || !strings.Contains(err.Error(), "invalid engine name, host or type") {
+		t.Fatalf("engines.Validate(host=pi) = %v, want invalid engine name, host or type", err)
+	}
+	ad := agents.Definition{Name: "Hermes", Host: "pi", Start: "hermes acp"}
+	if err := agents.Validate(ad); !errors.Is(err, agents.ErrInvalidDefinition) || !strings.Contains(err.Error(), "invalid engine name, host or type") {
+		t.Fatalf("agents.Validate(host=pi) = %v, want invalid engine name, host or type", err)
+	}
+}
+
+func TestTemplatesMatchOS(t *testing.T) {
+	for _, d := range agents.Templates() {
+		if d.Host != "pc" {
+			t.Fatalf("agent template %q has host %q, want pc", d.Name, d.Host)
+		}
+		d.ComputerID = 1
+		if err := agents.Validate(d); err != nil {
+			t.Fatalf("agent template %q invalid: %v", d.Name, err)
+		}
+	}
+	for _, d := range engines.Templates() {
+		if d.Host != "pc" {
+			t.Fatalf("engine template %q has host %q, want pc", d.Name, d.Host)
+		}
+		d.ComputerID = 1
+		if err := engines.Validate(d); err != nil {
+			t.Fatalf("engine template %q invalid: %v", d.Name, err)
+		}
+	}
+	winEngines := engines.TemplatesForOS("windows")
+	linuxEngines := engines.TemplatesForOS("linux")
+	if len(winEngines) == 0 || len(linuxEngines) == 0 {
+		t.Fatalf("empty templates: win=%d linux=%d", len(winEngines), len(linuxEngines))
+	}
+	if !strings.Contains(winEngines[0].ModelsCommand, "ConvertFrom-Json") {
+		t.Fatalf("windows ModelsCommand = %q, want PowerShell pipeline", winEngines[0].ModelsCommand)
+	}
+	if strings.Contains(linuxEngines[0].ModelsCommand, "ConvertFrom-Json") || strings.Contains(linuxEngines[0].ModelsCommand, "ForEach-Object") || linuxEngines[0].ModelsCommand == "" {
+		t.Fatalf("linux ModelsCommand = %q, want POSIX command without PowerShell cmdlets", linuxEngines[0].ModelsCommand)
+	}
+	current := engines.Templates()
+	want := engines.TemplatesForOS(runtime.GOOS)
+	if len(current) != len(want) || current[0].ModelsCommand != want[0].ModelsCommand {
+		t.Fatalf("Templates() = %+v, want %+v", current, want)
+	}
+	winAgents := agents.TemplatesForOS("windows")
+	linuxAgents := agents.TemplatesForOS("linux")
+	if len(winAgents) == 0 || len(linuxAgents) == 0 {
+		t.Fatalf("empty agent templates: win=%d linux=%d", len(winAgents), len(linuxAgents))
+	}
+	for _, d := range append(winAgents, linuxAgents...) {
+		if d.Host != "pc" {
+			t.Fatalf("agent template %q has host %q, want pc", d.Name, d.Host)
 		}
 	}
 }

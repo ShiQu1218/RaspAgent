@@ -98,7 +98,7 @@ func fixture(t *testing.T) (*Manager, *testHost) {
 	if err := er.Save(context.Background(), engines.Definition{ID: "model", Name: "Model", Host: "pc", ComputerID: 1, Type: "openai-api", Start: "start", APIBase: "http://127.0.0.1:1234/v1", HealthURL: "http://127.0.0.1:1234/health", LoadCommand: "load {model}"}, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := ar.Save(context.Background(), agents.Definition{ID: "agent", Name: "Agent", Host: "pi", Start: "agent acp", WorkingDir: "/work", LocalModelEnv: map[string]string{"ACP_TEST_MODEL": "{model}", "BASE": "{apiBase}"}}, true, true); err != nil {
+	if err := ar.Save(context.Background(), agents.Definition{ID: "agent", Name: "Agent", Host: "pc", ComputerID: 1, Start: "agent acp", WorkingDir: "/work", LocalModelEnv: map[string]string{"ACP_TEST_MODEL": "{model}", "BASE": "{apiBase}"}}, true, true); err != nil {
 		t.Fatal(err)
 	}
 	resolve := func(context.Context, string) (enginehost.Host, error) { return h, nil }

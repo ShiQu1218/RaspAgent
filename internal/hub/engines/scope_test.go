@@ -41,11 +41,11 @@ func TestScopedListShowsPiAndOwnComputer(t *testing.T) {
 	s := paired(t)
 	r := engines.Repository{DB: s.DB}
 	ctx := context.Background()
-	for i, computer := range []int64{0, 1, 2} {
-		d := scopedEngine(i, computer)
-		if computer == 0 {
-			d.Host = "pi"
-		}
+	if _, err := s.DB.Exec(`INSERT INTO engines(id, definition) VALUES('a', '{"ID":"a","Name":"Model a","Host":"pi","Type":"openai-api","Start":"echo test","HealthURL":"http://127.0.0.1:1234/health","APIBase":"http://127.0.0.1:1234/v1"}')`); err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range []int{1, 2} {
+		d := scopedEngine(i, int64(i))
 		if err := r.Save(ctx, d, true); err != nil {
 			t.Fatal(err)
 		}

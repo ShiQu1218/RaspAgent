@@ -410,7 +410,7 @@ func TestAgentTestMetadataAndCleanup(t *testing.T) {
 					fmt.Fprint(w, tc.body)
 				})}, nil
 			}
-			result, err := m.TestAgent(context.Background(), agents.Definition{Name: "Test", Host: "pi", Start: "fake"}, true)
+			result, err := m.TestAgent(context.Background(), agents.Definition{Name: "Test", Host: "pc", ComputerID: 1, Start: "fake"}, true)
 			if (err == nil) != tc.ok || result.Ok != tc.ok || !closed {
 				t.Fatalf("test = %+v, %v; closed = %v", result, err, closed)
 			}
@@ -438,7 +438,7 @@ func TestAgentDiscoveryForwardsInstallationRestriction(t *testing.T) {
 			fmt.Fprint(w, `{"test":{"agentName":"Existing"}}`)
 		})}, nil
 	}
-	if _, err := m.TestAgent(context.Background(), agents.Definition{Name: "Test", Host: "pi", Start: "fake"}, false); err != nil {
+	if _, err := m.TestAgent(context.Background(), agents.Definition{Name: "Test", Host: "pc", ComputerID: 1, Start: "fake"}, false); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -464,7 +464,7 @@ func TestCreateRejectsUnavailableHandlersAndUpstreamFailures(t *testing.T) {
 			if len(m.List()) != 0 {
 				t.Fatal("failed session was registered")
 			}
-			d := agents.Definition{Name: "Test", Host: "pi", Start: "fake"}
+			d := agents.Definition{Name: "Test", Host: "pc", ComputerID: 1, Start: "fake"}
 			result, err := m.TestAgent(context.Background(), d, true)
 			if err == nil || result.Ok {
 				t.Fatalf("test = %+v, %v", result, err)
@@ -476,7 +476,7 @@ func TestCreateRejectsUnavailableHandlersAndUpstreamFailures(t *testing.T) {
 		t.Fatal("invalid agent tested")
 	}
 	m.host = func(context.Context, string) (enginehost.Host, error) { return nil, ErrPCOffline }
-	if _, err := m.TestAgent(context.Background(), agents.Definition{Name: "Test", Host: "pi", Start: "fake"}, true); !errors.Is(err, ErrPCOffline) {
+	if _, err := m.TestAgent(context.Background(), agents.Definition{Name: "Test", Host: "pc", ComputerID: 1, Start: "fake"}, true); !errors.Is(err, ErrPCOffline) {
 		t.Fatalf("offline test = %v", err)
 	}
 }

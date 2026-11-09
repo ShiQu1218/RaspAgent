@@ -43,24 +43,18 @@ func Validate(d Definition) error {
 
 // ValidateProcess shares command and host validation with ACP agent definitions.
 func ValidateProcess(d Definition) error {
-	if strings.TrimSpace(d.Name) == "" || utf8.RuneCountInString(d.Name) > 64 || (d.Host != "pc" && d.Host != "pi") {
+	if strings.TrimSpace(d.Name) == "" || utf8.RuneCountInString(d.Name) > 64 || d.Host != "pc" {
 		return errors.New("invalid engine name, host or type")
 	}
-	if d.Host == "pi" && d.ComputerID != 0 {
-		return errors.New("computerId must only be set for a pc definition")
-	}
-	if d.Host == "pc" && d.ComputerID <= 0 {
+	if d.ComputerID <= 0 {
 		return errors.New("computerId is required for a pc definition")
 	}
 	if strings.TrimSpace(d.Start) == "" || len(d.Start) > 65536 || len(d.Stop) > 65536 || strings.ContainsRune(d.Start+d.Stop+d.WorkingDir, 0) {
 		return errors.New("invalid engine command")
 	}
 	if d.WorkingDir != "" {
-		absolute := strings.HasPrefix(d.WorkingDir, "/")
-		if d.Host == "pc" {
-			absolute = len(d.WorkingDir) >= 3 && ((d.WorkingDir[0] >= 'A' && d.WorkingDir[0] <= 'Z') || (d.WorkingDir[0] >= 'a' && d.WorkingDir[0] <= 'z')) && d.WorkingDir[1] == ':' && (d.WorkingDir[2] == '\\' || d.WorkingDir[2] == '/') || strings.HasPrefix(d.WorkingDir, `\\`)
-		}
-		if !absolute {
+		windowsAbs := len(d.WorkingDir) >= 3 && ((d.WorkingDir[0] >= 'A' && d.WorkingDir[0] <= 'Z') || (d.WorkingDir[0] >= 'a' && d.WorkingDir[0] <= 'z')) && d.WorkingDir[1] == ':' && (d.WorkingDir[2] == '\\' || d.WorkingDir[2] == '/') || strings.HasPrefix(d.WorkingDir, `\\`)
+		if !strings.HasPrefix(d.WorkingDir, "/") && !windowsAbs {
 			return errors.New("working directory must be absolute on its host")
 		}
 	}

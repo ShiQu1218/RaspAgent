@@ -299,9 +299,17 @@ func (s *Session) call(ctx context.Context, method, suffix string, input, output
 	}
 	defer res.Body.Close()
 	if res.StatusCode != 200 {
-		var body struct{ Error struct{ Message string } }
+		var body struct {
+			Error struct {
+				Code    string `json:"code"`
+				Message string `json:"message"`
+			} `json:"error"`
+		}
 		if err := json.NewDecoder(io.LimitReader(res.Body, 65536)).Decode(&body); err != nil {
 			return fmt.Errorf("agent HTTP %d: %w", res.StatusCode, err)
+		}
+		if body.Error.Code == "no_user_session" {
+			return session.ErrNoUserSession
 		}
 		if res.StatusCode == 409 {
 			return acp.ErrAlreadyAnswered

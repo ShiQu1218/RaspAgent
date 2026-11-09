@@ -61,14 +61,15 @@ func TestPiClaudeReceivesMCPAndRunsWindowsCommandAfterApproval(t *testing.T) {
 				t.Fatal(err)
 			}
 			d := agents.Templates()[0]
-			d.ID, d.Host = "claude", "pi"
+			d.ID, d.Host, d.ComputerID = "claude", "pc", 2
 			if err := (agents.Repository{DB: s.DB}).Save(ctx, d, true, true); err != nil {
 				t.Fatal(err)
 			}
 			approvals := ops.NewApprovals(s)
 			policy := ops.NewPolicyDecider(s, approvals)
-			pi, pc := &sessionMCPHost{failStart: failStart}, &mcpHost{}
-			h := New(Deps{Store: s, HubURL: "https://hub.example", IdentityMode: identity.ModeServeSocket, Policy: policy, Approvals: approvals, EngineHosts: map[string]enginehost.Host{"pi": pi, "pc": pc}})
+			pc := &mcpHost{}
+			pi := &sessionMCPHost{Host: pc, failStart: failStart}
+			h := New(Deps{Store: s, HubURL: "https://hub.example", IdentityMode: identity.ModeServeSocket, Policy: policy, Approvals: approvals, EngineHosts: map[string]enginehost.Host{"pc": pi}})
 			putGrant(t, h, "claude", 2)
 			if failStart {
 				putGrant(t, h, "claude", 1)
@@ -230,7 +231,7 @@ func TestPCHostedClaudeReceivesOneServerPerGrant(t *testing.T) {
 }
 
 func TestNoGrantMeansNoMCPServers(t *testing.T) {
-	s, h, pc, policy := taskMCPFixture(t, "pi", "npx @agentclientprotocol/claude-agent-acp")
+	s, h, pc, policy := taskMCPFixture(t, "pc", "npx @agentclientprotocol/claude-agent-acp")
 	before, err := policy.Clients(context.Background())
 	if err != nil {
 		t.Fatal(err)

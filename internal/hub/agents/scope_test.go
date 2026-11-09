@@ -36,8 +36,10 @@ func pairings(t *testing.T) (agents.Repository, agents.Repository, *store.Store)
 func TestScopedListShowsPiAndOwnComputer(t *testing.T) {
 	r, _, s := pairings(t)
 	ctx := context.Background()
+	if _, err := s.DB.Exec(`INSERT INTO agents(id, definition) VALUES('pi', '{"ID":"pi","Name":"Pi","Host":"pi","Start":"agent acp"}')`); err != nil {
+		t.Fatal(err)
+	}
 	for _, d := range []agents.Definition{
-		{ID: "pi", Name: "Pi", Host: "pi", Start: "agent acp"},
 		{ID: "pc1", Name: "One", Host: "pc", Start: "agent acp", ComputerID: 1},
 		{ID: "pc2", Name: "Two", Host: "pc", Start: "agent acp", ComputerID: 2},
 	} {

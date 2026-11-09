@@ -81,11 +81,6 @@ func TestMovingWorkingAssistantReturns409(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("rename while working: %d %s", w.Code, w.Body)
 	}
-	hostMoveBody := strings.Replace(strings.Replace(createBody, `"host":"pc"`, `"host":"pi"`, 1), `,"computerId":2`, "", 1)
-	w = customizationRequest(h, "PUT", "/agents/"+created.Id+"?computer=2", hostMoveBody)
-	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"code":"assistant_busy"`) {
-		t.Fatalf("busy host update: %d %s", w.Code, w.Body)
-	}
 	w = customizationRequest(h, "DELETE", "/sessions/"+session.Id+"?computer=2", "")
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("close: %d %s", w.Code, w.Body)
@@ -240,27 +235,15 @@ func TestMovingPiAssistantWorkingOnAnotherComputerReturns409(t *testing.T) {
 	if err := s.RecordOwner(context.Background(), "owner@example.com"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.DB.Exec(`INSERT INTO agents(id, definition) VALUES('agent', '{"ID":"agent","Name":"Agent","Host":"pi","Start":"agent acp"}')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB.Exec(`INSERT INTO work_records(id, computer_id, kind, agent_id, agent_name, model_id, created_at, updated_at) VALUES('w1', 2, 'assistant', 'agent', 'Agent', '', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
 	h := server.New(server.Deps{Store: s, HubURL: "https://hub.example", IdentityMode: identity.ModeServeSocket, EngineHosts: map[string]enginehost.Host{"pi": workingAgentHost{}, "pc": workingAgentHost{}}})
-	createBody := `{"name":"Agent","host":"pi","start":"agent acp","confirmed":true}`
-	w := customizationRequest(h, "POST", "/agents?computer=1", createBody)
-	if w.Code != http.StatusCreated {
-		t.Fatalf("create: %d %s", w.Code, w.Body)
-	}
-	var created api.Agent
-	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil {
-		t.Fatal(err)
-	}
-	w = customizationRequest(h, "POST", "/sessions?computer=2", `{"agentId":"`+created.Id+`"}`)
-	if w.Code != http.StatusCreated {
-		t.Fatalf("session: %d %s", w.Code, w.Body)
-	}
-	var session api.AgentSession
-	if err := json.Unmarshal(w.Body.Bytes(), &session); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { customizationRequest(h, "DELETE", "/sessions/"+session.Id+"?computer=2", "") })
-	moveBody := strings.Replace(createBody, `"host":"pi"`, `"host":"pc","computerId":1`, 1)
-	if w = customizationRequest(h, "PUT", "/agents/"+created.Id+"?computer=1", moveBody); w.Code != http.StatusConflict {
+	moveBody := `{"name":"Agent","host":"pc","computerId":1,"start":"agent acp","confirmed":true}`
+	if w := customizationRequest(h, "PUT", "/agents/agent?computer=1", moveBody); w.Code != http.StatusConflict {
 		t.Fatalf("move from computer 1 while working on 2: %d %s", w.Code, w.Body)
 	}
 }

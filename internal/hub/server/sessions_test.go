@@ -71,11 +71,14 @@ func permissionFixture(t *testing.T) (http.Handler, *store.Store, string) {
 	if err := s.RecordOwner(context.Background(), "owner@example.com"); err != nil {
 		t.Fatal(err)
 	}
-	if err := (agents.Repository{DB: s.DB}).Save(context.Background(), agents.Definition{ID: "agent", Name: "Agent", Host: "pi", Start: "agent acp", WorkingDir: "/work"}, true, true); err != nil {
+	if _, err := s.DB.Exec(`INSERT INTO agent_pairing VALUES(1,'02:00:00:00:00:01','http://100.64.0.1:8765')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := (agents.Repository{DB: s.DB}).Save(context.Background(), agents.Definition{ID: "agent", Name: "Agent", Host: "pc", ComputerID: 1, Start: "agent acp", WorkingDir: "/work"}, true, true); err != nil {
 		t.Fatal(err)
 	}
 	host := &permissionHost{events: make(chan acp.Event, 4)}
-	h := New(Deps{Store: s, HubURL: "https://hub.example", IdentityMode: identity.ModeServeSocket, EngineHosts: map[string]enginehost.Host{"pi": host}})
+	h := New(Deps{Store: s, HubURL: "https://hub.example", IdentityMode: identity.ModeServeSocket, EngineHosts: map[string]enginehost.Host{"pc": host}})
 	w := setupRequest(h, "owner@example.com", "POST", "/api/v1/sessions", `{"agentId":"agent"}`)
 	if w.Code != 201 {
 		t.Fatalf("create: %d %s", w.Code, w.Body)

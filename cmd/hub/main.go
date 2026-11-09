@@ -68,15 +68,17 @@ func run() error {
 	policy := ops.NewPolicyDecider(s, approvals)
 	manager := power.New(context.Background(), s, ops.NewRunner(s, policy), c.LANInterface)
 	defer manager.Close()
-	piHost := enginehost.NewPiHost()
+	localHost := enginehost.NewLocalHost()
 	defer func() {
-		if err := piHost.Close(); err != nil {
-			log.Printf("Close Pi engines: %v", err)
+		if closer, ok := localHost.(io.Closer); ok {
+			if err := closer.Close(); err != nil {
+				log.Printf("Close local engines: %v", err)
+			}
 		}
 	}()
 	captureService := capture.New(capture.Options{})
 	defer captureService.Close()
-	return server.ListenUnix(c.SocketPath, server.New(server.Deps{Capture: captureService, Store: s, Policy: policy, Approvals: approvals, HubURL: c.HubURL, IdentityMode: c.IdentityMode, Power: manager, Version: version, EngineHosts: map[string]enginehost.Host{"pi": piHost}}))
+	return server.ListenUnix(c.SocketPath, server.New(server.Deps{Capture: captureService, Store: s, Policy: policy, Approvals: approvals, HubURL: c.HubURL, IdentityMode: c.IdentityMode, Power: manager, Version: version, EngineHosts: map[string]enginehost.Host{"pc": localHost}}))
 }
 
 func readConfig(r io.Reader) (config, error) {

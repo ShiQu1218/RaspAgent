@@ -285,12 +285,10 @@ func TestMCPRejectsUnsafeHostChangesAndDispatchesPower(t *testing.T) {
 	p := &fakePower{}
 	e := mcpExecutor{deps: Deps{Store: s, Power: p, EngineHosts: map[string]enginehost.Host{"pc": host, "pi": host}}, repo: engines.Repository{DB: s.DB}}
 	ctx := context.Background()
-	d := engines.Definition{ID: "one", Name: "One", Host: "pc", ComputerID: 1, Type: "openai-api", Start: "fake", APIBase: "http://127.0.0.1/v1", HealthURL: "http://127.0.0.1/health"}
-	if err := e.repo.Save(ctx, d, true); err != nil {
+	if _, err := s.DB.Exec(`INSERT INTO engines(id, definition) VALUES('one', '{"ID":"one","Name":"One","Host":"pi","Type":"openai-api","Start":"fake","APIBase":"http://127.0.0.1/v1","HealthURL":"http://127.0.0.1/health"}')`); err != nil {
 		t.Fatal(err)
 	}
-	d.Host = "pi"
-	d.ComputerID = 0
+	d := engines.Definition{ID: "one", Name: "One", Host: "pc", ComputerID: 1, Type: "openai-api", Start: "fake", APIBase: "http://127.0.0.1/v1", HealthURL: "http://127.0.0.1/health"}
 	r := ops.Request{Op: "engine_upsert", Params: map[string]any{"definition": d}}
 	host.state = "ready"
 	if _, err := e.execute(ctx, r); err == nil || !strings.Contains(err.Error(), "before changing its host") {
@@ -305,7 +303,7 @@ func TestMCPRejectsUnsafeHostChangesAndDispatchesPower(t *testing.T) {
 	if _, err := e.execute(ctx, r); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := e.repo.Get(ctx, d.ID); err != nil || got.Host != "pi" {
+	if got, err := e.repo.Get(ctx, d.ID); err != nil || got.Host != "pc" {
 		t.Fatalf("host update = %+v, %v", got, err)
 	}
 	if _, err := e.execute(ctx, ops.Request{Op: "command_run", Target: "pc", Params: map[string]any{"command": "fake"}}); err != nil {

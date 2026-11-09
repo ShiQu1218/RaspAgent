@@ -9,6 +9,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -52,11 +53,10 @@ func NewState() *State { return &State{gate: make(chan struct{}, 1)} }
 
 func New(repo engines.Repository, host func(context.Context, string) (enginehost.Host, error), sharedPi ...*State) *Manager {
 	s := NewState()
-	m := &Manager{repo: repo, host: host, state: s, pi: s}
 	if len(sharedPi) > 0 && sharedPi[0] != nil {
-		m.pi = sharedPi[0]
+		s = sharedPi[0]
 	}
-	return m
+	return &Manager{repo: repo, host: host, state: s, pi: s}
 }
 
 func (m *Manager) Ensure(ctx context.Context, ref Ref) (string, error) {
@@ -183,7 +183,7 @@ func (m *Manager) prepare(ctx context.Context, ref Ref, acquire bool) (base stri
 
 func loadCommand(d engines.Definition, model string, length int) string {
 	command := strings.ReplaceAll(d.LoadCommand, "{context}", strconv.Itoa(length))
-	if d.Host == "pc" && strings.Contains(command, "{model}") {
+	if runtime.GOOS == "windows" && strings.Contains(command, "{model}") {
 		// Stop PowerShell's legacy native argument rebinding; expand encoded data once.
 		command = strings.Replace(command, "{model}", "--% %RASPAGENT_MODEL_ARGUMENT%", 1)
 		command = strings.ReplaceAll(command, "{model}", "%RASPAGENT_MODEL_ARGUMENT%")

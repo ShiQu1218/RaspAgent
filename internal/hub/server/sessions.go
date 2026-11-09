@@ -27,6 +27,8 @@ func sessionError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, sessions.ErrPCOffline):
 		identity.Error(w, 503, "pc_offline", err.Error())
+	case errors.Is(err, enginehost.ErrNoUserSession):
+		identity.Error(w, 409, "no_user_session", "An active user session is required")
 	case errors.Is(err, acp.ErrAlreadyAnswered):
 		identity.Error(w, 409, "already_answered", err.Error())
 	case errors.Is(err, sessions.ErrConflict):

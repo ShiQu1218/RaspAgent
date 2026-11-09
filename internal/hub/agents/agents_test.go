@@ -235,8 +235,6 @@ func TestAgentValidationBoundaries(t *testing.T) {
 		}
 	}
 	d := draft()
-	d.Host = "pi"
-	d.ComputerID = 0
 	d.WorkingDir = "/work"
 	d.AttachmentFolder = "attachments/photos"
 	d.ReasoningParameter = "reasoning_effort"

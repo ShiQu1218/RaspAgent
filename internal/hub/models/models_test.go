@@ -140,15 +140,6 @@ func TestRenamingEngineKeepsActiveModel(t *testing.T) {
 
 func TestSharedPiModelLeaseBlocksOtherComputerUntilReleased(t *testing.T) {
 	_, h, repo := setup(t)
-	d, err := repo.Get(context.Background(), "e")
-	if err != nil {
-		t.Fatal(err)
-	}
-	d.Host = "pi"
-	d.ComputerID = 0
-	if err = repo.Save(context.Background(), d, false); err != nil {
-		t.Fatal(err)
-	}
 	shared := models.NewState()
 	resolve := func(context.Context, string) (enginehost.Host, error) { return h, nil }
 	first, second := models.New(repo, resolve, shared), models.New(repo, resolve, shared)
@@ -271,10 +262,6 @@ func TestModelNameCannotInjectCommands(t *testing.T) {
 	d, err := r.Get(context.Background(), "e")
 	if err != nil {
 		t.Fatal(err)
-	}
-	if runtime.GOOS != "windows" {
-		d.Host = "pi"
-		d.ComputerID = 0
 	}
 	executable, err := os.Executable()
 	if err != nil {
