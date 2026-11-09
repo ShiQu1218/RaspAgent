@@ -37,10 +37,9 @@ function framesOf(data: Topology, t: ReturnType<typeof useI18n>["t"]): Frame[] {
   const known = new Set(data.computers.map((c) => c.id));
   const unplaced = data.assistants.filter((a) => a.host === "pc" && !known.has(a.computerId ?? 0));
   return [
-    { key: "pi", title: t.pi, assistants: data.assistants.filter((a) => a.host === "pi") },
     ...data.computers.map((c) => ({
       key: String(c.id),
-      title: computerLabel(c),
+      title: computerLabel(c, t.pc),
       state: c.state,
       assistants: data.assistants.filter((a) => a.host === "pc" && a.computerId === c.id),
     })),
@@ -59,9 +58,9 @@ export function TopologyList({ data, error, reload }: TopologyState) {
 
   const computerOf = (id: number) => data.computers.find((c) => c.id === id);
   const placeOf = (host: string, computerId?: number) => {
-    if (host === "pi") return t.pi;
     const computer = computerOf(computerId ?? 0);
-    return computer ? <span className="mono">{computerLabel(computer)}</span> : s.unplaced;
+    if (!computer) return s.unplaced;
+    return computer.id === 1 ? t.pc : <span className="mono">{computerLabel(computer, t.pc)}</span>;
   };
   const finding = data.finding ? findingText(data.finding, data, t) : "";
   const selected = open && data.grants.find((g) => g.agentId === open.agentId && g.computerId === open.computerId);
@@ -90,7 +89,7 @@ export function TopologyList({ data, error, reload }: TopologyState) {
         label={s.mayOperate}
         detail={
           <span className="topology-lines">
-            <span className="mono">{computerLabel(computer)}</span>
+            <span className={computer.id === 1 ? undefined : "mono"}>{computerLabel(computer, t.pc)}</span>
             <span>{summary.risky ? warnPhrase(summary.text, s.highRiskAllowed) : summary.text}</span>
           </span>
         }
@@ -117,7 +116,7 @@ export function TopologyList({ data, error, reload }: TopologyState) {
         >
           <h2 className="section-title topology-frame-title">
             {frame.state !== undefined && <StatusDot tone={frame.state === "online-ready" ? "ok" : "neutral"} />}
-            <span className={frame.key === "pi" || frame.key === "unplaced" ? undefined : "mono"}>{frame.title}</span>
+            <span className={frame.key === "1" || frame.key === "unplaced" ? undefined : "mono"}>{frame.title}</span>
             {frame.state !== undefined && <span className="sr-only">{t.state[frame.state as keyof typeof t.state] ?? frame.state}</span>}
           </h2>
           {frame.assistants.length === 0 && <p className="meta topology-empty">{s.empty}</p>}
@@ -130,14 +129,9 @@ export function TopologyList({ data, error, reload }: TopologyState) {
           ))}
         </section>
       ))}
-      {data.computers.length === 0 && (
-        <ListGroup>
-          <ListRow label={s.pairFirst} href="#/settings/computer" trailing={<Icon name="chevronRight" />} />
-        </ListGroup>
-      )}
       {selected && selectedAssistant && selectedComputer && (
         <Sheet
-          title={fill(s.policyTitle, { assistant: selectedAssistant.name, computer: computerLabel(selectedComputer) })}
+          title={fill(s.policyTitle, { assistant: selectedAssistant.name, computer: computerLabel(selectedComputer, t.thisComputer) })}
           onClose={() => setOpen(null)}
         >
           <PolicyEditor

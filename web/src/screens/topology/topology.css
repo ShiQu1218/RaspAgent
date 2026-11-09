@@ -80,12 +80,6 @@
   font-size: var(--text-sm);
 }
 
-.topology-bar-divider {
-  width: 1px;
-  height: 20px;
-  background: var(--line);
-}
-
 .topology-finding {
   flex: none;
 }

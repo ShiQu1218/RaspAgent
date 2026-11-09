@@ -9,19 +9,15 @@ export function ComputerFrame({ data }: NodeProps<FrameNode>) {
   const { t } = useI18n();
   const computer = data.computerId;
   return (
-    <div className="topology-frame-node" data-testid={`topology-frame-${computer ?? "pi"}`} data-offline={data.state !== undefined && data.state !== "online-ready" ? "" : undefined}>
+    <div className="topology-frame-node" data-testid={`topology-frame-${computer}`} data-offline={data.state !== undefined && data.state !== "online-ready" ? "" : undefined}>
       <div className="topology-frame-header">
         {data.state !== undefined && <StatusDot tone={data.state === "online-ready" ? "ok" : "neutral"} />}
-        <span className={computer ? "mono" : undefined}>{data.title}</span>
+        <span className={computer === 1 ? undefined : "mono"}>{data.title}</span>
         {data.state !== undefined && <span className="sr-only">{t.state[data.state as keyof typeof t.state] ?? data.state}</span>}
       </div>
       {data.empty && <div className="topology-slot">{t.topology.dropHere}</div>}
-      {computer !== null && (
-        <>
-          <Handle type="target" position={Position.Left} id="left" className="topology-socket" title={t.topology.mayOperate} data-testid={`socket-${computer}`} />
-          <Handle type="target" position={Position.Right} id="right" className="topology-socket" title={t.topology.mayOperate} data-testid={`socket-${computer}-right`} />
-        </>
-      )}
+      <Handle type="target" position={Position.Left} id="left" className="topology-socket" title={t.topology.mayOperate} data-testid={`socket-${computer}`} />
+      <Handle type="target" position={Position.Right} id="right" className="topology-socket" title={t.topology.mayOperate} data-testid={`socket-${computer}-right`} />
     </div>
   );
 }
@@ -63,7 +59,7 @@ export function AssistantCard({ data }: NodeProps<AssistantNode>) {
           return (
             <div className="topology-row" key={g.computerId}>
               <dt>{s.mayOperate}</dt>
-              <dd className="mono" title={computerLabel(computer)}>{computerLabel(computer)}</dd>
+              <dd className={computer.id === 1 ? undefined : "mono"} title={computerLabel(computer, t.pc)}>{computerLabel(computer, t.pc)}</dd>
               <Handle type="source" position={Position.Right} id={`op-${g.computerId}`} className="topology-port topology-port-fixed" isConnectable={false} />
             </div>
           );

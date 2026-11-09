@@ -84,13 +84,6 @@ export function EngineForm({ engine, onDone }: { engine: Engine | null; onDone: 
             {f.name}
             <input className="input" required maxLength={64} value={draft.name} onChange={(e) => set({ name: e.target.value })} />
           </label>
-          <label className="field">
-            {f.host}
-            <select className="input" value={draft.host} onChange={(e) => set({ host: e.target.value as Definition["host"] })}>
-              <option value="pc">{f.hostPc}</option>
-              <option value="pi">{f.hostPi}</option>
-            </select>
-          </label>
           <Disclosure summary={t.agents.form.advanced}>
             <label className="field">
               {f.start}
@@ -160,7 +153,7 @@ export function EngineForm({ engine, onDone }: { engine: Engine | null; onDone: 
             onCancel={() => setConfirming(false)}
             onConfirm={() => void save(true)}
           >
-            <p>{fill(f.confirmBody, { host: draft.host === "pc" ? f.hostPc : f.hostPi })}</p>
+            <p>{f.confirmBody}</p>
             <div className="code-block"><pre className="mono">{draft.start}</pre></div>
             {draft.stop && <div className="code-block"><pre className="mono">{draft.stop}</pre></div>}
             {draft.modelsCommand && <div className="code-block"><pre className="mono">{draft.modelsCommand}</pre></div>}

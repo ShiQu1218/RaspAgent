@@ -15,7 +15,7 @@ export const claude: Schemas["Agent"] = {
 export const hermes: Schemas["Agent"] = {
   id: "a2",
   name: "Hermes",
-  host: "pi",
+  host: "pc",
   start: "hermes acp",
   localModelEnv: { CUSTOM_BASE_URL: "{apiBase}", HERMES_MODEL: "{model}" },
 };
@@ -129,7 +129,7 @@ export async function routeAgents(page: Page, mock: AgentMock) {
       return route.fulfill({ json: [
         { name: "Claude Code", host: "pc", start: claude.start },
         { name: "Claude Code + local model", host: "pc", start: claude.start, localModelEnv: claude.localModelEnv },
-        { name: "Hermes", host: "pi", start: "hermes acp" },
+        { name: "Hermes", host: "pc", start: "hermes acp" },
       ] });
     }
     if (path === "/agents/test") {

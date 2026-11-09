@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { mockHub, type PcState } from "./mock";
 
 const expectations: [PcState, string, string | null][] = [
-  ["unpaired", "Computer is not paired", null],
+  ["unpaired", "Power status unavailable", null],
   ["offline", "Computer is unreachable", "Wake"],
   ["waking", "Waiting for Windows", null],
   ["wake-timeout", "Windows response timed out", "Try again"],
@@ -65,8 +65,32 @@ test("unreachable Hub shows no stale PC state", async ({ page }) => {
   hub.down = true;
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   await expect(page.getByTestId("pc-state")).toHaveText("Unknown");
-  await expect(page.getByRole("alert")).toContainText("Raspberry Pi");
+  await expect(page.getByRole("alert")).toContainText("Cannot reach this computer");
   await expect(page.getByTestId("primary-action")).toHaveCount(0);
+});
+
+test("a node without power controls shows no pairing link", async ({ page }) => {
+  await mockHub(page, "unpaired");
+  await page.goto("/#/computer");
+  await expect(page.getByTestId("pc-state")).toHaveText("Power status unavailable");
+  await expect(page.getByRole("link", { name: "Connect your computer" })).toHaveCount(0);
+  await expect(page.getByLabel("Computer", { exact: true })).toHaveCount(0);
+});
+
+test("power actions disappear without an error when the power API answers 404", async ({ page }) => {
+  const hub = await mockHub(page, "online-ready");
+  await page.route("**/api/v1/power/*", (route) => {
+    hub.posts.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ status: 404, json: { error: { code: "not_found", message: "Endpoint not found" } } });
+  });
+  await page.goto("/#/computer");
+  await page.getByRole("button", { name: "Shut down", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Shut down" }).click();
+  await expect.poll(() => hub.posts).toEqual(["/api/v1/power/shutdown"]);
+  await expect(page.getByTestId("primary-action")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Computer actions" })).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByTestId("pc-state")).toHaveText("Computer is on");
 });
 
 test("incompatible state names the side to update", async ({ page }) => {

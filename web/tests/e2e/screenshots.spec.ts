@@ -22,8 +22,6 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     await page.route("**/api/v1/update", (route) => route.fulfill({ json: { hubVersion: "0.1.0", agentVersion: "0.1.0", latestVersion: "0.2.0", rollbackAvailable: true } }));
     await page.route("**/api/v1/ai-clients", (route) => route.fulfill({ json: [] }));
     await page.route("**/api/v1/audit*", (route) => route.fulfill({ json: { entries: [], nextCursor: null } }));
-    await page.route("**/api/v1/setup", (route) => route.fulfill({ json: { step: "owner", completed: false } }));
-    await page.route("**/api/v1/pairing/code", (route) => route.fulfill({ status: 201, json: { code: "482-731", expiresAt: new Date(Date.now() + 600_000).toISOString() } }));
     await page.route("**/api/v1/approvals", (route) => route.fulfill({ json: [{ id: "ap1", clientName: "Claude Code", operation: "command_run", target: "pc", params: { command: "git status" }, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 240_000).toISOString() }] }));
     const directory = `test-results/screens/${viewport.width}x${viewport.height}`;
     await mkdir(directory, { recursive: true });
@@ -91,14 +89,11 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
       await capture(section === "assistants" ? "assistant-form" : "model-form");
     }
     hub.state = "unpaired";
-    for (const step of ["owner", "pair", "wake", "assistant"] as const) {
-      await page.evaluate((step) => { localStorage.setItem("setup:step", step); localStorage.removeItem("setup:done"); }, step);
-      await page.goto("/#/welcome"); await page.reload();
-      await expect(page.getByRole("heading", { name: t.wizard.titles[step], exact: true })).toBeVisible();
-      if (step === "pair") { await page.getByRole("button", { name: t.action.pair }).click(); await expect(page.getByTestId("pairing-code")).toBeVisible(); }
-      if (step === "assistant") await expect(page.getByRole("button", { name: "Hermes", exact: true })).toBeVisible();
-      await capture(`first-run-${step}`);
-    }
+    await page.evaluate(() => { localStorage.setItem("setup:step", "assistant"); localStorage.removeItem("setup:done"); });
+    await page.goto("/#/welcome"); await page.reload();
+    await expect(page.getByRole("heading", { name: t.wizard.title, exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Hermes", exact: true })).toBeVisible();
+    await capture("first-run-assistant");
     hub.pendingApprovals = 1; hub.state = "online-ready";
     await page.goto("/#/approvals"); await page.reload(); await expect(page.getByTestId("prompt-card")).toBeVisible(); await capture("needs-approval");
   });
@@ -111,7 +106,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     await mockHub(page, "online-ready");
     await mockTopology(page);
     await page.goto("/#/topology");
-    await expect(page.getByTestId("topology-frame-pi")).toBeVisible();
+    await expect(page.getByTestId("topology-frame-1")).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     await mkdir("test-results/screens", { recursive: true });
     await page.screenshot({ path: `test-results/screens/topology-${viewport.width}x${viewport.height}.png`, animations: "disabled", fullPage: true });

@@ -105,7 +105,6 @@ export function AgentForm({ agent, onDone, embedded = false }: { agent: Agent | 
   const f = t.agents.form;
   const optional = <span className="meta">({t.engines.form.optional})</span>;
   const [draft, setDraft] = useState<Definition>(agent ?? BLANK);
-  const [selectedHost, setSelectedHost] = useState<Definition["host"] | null>(null);
   const [rows, setRows] = useState<EnvRow[]>(() => toRows(agent?.localModelEnv));
   const [templates, setTemplates] = useState<Definition[]>([]);
   const [confirming, setConfirming] = useState(false);
@@ -177,7 +176,7 @@ export function AgentForm({ agent, onDone, embedded = false }: { agent: Agent | 
                 key={template.name}
                 type="button"
                 onClick={() => {
-                  setDraft({ ...template, host: selectedHost ?? template.host });
+                  setDraft({ ...template, host: "pc" });
                   setRows(toRows(template.localModelEnv));
                 }}
               >
@@ -191,20 +190,9 @@ export function AgentForm({ agent, onDone, embedded = false }: { agent: Agent | 
             {f.name}
             <input className="input" required maxLength={64} value={draft.name} onChange={(e) => set({ name: e.target.value })} />
           </label>
-          <label className="field">
-            {f.host}
-            <select className="input" value={draft.host} onChange={(e) => {
-              const host = e.target.value as Definition["host"];
-              setSelectedHost(host);
-              set({ host });
-            }}>
-              <option value="pc">{t.pc}</option>
-              <option value="pi">{t.pi}</option>
-            </select>
-          </label>
           <div className="alert">
             <p>{f.noAsking}</p>
-            <p>{draft.host === "pc" ? f.rightsPc : f.rightsPi}</p>
+            <p>{f.rightsPc}</p>
           </div>
           {draft.start.includes("claude") && <ClaudeLogin key={draft.host} host={draft.host} />}
           <Disclosure summary={t.agents.form.advanced}>
@@ -255,7 +243,7 @@ export function AgentForm({ agent, onDone, embedded = false }: { agent: Agent | 
         </form>
         {confirming && (
           <ConfirmDialog title={f.confirmTitle} confirmLabel={t.save} onCancel={() => setConfirming(false)} onConfirm={() => void save(true)}>
-            <p>{fill(f.confirmBody, { host: draft.host === "pc" ? t.pc : t.pi })}</p>
+            <p>{f.confirmBody}</p>
             <div className="code-block"><pre className="mono">{draft.start}</pre></div>
             {definition.localModelEnv && (
               <p className="meta">

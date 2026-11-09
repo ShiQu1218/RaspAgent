@@ -2,6 +2,17 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mockHub } from "./mock";
 import { mockTopology, sampleTopology } from "./topology-mock";
 
+function singleNode() {
+  const topology = sampleTopology();
+  return {
+    ...topology,
+    computers: topology.computers.filter((c) => c.id === 1),
+    assistants: topology.assistants.filter((a) => a.computerId === 1),
+    models: topology.models.filter((m) => m.computerId === 1),
+    grants: topology.grants.filter((g) => g.agentId === "a1"),
+  };
+}
+
 async function open(page: Page, topology = sampleTopology()) {
   await mockHub(page, "online-ready");
   const mock = await mockTopology(page, topology);
@@ -22,30 +33,30 @@ test.describe("phone", () => {
     await expect(page.getByRole("heading", { name: "Device topology" })).toBeVisible();
   });
 
-  test("lists assistants grouped by computer, Pi first", async ({ page }) => {
+  test("lists assistants grouped by computer, this computer first, with no Pi", async ({ page }) => {
     await open(page);
     await expect(page.getByRole("heading", { level: 2 })).toHaveText([
-      "Raspberry Pi",
-      /studio \/ aa:bb:cc:dd:ee:01/,
+      /^This computer/,
       /laptop \/ aa:bb:cc:dd:ee:02/,
     ]);
-    const pi = page.getByTestId("topology-frame-pi");
-    await expect(pi.getByTestId("assistant-a2")).toContainText("Hermes");
-    await expect(pi.getByTestId("uses-model-a2")).toContainText("Uses model");
-    await expect(pi.getByTestId("uses-model-a2")).toContainText("Ollama · Raspberry Pi");
-    await expect(pi.getByTestId("may-operate-a2-1")).toContainText("May operate");
-    await expect(pi.getByTestId("may-operate-a2-1")).toContainText("studio / aa:bb:cc:dd:ee:01");
-    await expect(pi.getByTestId("may-operate-a2-1")).toContainText("Read · Control · High risk needs approval");
-    await expect(pi.getByTestId("may-operate-a2-2")).toContainText("laptop / aa:bb:cc:dd:ee:02");
+    await expect(page.getByTestId("topology-frame-pi")).toHaveCount(0);
+    await expect(page.getByText("Raspberry Pi")).toHaveCount(0);
+    const laptopFrame = page.getByTestId("topology-frame-2");
+    await expect(laptopFrame.getByTestId("assistant-a2")).toContainText("Hermes");
+    await expect(laptopFrame.getByTestId("uses-model-a2")).toContainText("Uses model");
+    await expect(laptopFrame.getByTestId("uses-model-a2")).toContainText("Ollama · laptop / aa:bb:cc:dd:ee:02");
+    await expect(laptopFrame.getByTestId("may-operate-a2-1")).toContainText("May operate");
+    await expect(laptopFrame.getByTestId("may-operate-a2-1")).toContainText("This computer");
+    await expect(laptopFrame.getByTestId("may-operate-a2-1")).toContainText("Read · Control · High risk needs approval");
+    await expect(laptopFrame.getByTestId("may-operate-a2-2")).toContainText("laptop / aa:bb:cc:dd:ee:02");
 
-    const studioFrame = page.getByTestId("topology-frame-1");
-    await expect(studioFrame.getByTestId("assistant-a1")).toContainText("Claude Code");
-    await expect(studioFrame.getByTestId("uses-model-a1")).toContainText("LM Studio · studio / aa:bb:cc:dd:ee:01");
-    await expect(studioFrame.getByTestId("may-operate-a1-1")).toContainText("Read · Control · High risk without approval");
-    await expect(page.getByTestId("topology-frame-2")).toContainText("No AI assistant here.");
+    const thisFrame = page.getByTestId("topology-frame-1");
+    await expect(thisFrame.getByTestId("assistant-a1")).toContainText("Claude Code");
+    await expect(thisFrame.getByTestId("uses-model-a1")).toContainText("LM Studio · This computer");
+    await expect(thisFrame.getByTestId("may-operate-a1-1")).toContainText("Read · Control · High risk without approval");
 
     await expect(page.getByTestId("topology-finding")).toHaveText(
-      "Claude Code can run high-risk actions on studio / aa:bb:cc:dd:ee:01 without approval.",
+      "Claude Code can run high-risk actions on this computer without approval.",
     );
     await expect(page.locator("canvas, .react-flow, [draggable='true']")).toHaveCount(0);
   });
@@ -53,7 +64,7 @@ test.describe("phone", () => {
   test("tapping a May operate row edits its policy in a sheet", async ({ page }) => {
     const mock = await open(page);
     await page.getByTestId("may-operate-a2-1").click();
-    const sheet = page.getByRole("dialog", { name: "Hermes may operate studio / aa:bb:cc:dd:ee:01" });
+    const sheet = page.getByRole("dialog", { name: "Hermes may operate this computer" });
     await expect(sheet).toBeVisible();
     await sheet.getByLabel("Change local model commands").selectOption("approve");
     const before = mock.fetches;
@@ -74,21 +85,15 @@ test.describe("phone", () => {
 
   test("hides the finding line when there is none", async ({ page }) => {
     await open(page, { ...sampleTopology(), finding: null });
-    await expect(page.getByTestId("topology-frame-pi")).toBeVisible();
+    await expect(page.getByTestId("topology-frame-1")).toBeVisible();
     await expect(page.getByTestId("topology-finding")).toHaveCount(0);
   });
 
-  test("with no computer paired shows only the Pi and a pairing link", async ({ page }) => {
-    const topology = sampleTopology();
-    await open(page, {
-      ...topology,
-      computers: [],
-      assistants: topology.assistants.filter((a) => a.host === "pi"),
-      grants: [],
-      finding: null,
-    });
-    await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Raspberry Pi"]);
-    await expect(page.getByRole("link", { name: "Pair a computer first" })).toHaveAttribute("href", "#/settings/computer");
+  test("a single node shows only its own frame", async ({ page }) => {
+    await open(page, singleNode());
+    await expect(page.getByRole("heading", { level: 2 })).toHaveText([/^This computer/]);
+    await expect(page.getByTestId("topology-frame-pi")).toHaveCount(0);
+    await expect(page.getByText("Pair a computer first")).toHaveCount(0);
   });
 });
 
@@ -109,9 +114,10 @@ test.describe("desktop", () => {
   test("draws computer frames with their cards", async ({ page }) => {
     await open(page);
     await expect(page.locator(".react-flow")).toBeVisible();
-    await expect(page.getByTestId("topology-frame-pi")).toContainText("Raspberry Pi");
-    await expect(page.getByTestId("topology-frame-1")).toContainText("studio / aa:bb:cc:dd:ee:01");
-    await expect(page.getByTestId("topology-frame-2")).toContainText("Drag an AI assistant here");
+    await expect(page.getByTestId("topology-frame-pi")).toHaveCount(0);
+    await expect(page.getByTestId("topology-frame-1")).toContainText("This computer");
+    await expect(page.getByTestId("topology-frame-2")).toContainText("laptop / aa:bb:cc:dd:ee:02");
+    await expect(page.getByRole("link", { name: "Add computer" })).toHaveCount(0);
     await expect(page.getByTestId("card-assistant-a2")).toContainText("Hermes");
     await expect(page.getByTestId("card-assistant-a1")).toContainText("Claude Code");
     await expect(page.getByTestId("card-model-e1")).toContainText("LM Studio");

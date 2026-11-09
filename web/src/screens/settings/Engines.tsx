@@ -20,7 +20,6 @@ function EngineRow({ engine, onChanged, onEdit }: { engine: Engine; onChanged: (
   const [logs, setLogs] = useState<string[] | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const reachable = engine.host === "pi" || pcReady;
   const state = engine.status.state;
   const running = state === "ready" || state === "starting";
 
@@ -52,13 +51,13 @@ function EngineRow({ engine, onChanged, onEdit }: { engine: Engine; onChanged: (
         <div>
           <span>{engine.name}</span>
           <p className="meta">
-            {engine.host === "pc" ? e.form.hostPc : e.form.hostPi}
+            {t.pc}
           </p>
         </div>
         <span className="meta mono">{e.state[state]}</span>
       </div>
       {engine.status.error && <p className="alert">{engine.status.error}</p>}
-      {!reachable && <p className="meta">{t.pcOffFirst}</p>}
+      {!pcReady && <p className="meta">{t.pcOffFirst}</p>}
       {failure && (
         <p role="alert" className="alert">
           {failure}
@@ -73,7 +72,7 @@ function EngineRow({ engine, onChanged, onEdit }: { engine: Engine; onChanged: (
           <Button
             type="button"
             variant="primary"
-            disabled={busy || !reachable}
+            disabled={busy || !pcReady}
             onClick={() => void act(() => api(`${path}/start`, { method: "POST" }))}
           >
             {e.start}

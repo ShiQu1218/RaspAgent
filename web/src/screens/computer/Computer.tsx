@@ -1,5 +1,4 @@
 import { ComputerCapture } from "../../capture/CapturePreview";
-import { ComputerPicker } from "../../app/ComputerPicker";
 import { apiUrl } from "../../api/client";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, type PcStatus } from "../../api/client";
@@ -24,6 +23,8 @@ export function Computer() {
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const [failure, setFailure] = useState<string | null>(null);
+  // Power is a plugin; a node without it answers 404 and the actions go away quietly.
+  const [powerMissing, setPowerMissing] = useState(false);
   const [confirm, setConfirm] = useState<"shutdown" | "reboot" | null>(null);
   const powerTrigger = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -51,16 +52,16 @@ export function Computer() {
     inFlight.current = true;
     setBusy(true); setFailure(null);
     try { applyPc(await api<PcStatus>(`/power/${action}`, { method: "POST", body: action === "wake" ? undefined : { confirmed: true } })); }
-    catch (error) { setFailure(fill(t.error.failed, { code: error instanceof ApiError ? error.code : "network" })); }
+    catch (error) { if (error instanceof ApiError && error.code === "not_found") setPowerMissing(true); else setFailure(fill(t.error.failed, { code: error instanceof ApiError ? error.code : "network" })); }
     finally { inFlight.current = false; setBusy(false); }
   };
   const host = snapshot?.pc;
   const memory = host?.memoryUsedBytes != null && host.memoryTotalBytes != null && host.memoryTotalBytes > 0;
+  const powerActions = online && !powerMissing;
   const vram = host?.gpu?.vramUsedBytes != null && host.gpu.vramTotalBytes != null && host.gpu.vramTotalBytes > 0;
   return <>
-    <ScreenHeader menuButton={useDrawerButton()} title={t.shell.computer} actions={online && <Menu label={t.computer.actions} items={[{ label: t.action.reboot, onSelect: () => askPower("reboot") }]} />} />
+    <ScreenHeader menuButton={useDrawerButton()} title={t.shell.computer} actions={powerActions && <Menu label={t.computer.actions} items={[{ label: t.action.reboot, onSelect: () => askPower("reboot") }]} />} />
     <div className="page computer-page">
-      <ComputerPicker />
       <div>
         <h1 className="headline" data-testid="pc-state">{t.state[state]}</h1>
         {pc && !unreachable && <p className="meta mono" data-testid="elapsed">{fill(t.computer.since, { elapsed: duration(elapsed) })}</p>}
@@ -77,9 +78,8 @@ export function Computer() {
         <div data-testid="metric-vram"><Gauge label="VRAM" percent={vram ? host.gpu!.vramUsedBytes! / host.gpu!.vramTotalBytes! * 100 : 0} value={vram ? `${Math.round(host.gpu!.vramUsedBytes! / host.gpu!.vramTotalBytes! * 100)}%` : t.metrics.notSupported} />{vram && <p className="meta mono">{gb(host.gpu!.vramUsedBytes!, host.gpu!.vramTotalBytes!)}</p>}</div>
       </section>}
       <div className="computer-actions">
-        {(state === "offline" || state === "wake-timeout") && <Button variant="primary" block data-testid="primary-action" disabled={busy} onClick={() => void power("wake")}><Icon name="power" />{state === "offline" ? t.action.wake : t.action.retry}</Button>}
-        {online && <Button variant="primary" block data-testid="primary-action" disabled={busy} onClick={() => askPower("shutdown")}><Icon name="power" />{t.action.shutdown}</Button>}
-        {state === "unpaired" && <Button href="#/settings/computer">{t.computer.pairing}</Button>}
+        {!powerMissing && (state === "offline" || state === "wake-timeout") && <Button variant="primary" block data-testid="primary-action" disabled={busy} onClick={() => void power("wake")}><Icon name="power" />{state === "offline" ? t.action.wake : t.action.retry}</Button>}
+        {powerActions && <Button variant="primary" block data-testid="primary-action" disabled={busy} onClick={() => askPower("shutdown")}><Icon name="power" />{t.action.shutdown}</Button>}
       </div>
     </div>
     {confirm && <Sheet title={confirm === "shutdown" ? t.confirm.shutdownTitle : t.confirm.rebootTitle} onClose={() => setConfirm(null)}>

@@ -88,7 +88,7 @@ test("approval shows client, machine and full command without truncation", async
   await page.goto("/#/approvals");
   const card = page.getByTestId("prompt-card");
   await expect(card).toContainText("Claude on the Pi");
-  await expect(card).toContainText("Computer");
+  await expect(card).toContainText("on this computer");
   await card.getByText("Details", { exact: true }).click();
   await expect(card).toContainText("command_run");
   await expect(card).toContainText("END-OF-COMMAND");

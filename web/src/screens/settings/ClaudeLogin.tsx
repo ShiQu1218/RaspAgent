@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
-import { fill, useI18n } from "../../i18n";
+import { useI18n } from "../../i18n";
 import { Button } from "../../ui/primitives";
 
 type Input = components["schemas"]["ClaudeAuthInput"];
@@ -82,7 +82,7 @@ export function ClaudeLogin({ host }: { host: Input["host"] }) {
 
   return <section className="settings-stack" aria-label={f.title}>
     <h2 className="section-title">{f.title}</h2>
-    <p className="meta">{fill(f.help, { host: host === "pc" ? t.pc : t.pi })}</p>
+    <p className="meta">{f.help}</p>
     {login && <p role="status">{f.state[login.state]}</p>}
     {login?.error && <p className="alert" role="alert">{login.error}</p>}
     {error && <p className="alert" role="alert">{f.failed}</p>}

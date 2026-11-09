@@ -4,11 +4,12 @@ import { zhTW } from "../../i18n/zh-TW";
 import { buildGraph } from "./graph";
 import { agentBody, computerLabel, findingText, modelUsable, policySummary, type Topology } from "./model";
 
+const node = { id: 1, mac: "02:00:00:00:00:01", agentUrl: "http://127.0.0.1:41234", state: "online-ready" };
 const studio = { id: 2, mac: "aa:bb:cc:dd:ee:02", agentUrl: "https://studio.tail:8443", state: "online-ready" };
 
 const topology: Topology = {
-  computers: [studio],
-  assistants: [{ id: "a1", name: "Claude Code", host: "pi", start: "claude", localModelEnv: {} }],
+  computers: [node, studio],
+  assistants: [{ id: "a1", name: "Claude Code", host: "pc", computerId: 1, start: "claude", localModelEnv: {} }],
   models: [],
   grants: [],
   layout: {},
@@ -16,8 +17,10 @@ const topology: Topology = {
 };
 
 describe("computerLabel", () => {
-  it("joins the hostname and the MAC address", () => {
-    expect(computerLabel(studio)).toBe("studio.tail / aa:bb:cc:dd:ee:02");
+  it("calls computer 1 this computer and joins the hostname and MAC for others", () => {
+    expect(computerLabel(node, en.pc)).toBe("This computer");
+    expect(computerLabel(node, zhTW.pc)).toBe("這台電腦");
+    expect(computerLabel(studio, en.pc)).toBe("studio.tail / aa:bb:cc:dd:ee:02");
   });
 });
 
@@ -47,6 +50,9 @@ describe("findingText", () => {
       "Claude Code can run high-risk actions on studio.tail / aa:bb:cc:dd:ee:02 without approval.",
     );
     expect(findingText(topology.finding!, topology, zhTW)).toBe("Claude Code 不需核准就能在 studio.tail / aa:bb:cc:dd:ee:02 上執行高風險操作。");
+    const local = { ...topology.finding!, computerId: 1 };
+    expect(findingText(local, topology, en)).toBe("Claude Code can run high-risk actions on this computer without approval.");
+    expect(findingText(local, topology, zhTW)).toBe("Claude Code 不需核准就能在 這台電腦 上執行高風險操作。");
   });
 
   it("returns nothing when the assistant was deleted", () => {
@@ -58,21 +64,19 @@ describe("topology edits", () => {
   const pc = { id: "a9", name: "Codex", host: "pc" as const, computerId: 2, engineId: "e1", start: "codex", localModelEnv: { TOKEN: "[set]" } };
 
   it("moves an assistant with its whole definition and keeps the masked secret", () => {
-    expect(agentBody(pc, { place: "pi" })).toEqual({ name: "Codex", host: "pi", start: "codex", engineId: "e1", localModelEnv: { TOKEN: "[set]" }, confirmed: true });
-    expect(agentBody(pc, { place: 3 })).toMatchObject({ host: "pc", computerId: 3 });
+    expect(agentBody(pc, { place: 3 })).toEqual({ name: "Codex", host: "pc", computerId: 3, start: "codex", engineId: "e1", localModelEnv: { TOKEN: "[set]" }, confirmed: true });
     expect(agentBody(pc, { engineId: "" })).toMatchObject({ host: "pc", computerId: 2, engineId: "" });
   });
 
-  it("allows Pi models anywhere and computer models only on the same computer", () => {
-    expect(modelUsable(pc, { id: "e2", name: "Ollama", host: "pi" })).toBe(true);
+  it("allows models only on the same computer", () => {
     expect(modelUsable(pc, { id: "e1", name: "LM", host: "pc", computerId: 2 })).toBe(true);
     expect(modelUsable(pc, { id: "e3", name: "LM", host: "pc", computerId: 1 })).toBe(false);
-    expect(modelUsable({ ...pc, host: "pi", computerId: undefined }, { id: "e1", name: "LM", host: "pc", computerId: 2 })).toBe(false);
   });
 
-  it("lays out Pi then computers, honours saved positions and skips links to deleted models", () => {
-    const graph = buildGraph({ ...topology, assistants: [pc], models: [] }, { "computer:2": { x: 5, y: 6 } }, "Raspberry Pi");
-    expect(graph.frames.map((f) => [f.key, f.x, f.y])).toEqual([["pi", 0, 0], ["computer:2", 5, 6]]);
+  it("lays out only computers with no Pi frame, honours saved positions and skips links to deleted models", () => {
+    const graph = buildGraph({ ...topology, assistants: [pc], models: [] }, { "computer:2": { x: 5, y: 6 } }, en.pc);
+    expect(graph.frames.map((f) => [f.key, f.x, f.y])).toEqual([["computer:1", 0, 0], ["computer:2", 5, 6]]);
+    expect(graph.nodes.find((n) => n.id === "computer:1")?.data).toMatchObject({ title: "This computer" });
     expect(graph.nodes.find((n) => n.id === "assistant:a9")?.parentId).toBe("computer:2");
     expect(graph.edges).toEqual([]);
   });

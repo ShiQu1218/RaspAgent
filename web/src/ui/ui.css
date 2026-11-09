@@ -1248,8 +1248,6 @@ button.list-row:hover {
   }
 }
 
-.computer-picker { display: grid; gap: 6px; padding: 12px; font-size: 14px; }
-.computer-picker select { width: 100%; min-height: 44px; min-width: 0; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
 
 /* Choice lists: full descriptions wrap, and the current pick carries a mark. */
 .choice-list .list-group {

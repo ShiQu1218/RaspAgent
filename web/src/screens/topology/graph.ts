@@ -24,7 +24,7 @@ const SLOT_H = 88;
 export const GUTTER = 300;
 const FRAME_GAP = 48;
 
-export type FrameData = { title: string; computerId: number | null; state?: string; empty: boolean };
+export type FrameData = { title: string; computerId: number; state?: string; empty: boolean };
 export type AssistantData = { assistant: Assistant; model?: Model; grants: Grant[]; computers: Topology["computers"]; offline: boolean };
 export type ModelData = { model: Model; usedBy: number; offline: boolean };
 export type OperateData = { grant: Grant; side: "left" | "right"; lane: number };
@@ -44,13 +44,13 @@ export const frameKeyOf = (host: string, computerId?: number) => (host === "pi" 
 
 const cardHeight = (rows: number) => CARD_HEAD + rows * ROW + CARD_FOOT;
 
-/** Pi in the left column, computers stacked in id order in the next column. */
+/** Computers stacked in id order in one column. */
 export function defaultPositions(data: Topology, heights: Record<string, number>): Record<string, XY> {
-  const positions: Record<string, XY> = { pi: { x: 0, y: 0 } };
+  const positions: Record<string, XY> = {};
   let y = 0;
   for (const c of [...data.computers].sort((a, b) => a.id - b.id)) {
     const key = `computer:${c.id}`;
-    positions[key] = { x: FRAME_W + GUTTER, y };
+    positions[key] = { x: 0, y };
     y += heights[key] + FRAME_GAP;
   }
   return positions;
@@ -65,9 +65,9 @@ export interface Graph {
   bounds: { x: number; y: number; width: number; height: number };
 }
 
-export function buildGraph(data: Topology, saved: Record<string, XY>, piTitle: string): Graph {
+export function buildGraph(data: Topology, saved: Record<string, XY>, selfTitle: string): Graph {
   const computers = new Map(data.computers.map((c) => [c.id, c]));
-  const keys = ["pi", ...data.computers.map((c) => `computer:${c.id}`)];
+  const keys = data.computers.map((c) => `computer:${c.id}`);
   const placed = (host: string, computerId?: number) => keys.includes(frameKeyOf(host, computerId));
   const grantsOf = (a: Assistant) => data.grants.filter((g) => g.agentId === a.id && computers.has(g.computerId));
   const modelOf = (a: Assistant) => data.models.find((m) => m.id === a.engineId && placed(m.host, m.computerId));
@@ -75,7 +75,7 @@ export function buildGraph(data: Topology, saved: Record<string, XY>, piTitle: s
   const cards = new Map<string, TopologyNode[]>(keys.map((key) => [key, []]));
   const heights: Record<string, number> = {};
   for (const key of keys) {
-    const offline = key !== "pi" && computers.get(Number(key.slice(9)))?.state !== "online-ready";
+    const offline = computers.get(Number(key.slice(9)))?.state !== "online-ready";
     let y = HEADER + FRAME_PAD;
     const push = (node: TopologyNode, rows: number) => {
       cards.get(key)!.push({ ...node, parentId: key, position: { x: FRAME_PAD, y }, width: CARD_W, height: cardHeight(rows) });
@@ -95,14 +95,14 @@ export function buildGraph(data: Topology, saved: Record<string, XY>, piTitle: s
   const positions = { ...defaultPositions(data, heights), ...saved };
   const frames: FrameBox[] = keys.map((key) => ({ key, ...positions[key], height: heights[key] }));
   const nodes: TopologyNode[] = keys.flatMap((key, index) => {
-    const computer = index === 0 ? undefined : data.computers[index - 1];
+    const computer = data.computers[index];
     const frame: FrameNode = {
       id: key,
       type: "frame",
       position: positions[key],
       width: FRAME_W,
       height: heights[key],
-      data: { title: computer ? computerLabel(computer) : piTitle, computerId: computer?.id ?? null, state: computer?.state, empty: cards.get(key)!.length === 0 },
+      data: { title: computerLabel(computer, selfTitle), computerId: computer.id, state: computer.state, empty: cards.get(key)!.length === 0 },
     };
     return [frame, ...cards.get(key)!];
   });
@@ -118,7 +118,7 @@ export function buildGraph(data: Topology, saved: Record<string, XY>, piTitle: s
       edges.push({ id: `uses:${a.id}`, type: "uses", source: `assistant:${a.id}`, sourceHandle: "model", target: `model:${model.id}`, targetHandle: same ? "in" : "in-right", data: { assistant: a, model } });
     }
     for (const grant of grantsOf(a)) {
-      const side = source === "pi" ? "left" : "right";
+      const side = "right";
       edges.push({ id: `operate:${a.id}:${grant.computerId}`, type: "operate", source: `assistant:${a.id}`, sourceHandle: `op-${grant.computerId}`, target: `computer:${grant.computerId}`, targetHandle: side, data: { grant, side, lane: lanes[side]++ } });
     }
   }

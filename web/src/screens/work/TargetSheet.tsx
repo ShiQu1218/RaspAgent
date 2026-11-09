@@ -60,7 +60,7 @@ export function TargetSheet({ agents, engines, models, current, onPick, onClose,
   </Sheet>;
   return <Sheet title={t.work.chooseTarget} onClose={onClose}>
     {failure && <p className="alert" role="alert">{failure}</p>}
-    {(agents.length > 1 || !assistant) && agents.length > 0 && <div className="choice-list"><ListGroup title={t.chat.whoWorks}>{agents.map((agent) => <ListRow key={agent.id} testId="agent-choice" label={agent.name} detail={agent.host === "pc" ? t.pc : t.pi} trailing={agent.id === assistant?.id ? <SelectedMark /> : undefined} onClick={() => chooseAssistant(agent)} />)}</ListGroup></div>}
+    {(agents.length > 1 || !assistant) && agents.length > 0 && <div className="choice-list"><ListGroup title={t.chat.whoWorks}>{agents.map((agent) => <ListRow key={agent.id} testId="agent-choice" label={agent.name} detail={t.pc} trailing={agent.id === assistant?.id ? <SelectedMark /> : undefined} onClick={() => chooseAssistant(agent)} />)}</ListGroup></div>}
     {offered.loading && <p className="meta" role="status">{t.chat.loadingModels}</p>}
     {offered.failed && <p className="meta">{t.chat.modelsUnavailable}</p>}
     {base && modelOption && hasOwnModels && <ModelChoices option={modelOption} value={chosen?.model ? "local" : chosen?.assistantModel?.value ?? ""} onPick={(value, name) => close({ ...base, ...(value && value !== "default" ? { assistantModel: { optionId: modelOption.id, value, name } } : {}), ...keptThinking })} />}

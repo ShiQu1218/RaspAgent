@@ -71,7 +71,7 @@ export function Agents() {
             <li className="list-row settings-stack" key={agent.id} data-testid="agent-row">
               <div>
                 <span>{agent.name}</span>
-                <p className="meta">{agent.host === "pc" ? t.pc : t.pi}</p>
+                <p className="meta">{t.pc}</p>
               </div>
               <code className="mono meta">{agent.start}</code>
               <div className="settings-actions">

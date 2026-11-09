@@ -43,3 +43,18 @@ test("settings select the wired computer and preview that computer", async ({ pa
  await page.getByRole("switch").check();await expect.poll(()=>settings.enabled).toBe(true);
  await expect(page.getByText("Check the USB cable.")).toBeVisible();expect(statusComputers.at(-1)).toBe("2");
 });
+
+test("without the capture plugin the computer shows no screen and no error", async ({ page }) => {
+ await mockHub(page, "online-ready");
+ const missing = { status: 404, json: { error: { code: "not_found", message: "Endpoint not found" } } };
+ await page.route("**/api/v1/settings/capture", route => route.fulfill(missing));
+ await page.route("**/api/v1/capture/*", route => route.fulfill(missing));
+ await page.route(/\/api\/v1\/(agents|engines|shares|ai-clients|settings\/history|update)$/, route => route.fulfill({ json: [] }));
+ await page.goto("/#/computer");
+ await expect(page.getByTestId("pc-state")).toHaveText("Computer is on");
+ await expect(page.getByRole("heading", { name: "Screen" })).toHaveCount(0);
+ await expect(page.getByRole("alert")).toHaveCount(0);
+ await page.goto("/#/settings");
+ await expect(page.getByRole("link", { name: /Language/ })).toBeVisible();
+ await expect(page.getByRole("link", { name: /Screen capture/ })).toHaveCount(0);
+});

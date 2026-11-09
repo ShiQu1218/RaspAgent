@@ -26,14 +26,13 @@ async function setupLogin(page: Page) {
   return { mock, requests, section: page.getByRole("region", { name: "Claude Code sign-in" }) };
 }
 
-for (const host of ["pc", "pi"] as const) {
-  test(`phone sign-in uses the selected ${host} host and keeps codes out of storage`, async ({ page }) => {
+for (const host of ["pc"] as const) {
+  test("phone sign-in runs on this computer and keeps codes out of storage", async ({ page }) => {
     const { mock, requests, section } = await setupLogin(page);
-    await page.getByLabel("Runs on").selectOption(host);
     await section.getByRole("button", { name: "Sign in to Claude Code" }).click();
     await expect(section.getByRole("status")).toHaveText("Preparing sign-in…");
     mock.state = "installing";
-    await expect(section.getByRole("status")).toHaveText("Installing Claude Code on the selected host…");
+    await expect(section.getByRole("status")).toHaveText("Installing Claude Code on this computer…");
     await expect(section.getByRole("button", { name: "Cancel", exact: true })).toBeEnabled();
     mock.state = "awaiting-code";
     const link = section.getByRole("link", { name: "Open official sign-in page" });
@@ -57,18 +56,14 @@ for (const host of ["pc", "pi"] as const) {
   });
 }
 
-test("changing hosts cancels the old login and uses a fresh flow", async ({ page }) => {
+test("cancelling ends the login on this computer", async ({ page }) => {
   const { mock, requests, section } = await setupLogin(page);
   await section.getByRole("button", { name: "Sign in to Claude Code" }).click();
   mock.state = "awaiting-code";
   await expect(section.getByLabel("Sign-in code")).toBeVisible();
-  await section.getByLabel("Sign-in code").fill("private-code#test-state");
-  await page.getByLabel("Runs on").selectOption("pi");
-  await expect.poll(() => requests.some((request) => request.host === "pc" && request.action === "cancel")).toBe(true);
-  await expect(section.getByLabel("Sign-in code")).toHaveCount(0);
-  await section.getByRole("button", { name: "Sign in to Claude Code" }).click();
-  await expect.poll(() => requests.some((request) => request.host === "pi" && request.action === "start")).toBe(true);
+  await expect(page.getByLabel("Runs on")).toHaveCount(0);
   await section.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect.poll(() => requests.some((request) => request.host === "pc" && request.action === "cancel")).toBe(true);
   await expect(section.getByRole("status")).toHaveText("Sign-in cancelled.");
 });
 
@@ -81,7 +76,7 @@ test("installation failures show the reason and allow retrying", async ({ page }
   await section.getByRole("button", { name: "Sign in to Claude Code" }).click();
   await expect(section.getByRole("alert")).toHaveCount(0);
   mock.state = "installing";
-  await expect(section.getByRole("status")).toHaveText("Installing Claude Code on the selected host…");
+  await expect(section.getByRole("status")).toHaveText("Installing Claude Code on this computer…");
   await section.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(section.getByRole("status")).toHaveText("Sign-in cancelled.");
 });

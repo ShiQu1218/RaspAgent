@@ -10,8 +10,9 @@ export type Strings = Messages;
 
 const CLASSES = ["read", "control", "high-risk", "engine-config"] as const;
 
-/** The same label ComputerPicker shows. */
-export function computerLabel(c: { agentUrl: string; mac: string }): string {
+/** Computer 1 is the node serving this page; others are named by hostname and MAC. */
+export function computerLabel(c: { id: number; agentUrl: string; mac: string }, self: string): string {
+  if (c.id === 1) return self;
   let host = c.agentUrl;
   try {
     host = new URL(c.agentUrl).hostname;
@@ -36,24 +37,24 @@ export function findingText(f: Finding, topology: Topology, t: Strings): string 
   const assistant = topology.assistants.find((a) => a.id === f.agentId);
   const computer = topology.computers.find((c) => c.id === f.computerId);
   if (!assistant || !computer) return "";
-  return fill(t.topology.finding, { assistant: assistant.name, computer: computerLabel(computer) });
+  return fill(t.topology.finding, { assistant: assistant.name, computer: computerLabel(computer, t.thisComputer) });
 }
 
 type Assistant = Schemas["Agent"];
 type Model = Topology["models"][number];
 
-/** Where a card should move: the Pi, or a computer id. */
-export type Place = "pi" | number;
+/** Where a card should move: a computer id. */
+export type Place = number;
 
 /** The full definition an agent PUT needs, with the topology edit applied. */
 export function agentBody(a: Assistant, change: { place?: Place; engineId?: string }) {
-  const place = change.place ?? (a.host === "pi" ? "pi" : (a.computerId ?? 0));
+  const place = change.place ?? a.computerId ?? 0;
   const engineId = change.engineId ?? a.engineId;
   return {
     name: a.name,
-    host: place === "pi" ? ("pi" as const) : ("pc" as const),
+    host: "pc" as const,
+    computerId: place,
     start: a.start,
-    ...(place === "pi" ? {} : { computerId: place }),
     ...(engineId !== undefined ? { engineId } : {}),
     ...(a.workingDir ? { workingDir: a.workingDir } : {}),
     ...(a.attachmentFolder ? { attachmentFolder: a.attachmentFolder } : {}),
@@ -64,7 +65,7 @@ export function agentBody(a: Assistant, change: { place?: Place; engineId?: stri
   };
 }
 
-/** Pi models serve every assistant; a computer's model only serves assistants on that computer. */
+/** A computer's model only serves assistants on that computer. */
 export function modelUsable(a: Assistant, m: Model): boolean {
-  return m.host === "pi" || (a.host === "pc" && m.computerId === a.computerId);
+  return a.host === "pc" && m.host === "pc" && m.computerId === a.computerId;
 }

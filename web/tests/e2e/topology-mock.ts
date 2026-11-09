@@ -24,12 +24,12 @@ export function sampleTopology(): Schemas["Topology"] {
   return {
     computers: [studio, laptop],
     assistants: [
-      { ...hermes, engineId: "e2" },
+      { ...hermes, computerId: 2, engineId: "e2" },
       { ...claude, computerId: 1, engineId: "e1" },
     ],
     models: [
       { id: "e1", name: "LM Studio", host: "pc", computerId: 1 },
-      { id: "e2", name: "Ollama", host: "pi" },
+      { id: "e2", name: "Ollama", host: "pc", computerId: 2 },
     ],
     grants: [
       { agentId: "a2", computerId: 1, policy: reviewed },
@@ -121,7 +121,7 @@ export async function mockTopology(page: Page, topology = sampleTopology()): Pro
     const request = sent(route.request().url(), route.request().postDataJSON());
     mock.enginePuts.push(request);
     const id = request.path.split("/").pop()!;
-    const body = request.body as { name: string; host: "pc" | "pi"; computerId?: number };
+    const body = request.body as { name: string; host: "pc"; computerId?: number };
     mock.topology = {
       ...mock.topology,
       models: mock.topology.models.map((m) => (m.id === id ? { id, name: body.name, host: body.host, computerId: body.computerId } : m)),

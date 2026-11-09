@@ -590,44 +590,22 @@ test.describe("chat flow", () => {
 });
 
 test.describe("setup area", () => {
-  for (const template of ["Claude Code", "Claude Code + local model"]) {
-    for (const host of ["pi", "pc"] as const) {
-      test(`${template} preserves the selected ${host} host for testing and saving`, async ({ page }) => {
-        const mock = newAgentMock({ agents: [] });
-        await setup(page, mock);
-        await page.goto("/#/settings/assistants/new");
-        const runsOn = page.getByLabel("Runs on");
-        await runsOn.selectOption("pi");
-        await runsOn.selectOption(host);
-        await page.getByRole("button", { name: template, exact: true }).click();
-        await expect(runsOn).toHaveValue(host);
-        await page.getByRole("button", { name: "Test", exact: true }).click();
-        await expect(page.getByTestId("test-result")).toBeVisible();
-        expect(mock.tested[0]).toMatchObject({ name: template, host, start: claude.start });
-        await page.getByRole("button", { name: "Save", exact: true }).click();
-        await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
-        await expect(page.getByTestId("agent-row")).toContainText(host === "pc" ? "Computer" : "Raspberry Pi");
-        expect(mock.saved[0]).toMatchObject({ name: template, host, confirmed: true });
-        await page.getByRole("button", { name: "Edit", exact: true }).click();
-        await expect(runsOn).toHaveValue(host);
-        const otherHost = host === "pi" ? "pc" : "pi";
-        await runsOn.selectOption(otherHost);
-        await page.getByRole("button", { name: "Save", exact: true }).click();
-        await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
-        await expect(page.getByTestId("agent-row")).toContainText(otherHost === "pc" ? "Computer" : "Raspberry Pi");
-        expect(mock.saved[1]).toMatchObject({ host: otherHost, confirmed: true });
-      });
-    }
+  for (const template of ["Claude Code", "Claude Code + local model", "Hermes"]) {
+    test(`${template} runs on this computer without a host choice`, async ({ page }) => {
+      const mock = newAgentMock({ agents: [] });
+      await setup(page, mock);
+      await page.goto("/#/settings/assistants/new");
+      await page.getByRole("button", { name: template, exact: true }).click();
+      await expect(page.getByLabel("Runs on")).toHaveCount(0);
+      await expect(page.getByText("Raspberry Pi")).toHaveCount(0);
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toContainText("It will run on this computer");
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(page.getByTestId("agent-row")).toContainText("This computer");
+      expect(mock.saved[0]).toMatchObject({ name: template, host: "pc", confirmed: true });
+    });
   }
-
-  test("templates keep their default host until a host is explicitly selected", async ({ page }) => {
-    await setup(page, newAgentMock({ agents: [] }));
-    await page.goto("/#/settings/assistants/new");
-    await page.getByRole("button", { name: "Hermes", exact: true }).click();
-    await expect(page.getByLabel("Runs on")).toHaveValue("pi");
-    await page.getByRole("button", { name: "Claude Code", exact: true }).click();
-    await expect(page.getByLabel("Runs on")).toHaveValue("pc");
-  });
 
   test("drawer navigation and old setup links use the new product", async ({ page }) => {
     await setup(page, newAgentMock());
@@ -679,7 +657,7 @@ test.describe("setup area", () => {
     await page.getByRole("button", { name: "Add AI assistant" }).click();
     await expect(page.getByLabel("Name", { exact: true })).toBeVisible();
     await expect(page.getByLabel("Command", { exact: true })).toBeHidden();
-    await expect(page.getByLabel("Runs on")).toBeVisible();
+    await expect(page.getByLabel("Runs on")).toHaveCount(0);
     await expect(page.getByLabel("Working folder")).toBeHidden();
     await expect(page.getByText("may act without asking")).toBeVisible();
     await expect(page.getByText("your rights")).toBeVisible();

@@ -81,7 +81,6 @@ export function Approvals() {
             title={fill(a.asks, {
               client: approval.clientName,
               operation: approval.operation,
-              target: approval.target === "pc" ? t.pc : approval.target === "pi" ? t.pi : a.hub,
             })}
             parameters={approval.params}
             note={

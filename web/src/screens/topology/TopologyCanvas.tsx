@@ -68,7 +68,7 @@ function Editor({ data, error, reload }: TopologyState) {
   const [moving, setMoving] = useState<{ key: string; frame: string } | null>(null);
   const pending = useRef<Record<string, XY>>({});
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const graph = useMemo(() => (data ? buildGraph(data, { ...data.layout, ...positions }, t.pi) : null), [data, positions, t.pi]);
+  const graph = useMemo(() => (data ? buildGraph(data, { ...data.layout, ...positions }, t.pc) : null), [data, positions, t.pc]);
   const [nodes, setNodes, onNodesChange] = useNodesState<TopologyNode>([]);
 
   useEffect(() => {
@@ -143,7 +143,7 @@ function Editor({ data, error, reload }: TopologyState) {
   };
 
   const moveCard = (key: string, frame: string) => {
-    const place: Place = frame === "pi" ? "pi" : Number(frame.slice("computer:".length));
+    const place: Place = Number(frame.slice("computer:".length));
     const assistant = assistantOf(key);
     if (assistant) {
       const computer = scopeOf(assistant.host, assistant.computerId);
@@ -154,8 +154,7 @@ function Editor({ data, error, reload }: TopologyState) {
     return run(async () => {
       const engine = (await api<Engine[]>("/engines", { computer })).find((e) => e.id === model.id);
       if (!engine) throw new ApiError("not_found", fill(t.error.failed, { code: "not_found" }));
-      const where = place === "pi" ? { host: "pi" as const } : { host: "pc" as const, computerId: place };
-      await api(`/engines/${encodeURIComponent(model.id)}`, { method: "PUT", body: { ...clean(engine), ...where, confirmed: true }, computer });
+      await api(`/engines/${encodeURIComponent(model.id)}`, { method: "PUT", body: { ...clean(engine), host: "pc", computerId: place, confirmed: true }, computer });
     });
   };
 
@@ -237,7 +236,7 @@ function Editor({ data, error, reload }: TopologyState) {
     if (link.kind === "operate") {
       const grant = data.grants.find((g) => g.agentId === a.id && g.computerId === link.computerId);
       const computer = data.computers.find((c) => c.id === link.computerId);
-      return grant && computer ? { a, grant, title: fill(s.policyTitle, { assistant: a.name, computer: computerLabel(computer) }) } : null;
+      return grant && computer ? { a, grant, title: fill(s.policyTitle, { assistant: a.name, computer: computerLabel(computer, t.thisComputer) }) } : null;
     }
     const model = data.models.find((m) => m.id === a.engineId);
     return model ? { a, model, title: fill(s.usesTitle, { assistant: a.name, model: model.name }) } : null;
@@ -298,11 +297,9 @@ function Editor({ data, error, reload }: TopologyState) {
               </Panel>
             </ReactFlow>
           </TopologyActions.Provider>
-          {(data.computers.length <= 1 || toast) && (
+          {(data.computers.length === 1 || toast) && (
             <div className="topology-overlay">
-              {toast && <Alert tone="danger">{toast}</Alert>}
-              {!toast && data.computers.length === 1 && <p className="meta">{s.oneComputer}</p>}
-              {!toast && data.computers.length === 0 && <a href="#/settings/computer">{s.pairFirst}</a>}
+              {toast ? <Alert tone="danger">{toast}</Alert> : <p className="meta">{s.oneComputer}</p>}
             </div>
           )}
         </div>
@@ -336,7 +333,7 @@ function Editor({ data, error, reload }: TopologyState) {
       {moving && (() => {
         const name = (assistantOf(moving.key) ?? modelOf(moving.key))?.name ?? "";
         const computer = data.computers.find((c) => `computer:${c.id}` === moving.frame);
-        const target = computer ? computerLabel(computer) : t.pi;
+        const target = computer ? computerLabel(computer, t.thisComputer) : "";
         const cancel = () => { setMoving(null); setNodes(graph.nodes); };
         return (
           <ConfirmDialog title={fill(s.moveTitle, { name, target })} confirmLabel={s.move} onCancel={cancel} onConfirm={() => { setMoving(null); void moveCard(moving.key, moving.frame); }}>
@@ -360,10 +357,6 @@ function Builder({ t, onAutoLayout, children }: { t: ReturnType<typeof useI18n>[
         <IconButton icon="back" label={t.engines.form.back} onClick={() => { location.hash = "#/settings"; }} />
         <h1 className="topology-bar-title">{t.settings.sections.topology}</h1>
         <div className="topology-bar-actions">
-          <Button variant="ghost" href="#/settings/computer">
-            {t.topology.addComputer}
-          </Button>
-          <span className="topology-bar-divider" aria-hidden="true" />
           <Button variant="ghost" disabled={!onAutoLayout} onClick={onAutoLayout}>
             {t.topology.autoLayout}
           </Button>
