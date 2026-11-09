@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mockHub } from "./mock";
 import { mockTopology, sampleTopology } from "./topology-mock";
 
@@ -89,5 +89,116 @@ test.describe("phone", () => {
     });
     await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Raspberry Pi"]);
     await expect(page.getByRole("link", { name: "Pair a computer first" })).toHaveAttribute("href", "#/settings/computer");
+  });
+});
+
+async function drag(page: Page, from: Locator, to: Locator) {
+  const a = (await from.boundingBox())!;
+  const b = (await to.boundingBox())!;
+  const grabY = a.y + Math.min(20, a.height / 2);
+  await page.mouse.move(a.x + a.width / 2, grabY);
+  await page.mouse.down();
+  await page.mouse.move(a.x + a.width / 2 + 10, grabY + 10, { steps: 4 });
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 });
+  await page.mouse.up();
+}
+
+test.describe("desktop", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("draws computer frames with their cards", async ({ page }) => {
+    await open(page);
+    await expect(page.locator(".react-flow")).toBeVisible();
+    await expect(page.getByTestId("topology-frame-pi")).toContainText("Raspberry Pi");
+    await expect(page.getByTestId("topology-frame-1")).toContainText("studio / aa:bb:cc:dd:ee:01");
+    await expect(page.getByTestId("topology-frame-2")).toContainText("Drag an AI assistant here");
+    await expect(page.getByTestId("card-assistant-a2")).toContainText("Hermes");
+    await expect(page.getByTestId("card-assistant-a1")).toContainText("Claude Code");
+    await expect(page.getByTestId("card-model-e1")).toContainText("LM Studio");
+    await expect(page.getByTestId("operate-label-a1-1")).toHaveText("Read · Control · High risk without approval");
+    await expect(page.getByTestId("operate-label-a2-2")).toHaveText("Read · Control · High risk needs approval");
+    await expect(page.getByTestId("topology-finding")).toContainText("Claude Code can run high-risk actions");
+    await expect(page.getByRole("link", { name: "AI assistant" })).toHaveAttribute("href", "?computer=1#/settings/assistants/new");
+    await expect(page.getByRole("link", { name: "Local model" })).toHaveAttribute("href", "?computer=1#/settings/models/new");
+  });
+
+  test("dragging an assistant to another computer moves it from its old scope", async ({ page }) => {
+    const mock = await open(page);
+    const before = mock.fetches;
+    await drag(page, page.getByTestId("card-assistant-a1"), page.getByTestId("topology-frame-2"));
+    await expect.poll(() => mock.agentPuts.length).toBe(1);
+    expect(mock.agentPuts[0]).toMatchObject({ path: "/api/v1/agents/a1", computer: null, body: { name: "Claude Code", host: "pc", computerId: 2, engineId: "e1", confirmed: true } });
+    await expect.poll(() => mock.fetches).toBeGreaterThan(before);
+    await expect(page.getByTestId("topology-frame-2").getByTestId("card-assistant-a1")).toHaveCount(0);
+    await expect(page.getByTestId("card-assistant-a1")).toBeVisible();
+  });
+
+  test("a busy assistant returns to its frame with the server message", async ({ page }) => {
+    const mock = await open(page);
+    mock.agentFailure = { status: 409, code: "assistant_busy", message: "This assistant is working. End its task first." };
+    const card = page.getByTestId("card-assistant-a1");
+    const start = (await card.boundingBox())!;
+    await drag(page, card, page.getByTestId("topology-frame-2"));
+    await expect(page.getByRole("alert")).toHaveText("This assistant is working. End its task first.");
+    await expect.poll(async () => (await card.boundingBox())!.x).toBeCloseTo(start.x, 0);
+  });
+
+  test("connecting to a May operate socket grants access and opens its policy", async ({ page }) => {
+    const mock = await open(page);
+    const before = mock.fetches;
+    await drag(page, page.getByTestId("connect-a1"), page.getByTestId("socket-2"));
+    await expect.poll(() => mock.grantPuts.length).toBe(1);
+    expect(mock.grantPuts[0]).toEqual({
+      path: "/api/v1/grants/a1/2",
+      body: { policy: { read: "allow", control: "allow", "high-risk": "approve", "engine-config": "deny" } },
+    });
+    await expect.poll(() => mock.fetches).toBeGreaterThan(before);
+    const drawer = page.getByRole("complementary", { name: "Claude Code may operate laptop / aa:bb:cc:dd:ee:02" });
+    await expect(drawer).toBeVisible();
+    await drawer.getByLabel("Run commands, shut down, delete files").selectOption("deny");
+    await drawer.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(drawer.getByRole("status")).toHaveText("Saved.");
+    await expect(page.getByTestId("operate-label-a1-2")).toHaveText("Read · Control");
+  });
+
+  test("keyboard: a link label opens its policy and Delete asks before removing", async ({ page }) => {
+    const mock = await open(page);
+    let focused = "";
+    for (let i = 0; i < 40 && !focused.startsWith("operate-label"); i++) {
+      await page.keyboard.press("Tab");
+      focused = await page.evaluate(() => document.activeElement?.getAttribute("data-testid") ?? "");
+    }
+    expect(focused).toMatch(/^operate-label-/);
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("complementary", { name: /may operate/ })).toBeVisible();
+    await page.getByTestId("operate-label-a2-2").focus();
+    await page.keyboard.press("Delete");
+    const confirm = page.getByRole("dialog", { name: "Remove link" });
+    await expect(confirm).toBeVisible();
+    expect(mock.grantDeletes).toEqual([]);
+    const before = mock.fetches;
+    await confirm.getByRole("button", { name: "Remove link" }).click();
+    await expect.poll(() => mock.grantDeletes).toEqual(["/api/v1/grants/a2/2"]);
+    await expect.poll(() => mock.fetches).toBeGreaterThan(before);
+    await expect(page.getByTestId("operate-label-a2-2")).toHaveCount(0);
+  });
+
+  test("a model on another computer cannot be connected", async ({ page }) => {
+    const mock = await open(page);
+    await drag(page, page.getByTestId("model-handle-a2"), page.getByTestId("model-target-e1"));
+    await expect(page.getByRole("alert")).toHaveText("Using a model on another computer is not supported yet.");
+    expect(mock.agentPuts).toEqual([]);
+  });
+
+  test("moving a frame saves its position", async ({ page }) => {
+    const mock = await open(page);
+    const header = page.getByTestId("topology-frame-2").locator(".topology-frame-header");
+    const box = (await header.boundingBox())!;
+    await page.mouse.move(box.x + 40, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 60, box.y + 80, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(() => mock.layoutPuts.length).toBe(1);
+    expect(Object.keys(mock.layoutPuts[0].positions)).toEqual(["computer:2"]);
   });
 });

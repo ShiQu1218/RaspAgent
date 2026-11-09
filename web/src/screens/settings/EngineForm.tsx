@@ -11,7 +11,7 @@ type Engine = components["schemas"]["Engine"];
 
 const BLANK: Definition = { name: "", host: "pc", type: "openai-api", start: "" };
 
-function clean(definition: Definition): Definition {
+export function clean(definition: Definition): Definition {
   return {
     name: definition.name,
     host: definition.host,

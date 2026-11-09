@@ -24,6 +24,9 @@ const PATHS = {
   check: "M5 12.5l4.5 4.5L19 7.5",
   image: "M4 5.5h16v13H4zM4 15l4.5-4 3.5 3 3-2.5 5 4M9 9.5h.01",
   text: "M6 6.5h12M12 6.5v11M9.5 17.5h5",
+  minus: "M5 12h14",
+  fit: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
+  grip: "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01",
 } as const;
 
 export type IconName = keyof typeof PATHS;

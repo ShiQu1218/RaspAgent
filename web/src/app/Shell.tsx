@@ -62,7 +62,8 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
 
   return (
     <div className="app">
-      {wide && (
+      {/* The topology editor is a builder screen with its own top bar and no global navigation. */}
+      {wide && route.name !== "topology" && (
         <div className="drawer-sidebar">
           <DrawerContent route={route} onNavigate={() => undefined} />
         </div>

@@ -9,6 +9,17 @@ const reviewed: Schemas["GrantPolicy"] = { read: "allow", control: "allow", "hig
 export const studio: Schemas["TopologyComputer"] = { id: 1, mac: "aa:bb:cc:dd:ee:01", agentUrl: "https://studio:8443", state: "online-ready" };
 export const laptop: Schemas["TopologyComputer"] = { id: 2, mac: "aa:bb:cc:dd:ee:02", agentUrl: "https://laptop:8443", state: "offline" };
 
+export const lmStudio: Schemas["Engine"] = {
+  id: "e1",
+  name: "LM Studio",
+  host: "pc",
+  computerId: 1,
+  type: "openai-api",
+  start: "lms server start",
+  apiBase: "http://127.0.0.1:1234/v1",
+  status: { state: "stopped" },
+};
+
 export function sampleTopology(): Schemas["Topology"] {
   return {
     computers: [studio, laptop],
@@ -30,29 +41,92 @@ export function sampleTopology(): Schemas["Topology"] {
   };
 }
 
+interface Sent {
+  path: string;
+  /** The `computer` query parameter, or null for the unscoped URL. */
+  computer: string | null;
+  body: Record<string, unknown>;
+}
+
 export interface TopologyMock {
   topology: Schemas["Topology"];
   fetches: number;
   grantPuts: { path: string; body: { policy: Schemas["GrantPolicy"] } }[];
+  grantDeletes: string[];
+  agentPuts: Sent[];
+  enginePuts: Sent[];
+  layoutPuts: { positions: Record<string, { x: number; y: number }> }[];
+  /** Answers the next agent PUT with this error instead of saving it. */
+  agentFailure: { status: number; code: string; message: string } | null;
 }
 
 export async function mockTopology(page: Page, topology = sampleTopology()): Promise<TopologyMock> {
-  const mock: TopologyMock = { topology, fetches: 0, grantPuts: [] };
+  const mock: TopologyMock = {
+    topology,
+    fetches: 0,
+    grantPuts: [],
+    grantDeletes: [],
+    agentPuts: [],
+    enginePuts: [],
+    layoutPuts: [],
+    agentFailure: null,
+  };
+  const sent = (url: string, body: unknown): Sent => {
+    const parsed = new URL(url);
+    return { path: parsed.pathname, computer: parsed.searchParams.get("computer"), body: body as Record<string, unknown> };
+  };
   await page.route("**/api/v1/topology", (route) => {
     mock.fetches++;
     return route.fulfill({ json: mock.topology });
   });
+  await page.route("**/api/v1/topology/layout", (route) => {
+    mock.layoutPuts.push(route.request().postDataJSON());
+    return route.fulfill({ status: 204 });
+  });
   await page.route("**/api/v1/grants/*/*", (route) => {
     const path = new URL(route.request().url()).pathname;
     const [agentId, computerId] = path.split("/").slice(-2);
+    const others = mock.topology.grants.filter((g) => !(g.agentId === agentId && g.computerId === Number(computerId)));
+    if (route.request().method() === "DELETE") {
+      mock.grantDeletes.push(path);
+      mock.topology = { ...mock.topology, grants: others };
+      return route.fulfill({ status: 204 });
+    }
     const body = route.request().postDataJSON() as { policy: Schemas["GrantPolicy"] };
     mock.grantPuts.push({ path, body });
     const grant = { agentId, computerId: Number(computerId), policy: body.policy };
+    const at = mock.topology.grants.findIndex((g) => g.agentId === agentId && g.computerId === grant.computerId);
+    const grants = at < 0 ? [...others, grant] : mock.topology.grants.map((g, i) => (i === at ? grant : g));
+    mock.topology = { ...mock.topology, grants };
+    return route.fulfill({ json: grant });
+  });
+  await page.route(/\/api\/v1\/agents\/[^/?]+(\?.*)?$/, (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    const request = sent(route.request().url(), route.request().postDataJSON());
+    mock.agentPuts.push(request);
+    if (mock.agentFailure) {
+      const { status, code, message } = mock.agentFailure;
+      mock.agentFailure = null;
+      return route.fulfill({ status, json: { error: { code, message } } });
+    }
+    const id = request.path.split("/").pop()!;
+    const { confirmed: _, ...definition } = request.body;
+    const saved = { ...(definition as Schemas["AgentDefinition"]), id };
+    mock.topology = { ...mock.topology, assistants: mock.topology.assistants.map((a) => (a.id === id ? saved : a)) };
+    return route.fulfill({ json: saved });
+  });
+  await page.route(/\/api\/v1\/engines(\/[^/?]+)?(\?.*)?$/, (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: [lmStudio] });
+    if (route.request().method() !== "PUT") return route.fallback();
+    const request = sent(route.request().url(), route.request().postDataJSON());
+    mock.enginePuts.push(request);
+    const id = request.path.split("/").pop()!;
+    const body = request.body as { name: string; host: "pc" | "pi"; computerId?: number };
     mock.topology = {
       ...mock.topology,
-      grants: mock.topology.grants.map((g) => (g.agentId === agentId && g.computerId === grant.computerId ? grant : g)),
+      models: mock.topology.models.map((m) => (m.id === id ? { id, name: body.name, host: body.host, computerId: body.computerId } : m)),
     };
-    return route.fulfill({ json: grant });
+    return route.fulfill({ json: { ...lmStudio, ...body, id } });
   });
   return mock;
 }

@@ -4,6 +4,7 @@ import { zhTW as t } from "../../src/i18n/zh-TW";
 import { newAgentMock, openSession, pushEvent, routeAgents } from "./agents-mock";
 import { mockEngines, mockFiles, mockMetrics, readyEngine } from "./features";
 import { mockHub } from "./mock";
+import { mockTopology } from "./topology-mock";
 
 test.use({ locale: "zh-TW" });
 for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
@@ -100,5 +101,19 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     }
     hub.pendingApprovals = 1; hub.state = "online-ready";
     await page.goto("/#/approvals"); await page.reload(); await expect(page.getByTestId("prompt-card")).toBeVisible(); await capture("needs-approval");
+  });
+}
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  test(`topology in en at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.addInitScript(() => localStorage.setItem("language", "en"));
+    await mockHub(page, "online-ready");
+    await mockTopology(page);
+    await page.goto("/#/topology");
+    await expect(page.getByTestId("topology-frame-pi")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await mkdir("test-results/screens", { recursive: true });
+    await page.screenshot({ path: `test-results/screens/topology-${viewport.width}x${viewport.height}.png`, animations: "disabled", fullPage: true });
   });
 }

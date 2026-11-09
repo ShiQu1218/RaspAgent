@@ -38,3 +38,33 @@ export function findingText(f: Finding, topology: Topology, t: Strings): string 
   if (!assistant || !computer) return "";
   return fill(t.topology.finding, { assistant: assistant.name, computer: computerLabel(computer) });
 }
+
+type Assistant = Schemas["Agent"];
+type Model = Topology["models"][number];
+
+/** Where a card should move: the Pi, or a computer id. */
+export type Place = "pi" | number;
+
+/** The full definition an agent PUT needs, with the topology edit applied. */
+export function agentBody(a: Assistant, change: { place?: Place; engineId?: string }) {
+  const place = change.place ?? (a.host === "pi" ? "pi" : (a.computerId ?? 0));
+  const engineId = change.engineId ?? a.engineId;
+  return {
+    name: a.name,
+    host: place === "pi" ? ("pi" as const) : ("pc" as const),
+    start: a.start,
+    ...(place === "pi" ? {} : { computerId: place }),
+    ...(engineId !== undefined ? { engineId } : {}),
+    ...(a.workingDir ? { workingDir: a.workingDir } : {}),
+    ...(a.attachmentFolder ? { attachmentFolder: a.attachmentFolder } : {}),
+    ...(a.reasoningParameter ? { reasoningParameter: a.reasoningParameter } : {}),
+    ...(a.localModelEnv && Object.keys(a.localModelEnv).length ? { localModelEnv: a.localModelEnv } : {}),
+    // The drag or connection itself is the owner's confirmation.
+    confirmed: true,
+  };
+}
+
+/** Pi models serve every assistant; a computer's model only serves assistants on that computer. */
+export function modelUsable(a: Assistant, m: Model): boolean {
+  return m.host === "pi" || (a.host === "pc" && m.computerId === a.computerId);
+}

@@ -21,7 +21,7 @@ interface Frame {
 }
 
 /** Only the risky phrase takes the warning colour, not the whole summary. */
-function warnPhrase(text: string, phrase: string) {
+export function warnPhrase(text: string, phrase: string) {
   const at = text.indexOf(phrase);
   if (at < 0) return text;
   return (

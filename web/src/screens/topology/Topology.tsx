@@ -3,6 +3,7 @@ import { api, ApiError } from "../../api/client";
 import { useI18n } from "../../i18n";
 import { SettingsHeader } from "../settings/SettingsHeader";
 import type { Topology as TopologyData } from "./model";
+import { TopologyCanvas } from "./TopologyCanvas";
 import { TopologyList } from "./TopologyList";
 import "./topology.css";
 
@@ -31,10 +32,25 @@ export function useTopology(): TopologyState {
   return { data, error, reload };
 }
 
-// shortcut: every width shows the read-only list until Task 3 adds the desktop editor behind matchMedia("(min-width: 900px)").
+const DESKTOP = "(min-width: 900px)";
+
+function useDesktop(): boolean {
+  const [desktop, setDesktop] = useState(() => matchMedia(DESKTOP).matches);
+  useEffect(() => {
+    const query = matchMedia(DESKTOP);
+    const onChange = () => setDesktop(query.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+  return desktop;
+}
+
+/** The editor on a desktop; a read-only list on a phone, where dragging is rarely the job. */
 export function Topology() {
   const { t } = useI18n();
   const state = useTopology();
+  const desktop = useDesktop();
+  if (desktop) return <TopologyCanvas {...state} />;
   return (
     <>
       <SettingsHeader title={t.settings.sections.topology} />

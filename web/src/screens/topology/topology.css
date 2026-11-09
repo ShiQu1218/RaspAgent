@@ -44,3 +44,412 @@
   border-radius: var(--radius-card);
   background: var(--surface);
 }
+
+/* Desktop builder */
+.topology-builder {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  padding: 0 var(--space-2) var(--space-2);
+  gap: var(--space-3);
+}
+
+.topology-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 44px;
+  flex: none;
+}
+
+.topology-bar-title {
+  flex: 1;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.topology-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.topology-bar-actions .btn {
+  min-height: 36px;
+  font-size: var(--text-sm);
+}
+
+.topology-bar-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--line);
+}
+
+.topology-finding {
+  flex: none;
+}
+
+.topology-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  gap: var(--space-3);
+}
+
+.topology-palette {
+  flex: none;
+  width: 232px;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sheet);
+  background: var(--bg);
+  overflow-y: auto;
+}
+
+.topology-palette-title {
+  margin: 0 0 var(--space-1);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.topology-palette-title:not(:first-child) {
+  margin-top: var(--space-5);
+}
+
+.topology-palette-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: 0 var(--space-2);
+  margin: 0 calc(-1 * var(--space-2));
+  border-radius: var(--radius-control);
+  color: var(--text);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+
+.topology-palette-item:hover {
+  background: var(--raised);
+}
+
+.topology-palette-item > :first-child:not(svg) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topology-palette-item > svg {
+  color: var(--muted);
+}
+
+.topology-palette-item[draggable] {
+  cursor: grab;
+}
+
+.topology-canvas {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sheet);
+  background: var(--inset);
+  overflow: hidden;
+}
+
+.topology-skeleton-frame {
+  position: absolute;
+  inset: var(--space-6) auto auto var(--space-6);
+  width: 304px;
+  height: 240px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sheet);
+  background: var(--bg);
+}
+
+.topology-overlay {
+  position: absolute;
+  top: var(--space-4);
+  left: var(--space-4);
+  z-index: 5;
+  max-width: 420px;
+}
+
+.topology-overlay .meta {
+  margin: 0;
+}
+
+.topology-drawer {
+  flex: none;
+  width: 320px;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sheet);
+  background: var(--surface);
+  overflow-y: auto;
+}
+
+.topology-drawer > * + * {
+  margin-top: var(--space-4);
+}
+
+.topology-drawer-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.topology-drawer-title {
+  flex: 1;
+  margin: 10px 0 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* React Flow: only the base layout stylesheet is loaded; everything visible is ours. */
+.topology-canvas .react-flow {
+  --xy-background-color: transparent;
+  --xy-edge-stroke: var(--muted);
+  --xy-edge-stroke-width: 1;
+  --xy-edge-stroke-selected: var(--accent-text);
+  --xy-connectionline-stroke: var(--muted);
+  --xy-connectionline-stroke-width: 1;
+  --xy-handle-background-color: var(--inset);
+  --xy-selection-background-color: transparent;
+  --xy-selection-border: 1px solid var(--line);
+  background: transparent;
+  font-family: var(--sans);
+}
+
+.topology-canvas .react-flow__node:focus-visible {
+  outline: none;
+}
+
+.topology-canvas .react-flow__node:focus-visible > *,
+.topology-canvas .react-flow__node.selected > * {
+  outline: 1px solid var(--accent-text);
+  outline-offset: -1px;
+}
+
+.topology-canvas .react-flow__edge:focus-visible {
+  outline: none;
+}
+
+.topology-canvas .react-flow__edge:focus-visible .react-flow__edge-path {
+  stroke: var(--accent-text);
+}
+
+.topology-canvas .react-flow__panel.topology-zoom {
+  display: flex;
+  margin: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--bg);
+}
+
+.topology-zoom .icon-btn {
+  width: 36px;
+  height: 36px;
+}
+
+.topology-frame-node {
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sheet);
+  background: var(--bg);
+}
+
+.topology-frame-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 44px;
+  padding: 0 var(--space-4);
+  font-size: var(--text-md);
+  font-weight: 600;
+  cursor: grab;
+}
+
+.topology-frame-header .mono {
+  font-size: var(--text-sm);
+}
+
+.topology-frame-node[data-offline] .topology-frame-header > span:not(.status-dot),
+.topology-frame-node[data-offline] .topology-slot,
+.topology-card[data-offline] {
+  opacity: 0.6;
+}
+
+.topology-slot {
+  display: grid;
+  place-items: center;
+  height: 88px;
+  margin: var(--space-3);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-card);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.topology-card {
+  width: 100%;
+  height: 100%;
+  padding: var(--space-3) var(--space-3) var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  cursor: grab;
+}
+
+.topology-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  height: 28px;
+  margin-bottom: var(--space-2);
+}
+
+.topology-card-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topology-card-kind {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.topology-rows {
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+
+.topology-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 32px;
+  font-size: var(--text-sm);
+}
+
+.topology-row + .topology-row {
+  border-top: 1px solid var(--line);
+}
+
+.topology-row dt {
+  flex: none;
+  color: var(--muted);
+}
+
+.topology-row dd {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topology-row dd.mono {
+  font-size: var(--text-xs);
+}
+
+.topology-row-link {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+}
+
+.topology-canvas .react-flow__handle {
+  width: 7px;
+  height: 7px;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--muted);
+  border-radius: 50%;
+  background: var(--inset);
+}
+
+.topology-card .react-flow__handle-left {
+  left: -12px;
+}
+
+.topology-card .react-flow__handle-right {
+  right: -12px;
+}
+
+.topology-canvas .react-flow__handle.topology-port-fixed {
+  visibility: hidden;
+}
+
+.topology-canvas .react-flow__handle.topology-socket {
+  top: 22px;
+  width: 10px;
+  height: 10px;
+}
+
+.topology-canvas .react-flow__handle:hover,
+.topology-canvas .react-flow__handle.connectingto.valid {
+  border-color: var(--text);
+}
+
+.topology-canvas .react-flow__handle.connectingto:not(.valid) {
+  cursor: not-allowed;
+}
+
+.topology-link-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 1px var(--space-1);
+  border: 0;
+  border-radius: 4px;
+  background: var(--inset);
+  color: var(--muted);
+  font: 400 var(--text-xs) / 1.5 var(--sans);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: all;
+}
+
+.topology-link-label:hover {
+  color: var(--text);
+}
+
+.topology-link-label[data-selected] {
+  color: var(--text);
+  outline: 1px solid var(--accent-text);
+}
+
+/* Edges between nested nodes are lifted above the frames; the labels must sit above those edges. */
+.topology-canvas .react-flow__edgelabel-renderer {
+  z-index: 1001;
+}
+
+.topology-canvas .react-flow__handle.topology-port-quiet {
+  opacity: 0;
+}
