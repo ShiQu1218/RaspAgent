@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -18,6 +19,15 @@ func TestMetricsResponseValidation(t *testing.T) {
 		{`{"CPU":150,"Memory":{"Used":5,"Total":10}}`, false},
 		{`{"CPU":25,"Memory":{"Used":11,"Total":10}}`, false},
 		{`{"CPU":25,"Memory":{"Used":5,"Total":10}} {}`, false},
+		{`{"CPU":25,"Memory":{"Used":5,"Total":10},"Apps":[{"Name":"chrome.exe","Processes":2,"CPUPercent":37,"MemoryBytes":1610612736,"GPUPercent":12}]}`, true},
+		{`{"CPU":25,"Memory":{"Used":5,"Total":10},"Apps":[{"Name":"chrome.exe","Processes":2,"CPUPercent":37,"MemoryBytes":1610612736}]}`, true},
+		{`{"CPU":25,"Memory":{"Used":5,"Total":10},"Apps":[` + strings.Repeat(`{"Name":"a.exe","Processes":1,"CPUPercent":1,"MemoryBytes":1},`, 10) + `{"Name":"a.exe","Processes":1,"CPUPercent":1,"MemoryBytes":1}]}`, false},
+		{`{"CPU":25,"Memory":{"Used":5,"Total":10},"Apps":[{"Name":"","Processes":1,"CPUPercent":1,"MemoryBytes":1}]}`, false},
+		{`{"CPU":25,"Memory":{"Used":5,"Total":10},"Apps":[{"Name":"` + strings.Repeat("x", 261) + `","Processes":1,"CPUPercent":1,"MemoryBytes":1}]}`, false},
+		{`{"CPU":25,"Memory":{"Used":5,"Total":10},"Apps":[{"Name":"a.exe","Processes":0,"CPUPercent":1,"MemoryBytes":1}]}`, false},
+		{`{"CPU":25,"Memory":{"Used":5,"Total":10},"Apps":[{"Name":"a.exe","Processes":1,"CPUPercent":-1,"MemoryBytes":1}]}`, false},
+		{`{"CPU":25,"Memory":{"Used":5,"Total":10},"Apps":[{"Name":"a.exe","Processes":1,"CPUPercent":101,"MemoryBytes":1}]}`, false},
+		{`{"CPU":25,"Memory":{"Used":5,"Total":10},"Apps":[{"Name":"a.exe","Processes":1,"CPUPercent":1,"MemoryBytes":1,"GPUPercent":101}]}`, false},
 	} {
 		t.Run(tc.body, func(t *testing.T) {
 			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

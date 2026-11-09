@@ -85,5 +85,16 @@ func (c *Client) Metrics(ctx context.Context) (metrics.Snapshot, error) {
 	if *snapshot.CPU < 0 || *snapshot.CPU > 100 || snapshot.Memory.Used > snapshot.Memory.Total {
 		return snapshot, fmt.Errorf("invalid Agent CPU or memory metrics")
 	}
+	if len(snapshot.Apps) > 10 {
+		return snapshot, fmt.Errorf("too many Agent process metrics")
+	}
+	for _, app := range snapshot.Apps {
+		if app.Name == "" || len(app.Name) > 260 || app.Processes < 1 || app.CPUPercent < 0 || app.CPUPercent > 100 {
+			return snapshot, fmt.Errorf("invalid Agent process metrics")
+		}
+		if app.GPUPercent != nil && (*app.GPUPercent < 0 || *app.GPUPercent > 100) {
+			return snapshot, fmt.Errorf("invalid Agent process metrics")
+		}
+	}
 	return snapshot, nil
 }

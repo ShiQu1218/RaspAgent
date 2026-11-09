@@ -119,7 +119,7 @@ paths:
     get:
       operationId: streamMetrics
       x-op-class: read
-      description: Server-sent events about every 2 seconds. Each `metrics` event carries a MetricsSnapshot.
+      description: Server-sent events about every second. Each `metrics` event carries a MetricsSnapshot.
       responses:
         "200":
           description: Event stream
@@ -1240,6 +1240,17 @@ components:
               mount: { type: string }
               usedBytes: { type: integer, format: int64 }
               totalBytes: { type: integer, format: int64 }
+        apps:
+          type: array
+          items:
+            type: object
+            required: [name, processes, cpuPercent, memoryBytes, gpuPercent]
+            properties:
+              name: { type: string }
+              processes: { type: integer }
+              cpuPercent: { type: number }
+              memoryBytes: { type: integer, format: int64 }
+              gpuPercent: { type: number, nullable: true }
         gpu:
           type: object
           nullable: true

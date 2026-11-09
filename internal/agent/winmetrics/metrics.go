@@ -5,6 +5,7 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
+	"log"
 	"math"
 	"os/exec"
 	"strconv"
@@ -74,6 +75,12 @@ func Collect(ctx context.Context) (metrics.Snapshot, error) {
 	s, err := metrics.Collect(ctx)
 	if err != nil {
 		return s, err
+	}
+	apps, err := collectApps(ctx)
+	if err != nil {
+		log.Printf("Collect app metrics: %v", err)
+	} else {
+		s.Apps = apps
 	}
 	s.GPU, err = collectGPU(ctx, func(ctx context.Context) ([]byte, error) {
 		return exec.CommandContext(ctx, "nvidia-smi", "--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw", "--format=csv,noheader,nounits").Output()

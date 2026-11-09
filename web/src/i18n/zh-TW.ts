@@ -57,7 +57,7 @@ export const zhTW: Messages = {
   pcOffFirst: "請先開機。",
   save: "儲存",
   computer: { actions: "電腦操作", pairing: "連接電腦", since: "已維持此狀態 {elapsed}" },
-  metrics: { cpu: "CPU", memory: "記憶體", gpu: "GPU", notSupported: "不支援", stale: "這些數據已過期。" },
+  metrics: { cpu: "CPU", memory: "記憶體", gpu: "GPU", apps: "應用程式（依 CPU 排序）", processes: "{count} 個程序", notSupported: "不支援", stale: "這些數據已過期。" },
   engines: {
     title: "本機模型",
     add: "新增本機模型",

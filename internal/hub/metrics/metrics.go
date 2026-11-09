@@ -32,12 +32,20 @@ type GPU struct {
 	TempC          *float64 `json:"tempC"`
 	PowerWatts     *float64 `json:"powerWatts"`
 }
+type App struct {
+	Name        string   `json:"name"`
+	Processes   int      `json:"processes"`
+	CPUPercent  float64  `json:"cpuPercent"`
+	MemoryBytes uint64   `json:"memoryBytes"`
+	GPUPercent  *float64 `json:"gpuPercent"` // nil when per-process GPU data is unavailable
+}
 type Snapshot struct {
 	CPU       *float64
 	Memory    *Memory
 	Disks     []Disk
 	Network   *Network
 	GPU       *GPU
+	Apps      []App
 	CPUTemp   *float64
 	PiTemp    *float64
 	Throttled *uint32
@@ -71,7 +79,11 @@ func hostJSON(s Snapshot, rx, tx *float64) any {
 	if disks == nil {
 		disks = []Disk{}
 	}
-	return map[string]any{"cpuPercent": s.CPU, "cpuTempC": temp, "memoryUsedBytes": used, "memoryTotalBytes": total, "disks": disks, "netRxBytesPerSec": rx, "netTxBytesPerSec": tx, "gpu": s.GPU, "throttled": throttled}
+	apps := s.Apps
+	if apps == nil {
+		apps = []App{}
+	}
+	return map[string]any{"cpuPercent": s.CPU, "cpuTempC": temp, "memoryUsedBytes": used, "memoryTotalBytes": total, "disks": disks, "apps": apps, "netRxBytesPerSec": rx, "netTxBytesPerSec": tx, "gpu": s.GPU, "throttled": throttled}
 }
 
 func Collect(ctx context.Context) (Snapshot, error) {
@@ -145,6 +157,12 @@ func Rates(previous, current Snapshot, elapsed time.Duration) (*float64, *float6
 	return new(float64(c.Received-p.Received) / elapsed.Seconds()), new(float64(c.Sent-p.Sent) / elapsed.Seconds())
 }
 
+const (
+	// The hub pushes fresh metrics about every second, so collection must stay clearly shorter than the interval.
+	refreshInterval   = time.Second
+	collectionTimeout = 900 * time.Millisecond
+)
+
 type Broker struct {
 	mu      sync.Mutex
 	viewers map[chan Event]struct{}
@@ -191,13 +209,13 @@ func (b *Broker) Unsubscribe(ch <-chan Event) {
 }
 func (b *Broker) run(ctx context.Context, done chan struct{}) {
 	defer close(done)
-	ticker := time.NewTicker(2 * time.Second)
+	ticker := time.NewTicker(refreshInterval)
 	defer ticker.Stop()
 	for {
 		if ctx.Err() != nil {
 			return
 		}
-		limited, cancel := context.WithTimeout(ctx, 1800*time.Millisecond)
+		limited, cancel := context.WithTimeout(ctx, collectionTimeout)
 		e := b.collect(limited)
 		cancel()
 		b.mu.Lock()

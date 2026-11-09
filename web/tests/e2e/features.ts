@@ -13,6 +13,7 @@ export const emptyHost: Schemas["HostMetrics"] = {
   netTxBytesPerSec: 1024,
   throttled: null,
   disks: [{ mount: "C:", usedBytes: 500 * 1024 ** 3, totalBytes: 2000 * 1024 ** 3 }],
+  apps: [],
   gpu: null,
 };
 

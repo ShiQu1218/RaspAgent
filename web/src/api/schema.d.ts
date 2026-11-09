@@ -145,7 +145,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Server-sent events about every 2 seconds. Each `metrics` event carries a MetricsSnapshot. */
+        /** @description Server-sent events about every second. Each `metrics` event carries a MetricsSnapshot. */
         get: operations["streamMetrics"];
         put?: never;
         post?: never;
@@ -1103,6 +1103,14 @@ export interface components {
                 usedBytes: number;
                 /** Format: int64 */
                 totalBytes: number;
+            }[];
+            apps?: {
+                name: string;
+                processes: number;
+                cpuPercent: number;
+                /** Format: int64 */
+                memoryBytes: number;
+                gpuPercent: number | null;
             }[];
             gpu?: {
                 name?: string;
