@@ -53,7 +53,7 @@ func (p *linuxPort) Close() error {
 }
 
 func openPort(path string) (Port, error) {
-	fd, err := unix.Open(path, unix.O_RDWR|unix.O_NOCTTY, 0)
+	fd, err := unix.Open(path, unix.O_RDWR|unix.O_NOCTTY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, err
 	}
