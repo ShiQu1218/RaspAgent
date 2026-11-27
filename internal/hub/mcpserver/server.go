@@ -29,7 +29,7 @@ func New(d Deps) http.Handler {
 		case "command_run":
 			description = "Run a command on the Windows PC (target pc, PowerShell) or Raspberry Pi (target pi, shell). PC commands require a reachable Windows Agent and signed-in user. Commands follow the stored client policy and may wait for approval on the website."
 		case "pc_wake":
-			description = "Send a Wake-on-LAN packet to power on the PC and return immediately. To enter BIOS, do NOT wait for system_status pc.state (it only tracks the Windows Agent and stays waking/wake-timeout in BIOS); instead wait 2-4 seconds, send repeated BIOS keys (e.g. Delete or F2) via hid_key, and verify with screen_capture or hidState."
+			description = "Send a Wake-on-LAN packet to power on the PC and return immediately. To enter BIOS, do NOT wait for system_status pc.state (it only tracks Windows). Call hid_key with repeated Delete/F2 steps (up to 32 steps)—while pc.state is waking, hid_key and screen_capture automatically wait up to 20s for POST USB and HDMI to come up. If either still reports not ready, retry after a few seconds."
 		case "system_status":
 			description = "Return Windows Agent reachability (pc.state) and, when enabled, CH9329 USB-HID state (hidState). Note: pc.state only tracks the Windows Agent, NOT physical PC power; during BIOS or pre-Windows boot pc.state stays waking/offline/wake-timeout even while the PC is powered on (hidState=='ready' or screen_capture confirms physical power)."
 		case "screen_capture":

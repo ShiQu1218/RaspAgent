@@ -18,6 +18,7 @@ import (
 	"github.com/ShiQu1218/RaspAgent/internal/agentproto"
 	"github.com/ShiQu1218/RaspAgent/internal/api"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/agentclient"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/capture"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/enginehost"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/engines"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/hid"
@@ -158,20 +159,54 @@ func (e *mcpExecutor) execute(ctx context.Context, r ops.Request) (any, error) {
 		if err := json.Unmarshal(raw, &payload); err != nil {
 			return nil, hid.ErrInvalidInput
 		}
-		if err := h.service.Key(ctx, payload.Steps); err != nil {
+		err = h.service.Key(ctx, payload.Steps)
+		// During cold boot (pc.state == waking), USB HID may take 5-20s to enumerate during POST.
+		if (errors.Is(err, hid.ErrNoResponse) || errors.Is(err, hid.ErrDisconnected)) && e.deps.Power != nil && e.deps.Power.Status().State == api.Waking {
+			deadline := time.Now().Add(20 * time.Second)
+			for time.Now().Before(deadline) {
+				select {
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				case <-time.After(300 * time.Millisecond):
+				}
+				err = h.service.Key(ctx, payload.Steps)
+				if !errors.Is(err, hid.ErrNoResponse) && !errors.Is(err, hid.ErrDisconnected) {
+					break
+				}
+			}
+		}
+		if err != nil {
 			return nil, err
 		}
 		return map[string]any{"ok": true}, nil
 	case "screen_capture":
 		c := e.deps.capture
-		c.mu.RLock()
-		defer c.mu.RUnlock()
-		frame, err := c.frame(ctx, computerID(e.deps))
+		captureOnce := func() (capture.Result, error) {
+			c.mu.RLock()
+			defer c.mu.RUnlock()
+			return c.frame(ctx, computerID(e.deps))
+		}
+		frame, err := captureOnce()
+		// During cold boot (pc.state == waking), GPU HDMI output may take 5-20s to appear.
+		if err == nil && frame.State == "no_signal" && e.deps.Power != nil && e.deps.Power.Status().State == api.Waking {
+			deadline := time.Now().Add(20 * time.Second)
+			for time.Now().Before(deadline) {
+				select {
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				case <-time.After(500 * time.Millisecond):
+				}
+				frame, err = captureOnce()
+				if err != nil || frame.State != "no_signal" {
+					break
+				}
+			}
+		}
 		if err != nil {
 			return nil, errors.New("Screen capture refused: " + frame.State)
 		}
 		if frame.State == "no_signal" {
-			return nil, errors.New("The PC has no HDMI output; check the HDMI cable and PC power")
+			return nil, errors.New("The PC has no HDMI output yet; during boot HDMI can take 10-20s—retry screen_capture in a few seconds")
 		}
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.ImageContent{Data: frame.JPEG, MIMEType: "image/jpeg"}}}, nil
 	case "system_status":
