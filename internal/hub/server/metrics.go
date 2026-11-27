@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ShiQu1218/RaspAgent/internal/api"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/agentclient"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/metrics"
@@ -21,7 +22,7 @@ func registerMetrics(mux *http.ServeMux, deps Deps, runner *ops.Runner) {
 	var base, token string
 	var agent *agentclient.Client
 	history := metrics.NewHistory(360, 10*time.Second)
-	broker := metrics.NewBroker(func(ctx context.Context) metrics.Event {
+	collect := func(ctx context.Context) metrics.Event {
 		mu.Lock()
 		defer mu.Unlock()
 		now := time.Now().UTC()
@@ -51,7 +52,31 @@ func registerMetrics(mux *http.ServeMux, deps Deps, runner *ops.Runner) {
 			}
 		}
 		return event
-	})
+	}
+	broker := metrics.NewBroker(collect)
+	if deps.Power != nil {
+		ch := deps.Power.Subscribe()
+		go func() {
+			defer deps.Power.Unsubscribe(ch)
+			ticker := time.NewTicker(30 * time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case _, ok := <-ch:
+					if !ok {
+						return
+					}
+				case <-ticker.C:
+					st := deps.Power.Status().State
+					if st == api.OnlineReady || st == api.OnlineNoSession {
+						ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+						collect(ctx)
+						cancel()
+					}
+				}
+			}
+		}()
+	}
 	mux.HandleFunc("GET /api/v1/metrics/history", func(w http.ResponseWriter, r *http.Request) {
 		login, _ := identity.HumanFrom(r.Context())
 		_, err := runner.Run(r.Context(), ops.Request{Actor: ops.Actor{Kind: "human", ID: login}, Op: "metrics_get", Class: ops.Read, Target: "hub"}, func(context.Context) (any, error) { return nil, nil })

@@ -156,11 +156,11 @@ func TestHubStartupRevokesOrphanSessionMCPClientsAndHonorsFlag(t *testing.T) {
 	}
 	approvals := ops.NewApprovals(s)
 	policy := ops.NewPolicyDecider(s, approvals)
-	if _, _, err := policy.CreateClient(ctx, "Claude Code on Pi"); err != nil {
+	if _, _, err := policy.CreateEphemeralClient(ctx, "Hermes"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := policy.CreateClient(ctx, "Session: Hermes"); err != nil {
-		t.Fatal(err)
+	if _, _, err := policy.CreateClient(ctx, "Session: user-attempt"); err == nil {
+		t.Fatal("expected reserved Session: prefix to be rejected for permanent clients")
 	}
 	if _, _, err := policy.CreateClient(ctx, "My Permanent External Client"); err != nil {
 		t.Fatal(err)

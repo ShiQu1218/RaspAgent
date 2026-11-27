@@ -47,10 +47,31 @@ type PolicyDecider struct {
 func NewPolicyDecider(s *store.Store, a *Approvals) *PolicyDecider {
 	return &PolicyDecider{store: s, approvals: a}
 }
+func isReservedEphemeralName(name string) bool {
+	trimmed := strings.TrimSpace(name)
+	return trimmed == "Claude Code on Pi" || strings.HasPrefix(trimmed, "Session: ")
+}
+
 func (p *PolicyDecider) CreateClient(ctx context.Context, name string) (Client, string, error) {
-	if strings.TrimSpace(name) == "" || utf8.RuneCountInString(name) > 64 {
+	if strings.TrimSpace(name) == "" || utf8.RuneCountInString(name) > 64 || isReservedEphemeralName(name) {
 		return Client{}, "", ErrInvalidClient
 	}
+	return p.createClient(ctx, name)
+}
+
+func (p *PolicyDecider) CreateEphemeralClient(ctx context.Context, label string) (Client, string, error) {
+	name := "Session: " + strings.TrimSpace(label)
+	if name == "Session: " || name == "Session:" {
+		name = "Session: Pi Assistant"
+	}
+	runes := []rune(name)
+	if len(runes) > 64 {
+		name = string(runes[:64])
+	}
+	return p.createClient(ctx, name)
+}
+
+func (p *PolicyDecider) createClient(ctx context.Context, name string) (Client, string, error) {
 	var secret [32]byte
 	if _, err := rand.Read(secret[:]); err != nil {
 		return Client{}, "", err

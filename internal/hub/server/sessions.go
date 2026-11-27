@@ -67,11 +67,7 @@ func registerSessions(mux *http.ServeMux, deps Deps, runner *ops.Runner, a *engi
 		if !enabled {
 			return nil, nil, nil
 		}
-		name := "Session: " + strings.TrimSpace(d.Name)
-		if name == "Session:" {
-			name = "Session: Pi Assistant"
-		}
-		client, token, err := deps.Policy.CreateClient(ctx, name)
+		client, token, err := deps.Policy.CreateEphemeralClient(ctx, d.Name)
 		if err != nil {
 			return nil, nil, err
 		}

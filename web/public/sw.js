@@ -16,16 +16,18 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const target = (event.notification.data && event.notification.data.url) || "#/";
+  const raw = (event.notification.data && event.notification.data.url) || "#/";
+  const targetUrl = new URL("/" + String(raw).replace(/^\/+/, ""), self.registration.scope).href;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
         if ("focus" in client) {
-          client.navigate(target);
-          return client.focus();
+          return Promise.resolve("navigate" in client ? client.navigate(targetUrl).catch(() => {}) : undefined).then(() =>
+            client.focus(),
+          );
         }
       }
-      if (self.clients.openWindow) return self.clients.openWindow("/" + target);
+      if (self.clients.openWindow) return self.clients.openWindow(targetUrl);
     }),
   );
 });
