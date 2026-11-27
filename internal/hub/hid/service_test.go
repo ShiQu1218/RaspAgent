@@ -204,15 +204,18 @@ func TestServiceMouseClickSendsMoveDownUp(t *testing.T) {
 	if err := svc.Mouse(context.Background(), MouseAction{Action: "click", Button: "left", X: 0.5, Y: 0.5}); err != nil {
 		t.Fatalf("mouse click failed: %v", err)
 	}
-	var mouseFrames [][]byte
+	var absFrames, relFrames [][]byte
 	for _, f := range port.written {
 		if f[3] == cmdSendAbsM {
-			mouseFrames = append(mouseFrames, f)
+			absFrames = append(absFrames, f)
+		}
+		if f[3] == cmdSendRelM {
+			relFrames = append(relFrames, f)
 		}
 	}
-	// Expect move (btn=0), down (btn=1), up (btn=0).
-	if len(mouseFrames) != 3 || mouseFrames[0][6] != 0 || mouseFrames[1][6] != mouseLeft || mouseFrames[2][6] != 0 {
-		t.Fatalf("unexpected mouse frames: %x", mouseFrames)
+	// Expect absolute move (btn=0), then relative button down (btn=1) and up (btn=0).
+	if len(absFrames) != 1 || absFrames[0][6] != 0 || len(relFrames) != 2 || relFrames[0][6] != mouseLeft || relFrames[1][6] != 0 {
+		t.Fatalf("unexpected mouse frames: abs=%x rel=%x", absFrames, relFrames)
 	}
 }
 
@@ -337,7 +340,7 @@ func TestServiceIOErrorClosesAndReopens(t *testing.T) {
 		if f[3] == cmdSendKB && len(f) >= 13 && f[5] == 0 && f[7] == 0 {
 			sawKBZero = true
 		}
-		if f[3] == cmdSendAbsM && len(f) >= 12 && f[6] == 0 {
+		if f[3] == cmdSendRelM && len(f) >= 10 && f[6] == 0 {
 			sawMouseZero = true
 		}
 	}

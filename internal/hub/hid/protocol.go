@@ -15,6 +15,7 @@ const (
 	cmdGetInfo  byte = 0x01
 	cmdSendKB   byte = 0x02
 	cmdSendAbsM byte = 0x04
+	cmdSendRelM byte = 0x05
 
 	modCtrl  byte = 0x01
 	modShift byte = 0x02
@@ -361,6 +362,19 @@ func encodeAbsMouse(button byte, x, y float64, wheel int) [7]byte {
 		byte(cy >> 8),
 		byte(int8(wheel)),
 	}
+}
+
+func encodeRelMouse(button byte, dx, dy, wheel int) [5]byte {
+	clamp := func(v int) byte {
+		if v > 127 {
+			v = 127
+		}
+		if v < -127 {
+			v = -127
+		}
+		return byte(int8(v))
+	}
+	return [5]byte{0x01, button, clamp(dx), clamp(dy), clamp(wheel)}
 }
 
 func mouseButtonMask(button string) (byte, error) {
