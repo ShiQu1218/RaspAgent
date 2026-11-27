@@ -126,7 +126,7 @@ REST 與 SSE 可加上 `?computer=<id>`；`GET /api/v1/computers` 列出配對�
 
 ### HDMI screen capture
 
-Screen capture is available in **Settings > Screen capture** and is off by default. An HDMI capture card on the Pi lets the website and authorized external AI MCP clients view the selected PC's screen even when its Agent is offline. All visible private content is exposed when enabled. Replug the GC553 or reboot after the installer configures ffmpeg and USB quirks. See [troubleshooting](docs/troubleshooting.md#hdmi-capture-states) and [security](docs/security.md#hdmi-screen-capture). Website-started ACP agents do not automatically receive MCP tools.
+在「設定 → 畫面擷取」可啟用 HDMI 擷取（預設關閉），即使電腦 Agent 未連線也能檢視電腦畫面並開放給已授權的 AI MCP 用戶端。開啟後會暴露螢幕上所有內容；安裝程式設定 ffmpeg 與 USB quirk 後請重插 GC553 或重開機。詳見[疑難排解](docs/troubleshooting.md#hdmi-capture-states)與[安全說明](docs/security.md#hdmi-screen-capture)。Pi 端啟用 RaspAgent 工具的 ACP 助手（Pi 上 Claude Code 預設開啟）會取得暫時性 MCP 工作階段憑證（套用預設政策，`control` 免核准、`high-risk` 需核准）；電腦端助手不會自動取得。
 
 ### CH9329 USB 鍵盤與滑鼠控制
 

@@ -126,7 +126,7 @@ REST/SSE requests accept `?computer=<id>`; `GET /api/v1/computers` lists paired 
 
 ### HDMI screen capture
 
-With an HDMI capture card attached to the Pi, enable **Settings > Screen capture** to view the selected PC's screen, including while the PC Agent is offline. Capture is off by default and exposes all screen content to this website and authorized external AI MCP clients (`screen_capture`, class `control`). The Pi installer includes ffmpeg and GC553 USB configuration; replug the card or reboot afterward. See [troubleshooting](docs/troubleshooting.md#hdmi-capture-states) and [security](docs/security.md#hdmi-screen-capture). Website-started ACP agents do not automatically receive MCP tools.
+With an HDMI capture card attached to the Pi, enable **Settings > Screen capture** to view the selected PC's screen, including while the PC Agent is offline. Capture is off by default and exposes all screen content to this website and authorized AI MCP clients (`screen_capture`, class `control`). The Pi installer includes ffmpeg and GC553 USB configuration; replug the card or reboot afterward. See [troubleshooting](docs/troubleshooting.md#hdmi-capture-states) and [security](docs/security.md#hdmi-screen-capture). Pi-hosted ACP agents with RaspAgent tools enabled (default for Claude Code on Pi) receive a temporary per-session MCP client (`DefaultPolicy`); PC-hosted agents do not.
 
 ### CH9329 USB keyboard and mouse control
 

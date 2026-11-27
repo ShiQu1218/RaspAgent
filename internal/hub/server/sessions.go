@@ -57,11 +57,21 @@ func registerSessions(mux *http.ServeMux, deps Deps, runner *ops.Runner, a *engi
 	manager := sessions.New(agents.Repository{DB: deps.Store.DB}, a.repo, models, resolve)
 	manager.SetHistory(work.Repository{DB: deps.Store.DB, Computer: computerID(deps)})
 	manager.SetMCP(func(ctx context.Context, d agents.Definition) ([]acp.MCPServer, func() error, error) {
-		if d.Host != "pi" || !strings.Contains(d.Start, "@agentclientprotocol/claude-agent-acp") {
+		if d.Host != "pi" {
 			return nil, nil, nil
 		}
-		// shortcut: a Hub crash can leave a client row; revoke leftover clients in Settings until persistent task recovery exists.
-		client, token, err := deps.Policy.CreateClient(ctx, "Claude Code on Pi")
+		enabled := strings.Contains(d.Start, "@agentclientprotocol/claude-agent-acp")
+		if d.MCPTools != nil {
+			enabled = *d.MCPTools
+		}
+		if !enabled {
+			return nil, nil, nil
+		}
+		name := "Session: " + strings.TrimSpace(d.Name)
+		if name == "Session:" {
+			name = "Session: Pi Assistant"
+		}
+		client, token, err := deps.Policy.CreateClient(ctx, name)
 		if err != nil {
 			return nil, nil, err
 		}

@@ -73,7 +73,7 @@ func New(deps Deps) http.Handler {
 	runner := ops.NewRunner(deps.Store, policy)
 	var startupErr error
 	if deps.Store != nil {
-		startupErr = approvals.DenyAllPending()
+		startupErr = errors.Join(approvals.DenyAllPending(), policy.RevokeEphemeral(context.Background()))
 	}
 	mux := http.NewServeMux()
 	registerPairing(mux, pairing.New(deps.Store, time.Now), runner)

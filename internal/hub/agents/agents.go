@@ -26,6 +26,7 @@ type Definition struct {
 	LocalModelEnv      map[string]string `json:"localModelEnv,omitempty"`
 	AttachmentFolder   string            `json:"attachmentFolder,omitempty"`
 	ReasoningParameter string            `json:"reasoningParameter,omitempty"`
+	MCPTools           *bool             `json:"mcpTools,omitempty"`
 }
 
 // Tester initializes ACP and creates a session, selecting the strictest offered approval mode.

@@ -204,7 +204,7 @@ func agentDefinition(input api.AgentInput) agents.Definition {
 		}
 		return *value
 	}
-	d := agents.Definition{Name: input.Name, Host: string(input.Host), Start: input.Start, WorkingDir: str(input.WorkingDir), AttachmentFolder: str(input.AttachmentFolder), ReasoningParameter: str(input.ReasoningParameter)}
+	d := agents.Definition{Name: input.Name, Host: string(input.Host), Start: input.Start, WorkingDir: str(input.WorkingDir), AttachmentFolder: str(input.AttachmentFolder), ReasoningParameter: str(input.ReasoningParameter), MCPTools: input.McpTools}
 	if input.LocalModelEnv != nil {
 		d.LocalModelEnv = *input.LocalModelEnv
 	}

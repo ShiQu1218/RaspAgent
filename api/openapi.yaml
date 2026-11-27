@@ -1654,6 +1654,7 @@ components:
           description: May use {apiBase}, {apiRoot} and {model}. Secret values read back as "[set]".
           additionalProperties: { type: string }
         reasoningParameter: { type: string, description: "Request parameter for a model that reports none." }
+        mcpTools: { type: boolean, description: "Attach a temporary per-session RaspAgent MCP client for Pi-hosted ACP agents." }
     AgentInput:
       allOf:
         - { $ref: "#/components/schemas/AgentDefinition" }

@@ -183,6 +183,12 @@ func (p *PolicyDecider) Revoke(ctx context.Context, id string) error {
 	}
 	return tx.Commit()
 }
+
+// RevokeEphemeral removes temporary per-session MCP clients left behind by an unexpected Hub exit.
+func (p *PolicyDecider) RevokeEphemeral(ctx context.Context) error {
+	_, err := p.store.DB.ExecContext(ctx, "DELETE FROM ai_clients WHERE name = 'Claude Code on Pi' OR name LIKE 'Session: %'")
+	return err
+}
 func (p *PolicyDecider) Decide(ctx context.Context, r Request) error {
 	if r.Actor.Kind == "human" {
 		return (HumanDecider{}).Decide(ctx, r)

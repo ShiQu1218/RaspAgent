@@ -147,3 +147,63 @@ func TestPiClaudeReceivesMCPAndRunsWindowsCommandAfterApproval(t *testing.T) {
 		})
 	}
 }
+
+func TestHubStartupRevokesOrphanSessionMCPClientsAndHonorsFlag(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	if err := s.RecordOwner(ctx, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	approvals := ops.NewApprovals(s)
+	policy := ops.NewPolicyDecider(s, approvals)
+	if _, _, err := policy.CreateClient(ctx, "Claude Code on Pi"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := policy.CreateClient(ctx, "Session: Hermes"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := policy.CreateClient(ctx, "My Permanent External Client"); err != nil {
+		t.Fatal(err)
+	}
+
+	pi := &sessionMCPHost{}
+	h := New(Deps{Store: s, HubURL: "https://hub.example", IdentityMode: identity.ModeServeSocket, Policy: policy, Approvals: approvals, EngineHosts: map[string]enginehost.Host{"pi": pi}})
+
+	clients, err := policy.Clients(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(clients) != 1 || clients[0].Name != "My Permanent External Client" {
+		t.Fatalf("expected only permanent client to survive startup cleanup, got %+v", clients)
+	}
+
+	// Explicit mcpTools=true attaches MCP to non-Claude Pi ACP agents (e.g. Hermes).
+	allow := true
+	hermes := agents.Definition{ID: "hermes", Name: "Hermes", Host: "pi", Start: "hermes acp", MCPTools: &allow}
+	if err := (agents.Repository{DB: s.DB}).Save(ctx, hermes, true, true); err != nil {
+		t.Fatal(err)
+	}
+	created := setupRequest(h, "owner", "POST", "/api/v1/sessions", `{"agentId":"hermes"}`)
+	if created.Code != 201 {
+		t.Fatalf("create hermes: %d %s", created.Code, created.Body)
+	}
+	if len(pi.command.MCPServers) != 1 {
+		t.Fatalf("expected hermes with mcpTools=true to receive MCP server")
+	}
+
+	// Explicit mcpTools=false disables MCP even for Claude Code on Pi.
+	deny := false
+	claude := agents.Templates()[0]
+	claude.ID, claude.Host, claude.MCPTools = "claude-off", "pi", &deny
+	if err := (agents.Repository{DB: s.DB}).Save(ctx, claude, true, true); err != nil {
+		t.Fatal(err)
+	}
+	pi.command = session.AgentCommand{}
+	created2 := setupRequest(h, "owner", "POST", "/api/v1/sessions", `{"agentId":"claude-off"}`)
+	if created2.Code != 201 {
+		t.Fatalf("create claude-off: %d %s", created2.Code, created2.Body)
+	}
+	if len(pi.command.MCPServers) != 0 {
+		t.Fatalf("expected mcpTools=false to omit MCP servers")
+	}
+}

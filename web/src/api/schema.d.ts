@@ -1461,6 +1461,8 @@ export interface components {
             };
             /** @description Request parameter for a model that reports none. */
             reasoningParameter?: string;
+            /** @description Attach a temporary per-session RaspAgent MCP client for Pi-hosted ACP agents. */
+            mcpTools?: boolean;
         };
         AgentInput: components["schemas"]["AgentDefinition"] & {
             /** @description Required as true when start or localModelEnv changes. */

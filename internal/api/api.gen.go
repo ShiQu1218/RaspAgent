@@ -262,7 +262,10 @@ type Agent struct {
 
 	// LocalModelEnv May use {apiBase}, {apiRoot} and {model}. Secret values read back as "[set]".
 	LocalModelEnv *map[string]string `json:"localModelEnv,omitempty"`
-	Name          string             `json:"name"`
+
+	// McpTools Attach a temporary per-session RaspAgent MCP client for Pi-hosted ACP agents.
+	McpTools *bool  `json:"mcpTools,omitempty"`
+	Name     string `json:"name"`
 
 	// ReasoningParameter Request parameter for a model that reports none.
 	ReasoningParameter *string `json:"reasoningParameter,omitempty"`
@@ -281,7 +284,10 @@ type AgentDefinition struct {
 
 	// LocalModelEnv May use {apiBase}, {apiRoot} and {model}. Secret values read back as "[set]".
 	LocalModelEnv *map[string]string `json:"localModelEnv,omitempty"`
-	Name          string             `json:"name"`
+
+	// McpTools Attach a temporary per-session RaspAgent MCP client for Pi-hosted ACP agents.
+	McpTools *bool  `json:"mcpTools,omitempty"`
+	Name     string `json:"name"`
 
 	// ReasoningParameter Request parameter for a model that reports none.
 	ReasoningParameter *string `json:"reasoningParameter,omitempty"`
@@ -303,7 +309,10 @@ type AgentInput struct {
 
 	// LocalModelEnv May use {apiBase}, {apiRoot} and {model}. Secret values read back as "[set]".
 	LocalModelEnv *map[string]string `json:"localModelEnv,omitempty"`
-	Name          string             `json:"name"`
+
+	// McpTools Attach a temporary per-session RaspAgent MCP client for Pi-hosted ACP agents.
+	McpTools *bool  `json:"mcpTools,omitempty"`
+	Name     string `json:"name"`
 
 	// ReasoningParameter Request parameter for a model that reports none.
 	ReasoningParameter *string `json:"reasoningParameter,omitempty"`
@@ -343,7 +352,10 @@ type AgentTestInput struct {
 
 	// LocalModelEnv May use {apiBase}, {apiRoot} and {model}. Secret values read back as "[set]".
 	LocalModelEnv *map[string]string `json:"localModelEnv,omitempty"`
-	Name          string             `json:"name"`
+
+	// McpTools Attach a temporary per-session RaspAgent MCP client for Pi-hosted ACP agents.
+	McpTools *bool  `json:"mcpTools,omitempty"`
+	Name     string `json:"name"`
 
 	// ReasoningParameter Request parameter for a model that reports none.
 	ReasoningParameter *string `json:"reasoningParameter,omitempty"`
