@@ -58,8 +58,26 @@ export function HidControls({
 
   return (
     <div className="hid-panel" data-testid="hid-controls">
+      <div className="hid-toolbar">
+        <Button variant="primary" disabled={busy} onClick={() => void run("/hid/mouse", { action: "click_here", button: "left", x: 0, y: 0 })}>
+          {t.hid.clickLeftNow}
+        </Button>
+        <Button disabled={busy} onClick={() => void run("/hid/mouse", { action: "click_here", button: "right", x: 0, y: 0 })}>
+          {t.hid.clickRightNow}
+        </Button>
+        <Button disabled={busy} onClick={() => void run("/hid/mouse", { action: "double_click_here", button: "left", x: 0, y: 0 })}>
+          {t.hid.clickDoubleNow}
+        </Button>
+        {onScroll && (
+          <>
+            <Button disabled={busy} onClick={() => onScroll(3)}>{t.hid.scrollUp}</Button>
+            <Button disabled={busy} onClick={() => onScroll(-3)}>{t.hid.scrollDown}</Button>
+          </>
+        )}
+      </div>
       {mouseMode && onMouseMode && (
         <div className="hid-toolbar">
+          <span className="meta">{t.hid.tapModeLabel}</span>
           {(["left", "right", "double", "move"] as const).map((mode) => (
             <Button
               key={mode}
@@ -69,12 +87,6 @@ export function HidControls({
               {t.hid.modes[mode]}
             </Button>
           ))}
-          {onScroll && (
-            <>
-              <Button disabled={busy} onClick={() => onScroll(3)}>{t.hid.scrollUp}</Button>
-              <Button disabled={busy} onClick={() => onScroll(-3)}>{t.hid.scrollDown}</Button>
-            </>
-          )}
         </div>
       )}
       <div className="hid-keys">

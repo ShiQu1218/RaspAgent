@@ -24,7 +24,11 @@ export const zhTW: Messages = {
     release: "釋放所有按鍵",
     scrollUp: "向上捲動",
     scrollDown: "向下捲動",
-    modes: { left: "左鍵點擊", right: "右鍵點擊", double: "雙擊", move: "僅移動" },
+    clickLeftNow: "按左鍵",
+    clickRightNow: "按右鍵",
+    clickDoubleNow: "按雙擊",
+    tapModeLabel: "點畫面動作：",
+    modes: { left: "左鍵", right: "右鍵", double: "雙擊", move: "僅移動" },
     states: {
       disabled: "USB 鍵盤與滑鼠控制已關閉",
       hid_disabled: "USB 鍵盤與滑鼠控制已關閉",

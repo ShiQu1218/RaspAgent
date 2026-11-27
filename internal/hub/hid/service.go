@@ -244,7 +244,7 @@ func (s *Service) Mouse(ctx context.Context, act MouseAction) error {
 		return ErrInvalidInput
 	}
 	switch act.Action {
-	case "move", "click", "double_click", "scroll":
+	case "move", "click", "double_click", "scroll", "click_here", "double_click_here":
 	default:
 		return ErrInvalidInput
 	}
@@ -285,6 +285,26 @@ func (s *Service) Mouse(ctx context.Context, act MouseAction) error {
 		}
 		s.options.Sleep(20 * time.Millisecond)
 		return sendRel(0, act.Wheel)
+	case "click_here":
+		if err := sendRel(btn, 0); err != nil {
+			return err
+		}
+		s.options.Sleep(50 * time.Millisecond)
+		return sendRel(0, 0)
+	case "double_click_here":
+		for i := 0; i < 2; i++ {
+			if err := sendRel(btn, 0); err != nil {
+				return err
+			}
+			s.options.Sleep(50 * time.Millisecond)
+			if err := sendRel(0, 0); err != nil {
+				return err
+			}
+			if i == 0 {
+				s.options.Sleep(60 * time.Millisecond)
+			}
+		}
+		return nil
 	case "click":
 		if err := moveAbs(); err != nil {
 			return err

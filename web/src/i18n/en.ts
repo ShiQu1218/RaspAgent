@@ -22,7 +22,11 @@ export const en = {
     release: "Release all",
     scrollUp: "Scroll up",
     scrollDown: "Scroll down",
-    modes: { left: "Left click", right: "Right click", double: "Double click", move: "Move" },
+    clickLeftNow: "Click Left",
+    clickRightNow: "Click Right",
+    clickDoubleNow: "Double Click",
+    tapModeLabel: "Tap screen:",
+    modes: { left: "Left", right: "Right", double: "Double", move: "Move" },
     states: {
       disabled: "USB keyboard and mouse control is off",
       hid_disabled: "USB keyboard and mouse control is off",
