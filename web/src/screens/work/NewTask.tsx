@@ -7,6 +7,7 @@ import { fill, useI18n } from "../../i18n";
 import { Button, Disclosure, ScreenHeader } from "../../ui/primitives";
 import { Sheet } from "../../ui/Sheet";
 import { Composer } from "./Composer";
+import { takePendingAttachment } from "../../capture/pendingAttachment";
 import { fetchOptions, optionsKnown, rememberedOptions, targetLabel, thinkingName } from "./assistantModels";
 import { PermissionControl } from "./PermissionControl";
 import { TargetSheet } from "./TargetSheet";
@@ -24,6 +25,7 @@ export function NewTask() {
   const [target, setTarget] = useState<Target | null>(null);
   const [picking, setPicking] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [initialFile, setInitialFile] = useState<File | null>(() => takePendingAttachment());
   const { send, progress, error, logs, conflict, resolveConflict } = useSendTask();
   const load = useCallback(() => {
     return Promise.all([api<Schemas["Agent"][]>("/agents"), api<Schemas["Engine"][]>("/engines"), api<Schemas["LocalModel"][]>("/models").catch(() => [])]).then(([agents, engines, models]) => {
@@ -61,7 +63,7 @@ export function NewTask() {
       {(error || failure) && <p className="alert" role="alert">{t.work.sendFailed} {error || failure}</p>}
       {logs && <Disclosure summary={t.work.details}><pre className="mono" data-testid="engine-logs">{logs.join("\n")}</pre><p className="meta">{t.chat.contextHint}</p></Disclosure>}
     </div>
-    {data && !target ? <div className="work-first"><p className="meta">{t.work.firstAssistantBody}</p><Button variant="primary" block href="#/settings/assistants/new">{t.work.firstAssistant}</Button></div> : target && <Composer model={target.kind === "model"} disabled={!!progress} target={name} onTarget={() => setPicking(true)} permission={permissionOption && permissionChoice && <PermissionControl option={permissionOption} value={permissionChoice.value} disabled={!!progress} onPick={(value, label) => remember({ ...target, assistantPermission: { optionId: permissionOption.id, value, name: label } })} />} onSend={(text, attachments) => send(text, withPermission(target), attachments)} />}
+    {data && !target ? <div className="work-first"><p className="meta">{t.work.firstAssistantBody}</p><Button variant="primary" block href="#/settings/assistants/new">{t.work.firstAssistant}</Button></div> : target && <Composer model={target.kind === "model"} disabled={!!progress} target={name} initialFile={initialFile} onTarget={() => setPicking(true)} permission={permissionOption && permissionChoice && <PermissionControl option={permissionOption} value={permissionChoice.value} disabled={!!progress} onPick={(value, label) => remember({ ...target, assistantPermission: { optionId: permissionOption.id, value, name: label } })} />} onSend={(text, attachments) => { setInitialFile(null); return send(text, withPermission(target), attachments); }} />}
     {picking && data && <TargetSheet {...data} current={target} onRefresh={() => void load()} onClose={() => setPicking(false)} onPick={(next) => remember(next.kind === "assistant" && target?.kind === "assistant" && next.id === target.id && target.assistantPermission ? { ...next, assistantPermission: target.assistantPermission } : next)} />}
     {conflict && <Sheet title={t.chat.conflictTitle} onClose={() => resolveConflict(false)}><p>{fill(t.chat.conflictBody, { agent: conflict.agentName, model: conflict.modelId ?? "" })}</p><div className="sheet-actions"><Button onClick={() => resolveConflict(false)}>{t.action.cancel}</Button><Button variant="danger" onClick={() => resolveConflict(true)}>{t.chat.conflictConfirm}</Button></div></Sheet>}
   </div></>;

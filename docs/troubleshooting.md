@@ -110,3 +110,17 @@ Open **Settings > Screen capture** (`#/settings/capture`), select the computer w
 The AVerMedia GC553 requires `usbcore.quirks=07ca:0553:c`. The installer merges this with other quirks in the single-line `/boot/firmware/cmdline.txt`, preserving its original `.bak`. It also sets the live kernel parameter only if empty; image builds skip the live write. The quirk applies only to devices enumerated afterward, so replug the card or reboot. A missing quirk can make ffmpeg fail with ENOENT. Never reset the USB device from software: the card may disappear until physically replugged.
 
 The installer installs ffmpeg, adds only `raspagent` to `video`, and configures the Hub service's supplementary group. `raspagent-exec` must remain outside `video`. Capture uses uncompressed `yuyv422` input at 1920x1080 and skips startup frames. One Hub process reads the card; do not start a second reader alongside it. No other resolutions, audio, recording, keyboard or mouse emulation are provided.
+
+## CH9329 USB-HID states
+
+Open **Settings > Keyboard & mouse** (`#/settings/hid`), select the computer wired to the CH9329 adapter, enable control, and use **Check again**.
+
+| State | Next step |
+| --- | --- |
+| `disabled` | Enable USB keyboard and mouse control in settings. |
+| `no_device` | Check the USB cable connected to the Raspberry Pi (`ls -l /dev/serial/by-id/usb-*`). Confirm the CH340/serial side is on the Pi and the HID side is on the PC. |
+| `no_response` | The PC may be powered off (CH9329 side unpowered), or the module is not in default 9600 baud protocol mode, or `brltty` / `ModemManager` claimed the port. |
+| `disconnected` | The CH9329 responded over serial, but its USB-HID side is not enumerated by the PC. Check the PC USB cable or wake the PC. |
+| `ready` | Both serial and PC USB-HID connections are active. |
+
+Switch Windows to English input (IME) before typing ASCII text. Absolute mouse taps assume a single display matching the HDMI capture; BIOS setup screens typically require keyboard input.

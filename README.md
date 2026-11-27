@@ -127,3 +127,7 @@ REST/SSE requests accept `?computer=<id>`; `GET /api/v1/computers` lists paired 
 ### HDMI screen capture
 
 With an HDMI capture card attached to the Pi, enable **Settings > Screen capture** to view the selected PC's screen, including while the PC Agent is offline. Capture is off by default and exposes all screen content to this website and authorized external AI MCP clients (`screen_capture`, class `control`). The Pi installer includes ffmpeg and GC553 USB configuration; replug the card or reboot afterward. See [troubleshooting](docs/troubleshooting.md#hdmi-capture-states) and [security](docs/security.md#hdmi-screen-capture). Website-started ACP agents do not automatically receive MCP tools.
+
+### CH9329 USB keyboard and mouse control
+
+USB-HID keyboard and mouse control is available in **Settings > Keyboard & mouse** (`#/settings/hid`) and is off by default (with a separate toggle for external AI MCP clients). Using a CH9329 serial-to-HID adapter wired between the Pi and PC, you can click the screen in Control mode, send BIOS/system keys, or type ASCII text even when Windows or the PC Agent is offline. Typed text is never stored in audit logs. See [troubleshooting](docs/troubleshooting.md#ch9329-usb-hid-states) and [security](docs/security.md#ch9329-usb-hid-keyboard-and-mouse-control).

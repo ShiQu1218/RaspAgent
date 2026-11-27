@@ -6,9 +6,9 @@ import { AttachmentPicker, type Attachment } from "./AttachmentPicker";
 import { CommandList } from "./CommandList";
 import type { Command } from "./sessionState";
 
-export function Composer({ sessionId, model, working, disabled, target, onTarget, permission, commands = [], onSend, onStop, children }: {
+export function Composer({ sessionId, model, working, disabled, target, onTarget, permission, initialFile, commands = [], onSend, onStop, children }: {
   sessionId?: string; model?: boolean; working?: boolean; disabled?: boolean; target: string; onTarget?: () => void; permission?: ReactNode;
-  commands?: Command[]; onSend: (text: string, attachments: Attachment[]) => Promise<void>; onStop?: () => void; children?: ReactNode;
+  initialFile?: File | null; commands?: Command[]; onSend: (text: string, attachments: Attachment[]) => Promise<void>; onStop?: () => void; children?: ReactNode;
 }) {
   const { t } = useI18n();
   const [input, setInput] = useState("");
@@ -31,7 +31,7 @@ export function Composer({ sessionId, model, working, disabled, target, onTarget
   }}>
     {children}<CommandList commands={commands} input={input} onPick={(name) => setInput(`/${name} `)} />
     <textarea ref={textarea} className="composer-input" rows={1} aria-label={t.chat.message} placeholder={sessionId || model ? t.work.placeholderNext : t.work.placeholder} value={input} onChange={(event) => setInput(event.target.value)} />
-    {!model && <AttachmentPicker key={pickerKey} sessionId={sessionId} expanded={showAttachments} onChange={onAttachments} />}
+    {!model && <AttachmentPicker key={pickerKey} sessionId={sessionId} expanded={showAttachments} initialFile={initialFile} onChange={onAttachments} />}
     <div className="composer-controls">
       {!model && <IconButton icon="plus" label={t.work.attach} aria-expanded={showAttachments} onClick={() => setShowAttachments(!showAttachments)} />}
       {permission}

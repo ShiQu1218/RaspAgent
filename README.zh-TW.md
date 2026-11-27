@@ -127,3 +127,7 @@ REST 與 SSE 可加上 `?computer=<id>`；`GET /api/v1/computers` 列出配對�
 ### HDMI screen capture
 
 Screen capture is available in **Settings > Screen capture** and is off by default. An HDMI capture card on the Pi lets the website and authorized external AI MCP clients view the selected PC's screen even when its Agent is offline. All visible private content is exposed when enabled. Replug the GC553 or reboot after the installer configures ffmpeg and USB quirks. See [troubleshooting](docs/troubleshooting.md#hdmi-capture-states) and [security](docs/security.md#hdmi-screen-capture). Website-started ACP agents do not automatically receive MCP tools.
+
+### CH9329 USB 鍵盤與滑鼠控制
+
+在「設定 → 鍵盤與滑鼠」（`#/settings/hid`）可啟用 CH9329 USB-HID 控制（預設關閉，並提供獨立的外部 AI MCP 開關）。透過連接於 Raspberry Pi 與 PC 之間的 CH9329 模組，即使 Windows 或電腦 Agent 未連線（例如登入畫面或 BIOS），也能在控制模式中點擊畫面、發送快捷鍵或輸入文字（輸入內容絕不寫入稽核紀錄）。詳見[疑難排解](docs/troubleshooting.md#ch9329-usb-hid-states)與[安全說明](docs/security.md#ch9329-usb-hid-keyboard-and-mouse-control)。

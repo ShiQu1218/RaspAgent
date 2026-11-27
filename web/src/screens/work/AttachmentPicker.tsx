@@ -20,6 +20,7 @@ interface Item {
 interface Props {
   sessionId?: string;
   expanded?: boolean;
+  initialFile?: File | null;
   /** Sending must wait while `blocked`, so a message never leaves without what it promised. */
   onChange: (attachments: Attachment[], blocked: boolean) => void;
 }
@@ -35,12 +36,13 @@ export async function uploadAttachment(sessionId: string, name: string, file: Fi
   return (await response.json()) as Attachment;
 }
 
-export function AttachmentPicker({ sessionId, expanded, onChange }: Props) {
+export function AttachmentPicker({ sessionId, expanded, initialFile, onChange }: Props) {
   const { t } = useI18n();
   const s = t.session;
   const [items, setItems] = useState<Item[]>([]);
   const nextKey = useRef(1);
   const previews = useRef(new Set<string>());
+  const appliedInitial = useRef<File | null>(null);
 
   useEffect(() => {
     const ready = items.flatMap((item) => (item.attachment ? [item.attachment] : []));
@@ -71,6 +73,13 @@ export function AttachmentPicker({ sessionId, expanded, onChange }: Props) {
     setItems((current) => [...current, { key, file, name, preview, state: "sending" }]);
     void send(key, name, file);
   };
+
+  useEffect(() => {
+    if (initialFile && appliedInitial.current !== initialFile) {
+      appliedInitial.current = initialFile;
+      add(initialFile, initialFile.name);
+    }
+  }, [initialFile]);
 
   const onFile = (event: ChangeEvent<HTMLInputElement>) => {
     const files = [...(event.target.files ?? [])];

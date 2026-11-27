@@ -3,9 +3,40 @@ import type { Messages } from "./en";
 export const zhTW: Messages = {
   capture: {
     label: "電腦畫面擷取", screen: "畫面", fullscreen: "以全螢幕開啟畫面", close: "關閉", check: "重新檢查",
+    askAi: "截圖並詢問 AI",
     warning: "開啟後，AI 助理與本網站能看見這台電腦螢幕上的所有內容，包含密碼與私人資訊。",
     states: { disabled: "畫面擷取已關閉", no_device: "找不到擷取裝置", stream_failed: "擷取串流失敗", no_signal: "無訊號", signal: "已偵測到 HDMI 訊號", unverified: "已有畫面，但無法確認訊號" },
     next: { no_device: "請檢查 USB 線。", stream_failed: "請執行安裝程式的擷取設定步驟，再重新插拔 USB 線。", no_signal: "請檢查 HDMI 線，並確認電腦已開機。" },
+  },
+  hid: {
+    title: "鍵盤與滑鼠",
+    label: "USB 鍵盤與滑鼠控制",
+    warning: "開啟後，本網站可在這台電腦上輸入文字與點擊，即使在 Windows 登入畫面或 BIOS 中也適用。",
+    allowMcp: "允許外部 AI（MCP）控制鍵盤與滑鼠",
+    mcpWarning: "外部 AI 用戶端可請求高風險鍵鼠操作（受用戶端權限策略與核准流程控管）。",
+    check: "重新檢查",
+    control: "控制模式",
+    controlHint: "點擊畫面即可定位滑鼠（單一螢幕）。BIOS 以鍵盤操作為主，滑鼠可能不支援。",
+    imeHint: "輸入文字前請先切換為英文輸入法。輸入內容不會被儲存或記錄。",
+    hideText: "隱藏文字",
+    textPlaceholder: "輸入英文／ASCII 文字…",
+    sendText: "送出文字",
+    release: "釋放所有按鍵",
+    scrollUp: "向上捲動",
+    scrollDown: "向下捲動",
+    modes: { left: "左鍵點擊", right: "右鍵點擊", double: "雙擊", move: "僅移動" },
+    states: {
+      disabled: "USB 鍵盤與滑鼠控制已關閉",
+      no_device: "找不到 CH9329 USB 轉接器",
+      no_response: "轉接器沒有回應",
+      disconnected: "轉接器未連上電腦",
+      ready: "USB 鍵盤與滑鼠已就緒",
+    },
+    next: {
+      no_device: "請檢查接在 Raspberry Pi 上的 USB 線。",
+      no_response: "電腦可能已關機（未供電給 CH9329），或模組不在 9600 baud 協定模式。",
+      disconnected: "請檢查接在電腦端的 USB 線，或先喚醒電腦。",
+    },
   },
   computers: { select: "選擇電腦", addHint: "在下方配對另一台電腦，既有的配對會保留。" },
   product: "RaspAgent",
@@ -431,6 +462,7 @@ export const zhTW: Messages = {
   settings: {
     "sections": {
       "capture": "畫面擷取",
+      "hid": "鍵盤與滑鼠",
         "assistants": "AI 助手",
         "models": "本機模型",
         "folders": "資料夾與上傳",

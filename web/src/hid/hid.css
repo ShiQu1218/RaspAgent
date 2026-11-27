@@ -1,0 +1,10 @@
+.hid-panel { display: grid; gap: var(--space-3); margin-top: var(--space-3); }
+.hid-toolbar { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.hid-keys { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.hid-keys .btn { min-height: var(--touch); min-width: var(--touch); padding: 0 var(--space-3); }
+.hid-text-form { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.hid-text-form .input { flex: 1 1 180px; min-height: var(--touch); }
+.hid-stage { position: relative; display: block; width: 100%; touch-action: manipulation; }
+.hid-stage-active { cursor: crosshair; }
+.hid-marker { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 2px solid var(--accent); border-radius: 50%; pointer-events: none; }
+.capture-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }

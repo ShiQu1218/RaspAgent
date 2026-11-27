@@ -24,7 +24,7 @@ export function SettingsIndex() {
     void load("updates", "/update", (value: { latestVersion?: string; hubVersion: string }) => value.latestVersion ?? value.hubVersion);
     return () => { current = false; };
   }, [t]);
-  const groups = [["assistants", "models", "folders"], ["language", "computer", "capture", "updates", "history"], ["external-ai", "activity", "backup"]] as const;
+  const groups = [["assistants", "models", "folders"], ["language", "computer", "capture", "hid", "updates", "history"], ["external-ai", "activity", "backup"]] as const;
   return <><ScreenHeader menuButton={useDrawerButton()} title={t.shell.settings} /><div className="page">
     {groups.map((sections, index) => <ListGroup key={index}>{sections.map((section) => <ListRow key={section} label={t.settings.sections[section]} href={`#/settings/${section}`} value={section === "language" ? LANGUAGE_NAMES[lang] : section === "computer" ? status && t.state[status.pc.state] : values[section]} detail={index === 2 ? t.agents.form.advanced : undefined} trailing={<Icon name="chevronRight" />} />)}</ListGroup>)}
   </div></>;

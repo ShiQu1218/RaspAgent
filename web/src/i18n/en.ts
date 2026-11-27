@@ -1,9 +1,40 @@
 export const en = {
   capture: {
     label: "PC screen capture", screen: "Screen", fullscreen: "Open screen full screen", close: "Close", check: "Check again",
+    askAi: "Ask AI about screen",
     warning: "AI assistants and this website can see everything shown on that PC's screen, including passwords and private content.",
     states: { disabled: "Capture is off", no_device: "No capture device", stream_failed: "Capture stream failed", no_signal: "No signal", signal: "HDMI signal detected", unverified: "Frame available; signal unverified" },
     next: { no_device: "Check the USB cable.", stream_failed: "Run the installer's capture step, then replug the USB cable.", no_signal: "Check the HDMI cable and that the PC is on." },
+  },
+  hid: {
+    title: "Keyboard & mouse",
+    label: "USB keyboard and mouse control",
+    warning: "When enabled, this website can type and click on that PC even at the Windows login screen or BIOS.",
+    allowMcp: "Allow external AI (MCP) control",
+    mcpWarning: "External AI clients can request high-risk keyboard and mouse actions (subject to client policy and approval).",
+    check: "Check again",
+    control: "Control",
+    controlHint: "Tap the screen to click (single monitor). Keyboard works in BIOS; mouse may not.",
+    imeHint: "Switch Windows to English input before typing text. Typed text is never saved.",
+    hideText: "Hide text",
+    textPlaceholder: "Type ASCII text…",
+    sendText: "Type",
+    release: "Release all",
+    scrollUp: "Scroll up",
+    scrollDown: "Scroll down",
+    modes: { left: "Left click", right: "Right click", double: "Double click", move: "Move" },
+    states: {
+      disabled: "USB keyboard and mouse control is off",
+      no_device: "No CH9329 USB adapter found",
+      no_response: "Adapter did not respond",
+      disconnected: "Adapter is not connected to the PC",
+      ready: "USB keyboard and mouse ready",
+    },
+    next: {
+      no_device: "Check the USB cable connected to the Raspberry Pi.",
+      no_response: "The PC may be powered off, or the CH9329 module is not in 9600 baud protocol mode.",
+      disconnected: "Check the USB cable connected to the PC, or wake the PC.",
+    },
   },
   computers: { select: "Computer", addHint: "Pair another computer below. Existing computers stay paired." },
   product: "RaspAgent",
@@ -429,6 +460,7 @@ export const en = {
   settings: {
     "sections": {
       "capture": "Screen capture",
+      "hid": "Keyboard & mouse",
         "assistants": "AI assistants",
         "models": "Local models",
         "folders": "Folders and uploads",

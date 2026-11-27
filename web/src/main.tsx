@@ -28,6 +28,7 @@ import { Backup } from "./screens/settings/Backup";
 import { SettingsIndex } from "./screens/settings/SettingsIndex";
 import { Language } from "./screens/settings/Language";
 import { Capture } from "./screens/settings/Capture";
+import { Hid } from "./screens/settings/Hid";
 import { History } from "./screens/settings/History";
 import { ComputerSettings } from "./screens/settings/ComputerSettings";
 import { Updates } from "./screens/settings/Updates";
@@ -37,6 +38,7 @@ const SETTINGS: Record<string, ComponentType> = {
   language: Language,
   history: History,
   capture: Capture,
+  hid: Hid,
   computer: ComputerSettings,
   updates: Updates,
   backup: Backup,

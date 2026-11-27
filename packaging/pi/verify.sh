@@ -27,6 +27,13 @@ for device in /dev/v4l/by-id/usb-*-video-index0; do
   [ -e "$device" ] || continue
   refuse "raspagent-exec cannot open $device" sudo -n -u raspagent-exec python3 -c 'import os,sys; fd=os.open(sys.argv[1], os.O_RDONLY | os.O_NONBLOCK); os.close(fd)' "$device"
 done
+check "raspagent belongs to dialout" bash -c 'id -nG raspagent | tr " " "\n" | grep -qx dialout'
+refuse "raspagent-exec does not belong to dialout" bash -c 'id -nG raspagent-exec | tr " " "\n" | grep -qx dialout'
+for device in /dev/serial/by-id/usb-*; do
+  [ -e "$device" ] || continue
+  refuse "raspagent-exec cannot open $device" sudo -n -u raspagent-exec python3 -c 'import os,sys; fd=os.open(sys.argv[1], os.O_RDWR | os.O_NONBLOCK); os.close(fd)' "$device"
+done
+refuse "brltty is not active (would claim CH340 USB serial)" systemctl is-active --quiet brltty
 
 # Hub data files must be 0600 owned by raspagent (the 0644 database finding).
 for f in "$DB" "$DB-wal" "$DB-shm" "$TOKEN"; do

@@ -43,6 +43,8 @@ Every MCP tool and its scope:
 | `files_overwrite` | `high-risk` | Write a PC shared file with replacement allowed. |
 | `files_delete` | `high-risk` | Delete a file in a PC share. |
 | `command_run` | `high-risk` | Run a command on `pc` or `pi`; timeout 120 seconds, captured output capped at 1 MiB. |
+| `hid_mouse` | `high-risk` | Send an absolute mouse action to the assigned PC via CH9329 USB-HID when both HID and MCP HID are enabled. |
+| `hid_key` | `high-risk` | Send 1 to 32 atomic keyboard steps to the assigned PC via CH9329 USB-HID when both HID and MCP HID are enabled. |
 | `engine_upsert` | `engine-config` | Create or update an engine definition and its commands. |
 | `engine_delete` | `engine-config` | Delete a stopped or failed engine's definition. |
 
@@ -97,3 +99,11 @@ Only the Hub account `raspagent` belongs to `video`; `raspagent-exec` must not. 
 Capture REST routes use the existing human-owner identity boundary and reject Bearer tokens. JPEG responses disable caching. Phone frame requests are audited at most once per login per minute across computers. The `screen_capture` MCP tool takes no arguments, targets `pc`, has class `control`, and passes through the policy runner and audit on every invocation. It returns JPEG image content; disabled capture and detected No Signal produce errors without image data. Frames stay in memory and are never written to audit, activity, logs or disk by the Hub. AI clients receiving images have their own retention behavior.
 
 GC553 (`07ca:0553`) No Signal detection compares a reduced grayscale frame against the bundled reference; it is a heuristic, not proof of PC activity. Other capture cards return `unverified`. Website-started agents on both the Pi and PC currently receive an empty `mcpServers` list in ACP `session/new`; they do not automatically receive this MCP server or its capture tool. External AI clients must connect through the existing MCP client setup. This feature does not change that wiring.
+
+## CH9329 USB-HID keyboard and mouse control
+
+USB-HID control is off by default and has two independent toggles in **Settings > Keyboard & mouse**: `enabled` (master switch) and `allowMcp` (external AI MCP switch). It operates independently of Windows, the PC Agent, and pairing health, covering BIOS setup, the Windows login screen, and UAC prompts.
+
+Only the Hub account `raspagent` belongs to `dialout`; `raspagent-exec` must not belong to `dialout` and cannot open `/dev/serial/by-id/usb-*` (checked by `packaging/pi/verify.sh`). The Hub only probes serial devices matching the explicit VID:PID allowlist (`1a86:7523`, `10c4:ea60`) using CH9329 `GET_INFO`.
+
+Typed text (`/api/v1/hid/text`) is human-only on REST and never exposed to MCP in v1. `ops.operationParams` centrally strips `text` to `length` for all `hid_*` operations so passwords typed on the login screen are never stored in `audit_log` or `approvals`. MCP tools (`hid_mouse`, `hid_key`) are classed `high-risk` and require both toggles to be enabled.
