@@ -21,9 +21,10 @@ type Approval struct {
 	ExpiresAt  time.Time      `json:"expiresAt"`
 }
 type Approvals struct {
-	store *store.Store
-	now   func() time.Time
-	after func(time.Duration) <-chan time.Time
+	store     *store.Store
+	now       func() time.Time
+	after     func(time.Duration) <-chan time.Time
+	OnPending func(Approval)
 }
 
 func NewApprovals(s *store.Store) *Approvals {
@@ -86,6 +87,9 @@ func (a *Approvals) Wait(ctx context.Context, r Request, name string) (waitErr e
 	_, err = a.store.DB.ExecContext(ctx, "INSERT INTO approvals(id,client_id,client_name,operation,target,params,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?)", id, r.Actor.ID, name, r.Op, r.Target, string(raw), at.UnixMilli(), at.Add(5*time.Minute).UnixMilli())
 	if err != nil {
 		return err
+	}
+	if a.OnPending != nil {
+		a.OnPending(Approval{ID: id, ClientName: name, Operation: r.Op, Target: r.Target, CreatedAt: at, ExpiresAt: at.Add(5 * time.Minute)})
 	}
 	timer := a.after(5 * time.Minute)
 	poll := time.NewTicker(20 * time.Millisecond)

@@ -56,6 +56,9 @@ var captureSettingsMigration string
 //go:embed migrations/0013_hid_settings.sql
 var hidSettingsMigration string
 
+//go:embed migrations/0014_push_notifications.sql
+var pushNotificationsMigration string
+
 type Store struct {
 	DB     *sql.DB
 	path   string
@@ -145,7 +148,7 @@ func (s *Store) initialize() error {
 	case 8:
 	case 9:
 	case 10:
-	case 11, 12, 13:
+	case 11, 12, 13, 14:
 	default:
 		return fmt.Errorf("unsupported schema version: %d", version)
 	}
@@ -238,6 +241,14 @@ func (s *Store) initialize() error {
 			return fmt.Errorf("apply hid settings migration: %w", err)
 		}
 		if _, err := tx.Exec("PRAGMA user_version = 13"); err != nil {
+			return err
+		}
+	}
+	if version < 14 {
+		if _, err := tx.Exec(pushNotificationsMigration); err != nil {
+			return fmt.Errorf("apply push notifications migration: %w", err)
+		}
+		if _, err := tx.Exec("PRAGMA user_version = 14"); err != nil {
 			return err
 		}
 	}

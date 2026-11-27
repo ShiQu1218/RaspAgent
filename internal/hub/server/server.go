@@ -22,6 +22,7 @@ import (
 	"github.com/ShiQu1218/RaspAgent/internal/hub/models"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/pairing"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/push"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/store"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/update"
 )
@@ -34,6 +35,7 @@ type Deps struct {
 	capture      *captureController
 	HID          *hid.Service
 	hid          *hidController
+	Push         *push.Service
 	computer     int64
 	piModels     *models.State
 	Updates      *update.Updater
@@ -79,7 +81,17 @@ func New(deps Deps) http.Handler {
 	registerPairing(mux, pairing.New(deps.Store, time.Now), runner)
 	var routes http.Handler = mux
 	if deps.Store != nil {
+		if deps.Push == nil {
+			deps.Push = push.New(deps.Store.DB, nil)
+		}
+		if approvals.OnPending == nil {
+			pushSvc := deps.Push
+			approvals.OnPending = func(a ops.Approval) {
+				pushSvc.NotifyAsync(push.Message{Title: "RaspAgent", Body: "Approval pending (" + a.Target + ")", URL: "#/approvals"})
+			}
+		}
 		registerAI(mux, deps.Store, policy, approvals, runner)
+		registerPush(mux, deps.Push, runner)
 		registerUpdates(mux, deps, runner)
 		routes = registerComputers(mux, deps, runner, approvals)
 	}
