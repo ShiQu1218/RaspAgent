@@ -113,8 +113,8 @@ export function HidControls({
           spellCheck={false}
           disabled={busy}
         />
-        <Button type="button" onClick={() => setMasked((v) => !v)}>
-          {t.hid.hideText}: {masked ? "ON" : "OFF"}
+        <Button type="button" variant={masked ? "primary" : "secondary"} aria-pressed={masked} onClick={() => setMasked((v) => !v)}>
+          {t.hid.hideText}
         </Button>
         <Button type="submit" variant="primary" disabled={busy || !text}>
           {t.hid.sendText}

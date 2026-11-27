@@ -110,8 +110,8 @@ capture_setup() {
   say "configuring HDMI capture (GC553 usbcore.quirks=07ca:0553:c) and CH9329 HID serial access"
   usermod -aG video,dialout raspagent
   cat > /etc/udev/rules.d/99-raspagent-hid.rules <<'UDEV'
-SUBSYSTEM=="usb", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="7523", ENV{ID_MM_DEVICE_IGNORE}="1"
-SUBSYSTEM=="usb", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", ENV{ID_MM_DEVICE_IGNORE}="1"
+ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="7523", ENV{ID_MM_DEVICE_IGNORE}="1"
+ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", ENV{ID_MM_DEVICE_IGNORE}="1"
 UDEV
   chmod 0644 /etc/udev/rules.d/99-raspagent-hid.rules
   if [ "${RASPAGENT_IMAGE_BUILD:-}" != "1" ] && command -v udevadm >/dev/null 2>&1; then

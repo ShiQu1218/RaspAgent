@@ -197,6 +197,10 @@ func TestServiceMouseClickSendsMoveDownUp(t *testing.T) {
 		Sleep:  func(time.Duration) {},
 	})
 	svc.SetEnabled(true)
+	_ = svc.Status(context.Background())
+	port.mu.Lock()
+	port.written = nil
+	port.mu.Unlock()
 	if err := svc.Mouse(context.Background(), MouseAction{Action: "click", Button: "left", X: 0.5, Y: 0.5}); err != nil {
 		t.Fatalf("mouse click failed: %v", err)
 	}
@@ -327,8 +331,58 @@ func TestServiceIOErrorClosesAndReopens(t *testing.T) {
 	if opens != 2 {
 		t.Fatalf("expected 2 opens, got %d", opens)
 	}
+	// Reopening a fresh port must send a full key+mouse release first (I3).
+	var sawKBZero, sawMouseZero bool
+	for _, f := range second.written {
+		if f[3] == cmdSendKB && len(f) >= 13 && f[5] == 0 && f[7] == 0 {
+			sawKBZero = true
+		}
+		if f[3] == cmdSendAbsM && len(f) >= 12 && f[6] == 0 {
+			sawMouseZero = true
+		}
+	}
+	if !sawKBZero || !sawMouseZero {
+		t.Fatalf("expected release frames on port reopen, got %x", second.written)
+	}
 	svc.SetEnabled(false)
 	if !second.closed {
 		t.Fatal("expected port closed on disable")
+	}
+}
+
+func TestServiceReleasePreemptsSecondTypeText(t *testing.T) {
+	port := &fakePort{replyFn: okReply(true, false)}
+	tick := make(chan struct{}, 64)
+	svc := New(Options{
+		Lookup: func() ([]Device, error) { return []Device{{Path: "/dev/ttyUSB0", USBID: "1a86:7523"}}, nil },
+		Open:   func(string) (Port, error) { return port, nil },
+		Sleep: func(time.Duration) {
+			select {
+			case tick <- struct{}{}:
+			default:
+			}
+			time.Sleep(8 * time.Millisecond)
+		},
+	})
+	svc.SetEnabled(true)
+	doneA := make(chan error, 1)
+	doneB := make(chan error, 1)
+	go func() { doneA <- svc.TypeText(context.Background(), "aaaaaaaaaaaaaaaaaaaaaaaaaa") }()
+	<-tick
+	go func() { doneB <- svc.TypeText(context.Background(), "bbbbbbbbbbbbbbbbbbbbbbbbbb") }()
+	if err := <-doneA; err == nil {
+		t.Fatal("expected first TypeText to be canceled by second")
+	}
+	<-tick
+	if err := svc.ReleaseAll(context.Background()); err != nil {
+		t.Fatalf("ReleaseAll failed: %v", err)
+	}
+	select {
+	case err := <-doneB:
+		if err == nil {
+			t.Fatal("expected second TypeText to be canceled by ReleaseAll")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("second TypeText was not preempted by ReleaseAll")
 	}
 }

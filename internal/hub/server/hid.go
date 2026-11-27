@@ -84,6 +84,8 @@ func (h *hidController) gateLocked(id int64, forMCP bool) (int, string, string) 
 
 func writeHIDServiceError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, context.Canceled):
+		identity.Error(w, 409, "hid_cancelled", "HID operation was cancelled")
 	case errors.Is(err, hid.ErrDisabled):
 		identity.Error(w, 403, "hid_disabled", "USB keyboard and mouse control is disabled")
 	case errors.Is(err, hid.ErrInvalidInput):
@@ -203,17 +205,20 @@ func registerHID(mux *http.ServeMux, deps Deps, runner *ops.Runner) {
 
 	mux.HandleFunc("GET /api/v1/hid/status", func(w http.ResponseWriter, r *http.Request) {
 		h.mu.RLock()
-		defer h.mu.RUnlock()
+		loadErr := h.loadErr
+		enabled := h.settings.Enabled
+		cid := h.settings.ComputerId
+		h.mu.RUnlock()
 		w.Header().Set("Cache-Control", "no-store")
-		if h.loadErr != nil {
-			serverError(w, h.loadErr)
+		if loadErr != nil {
+			serverError(w, loadErr)
 			return
 		}
-		if !h.settings.Enabled {
+		if !enabled {
 			pairingJSON(w, 200, hid.Result{State: "disabled"})
 			return
 		}
-		if h.settings.ComputerId == nil || *h.settings.ComputerId != computerID(deps) {
+		if cid == nil || *cid != computerID(deps) {
 			identity.Error(w, 404, "computer_not_found", "Computer is not connected to the HID adapter")
 			return
 		}

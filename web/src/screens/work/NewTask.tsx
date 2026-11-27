@@ -7,7 +7,7 @@ import { fill, useI18n } from "../../i18n";
 import { Button, Disclosure, ScreenHeader } from "../../ui/primitives";
 import { Sheet } from "../../ui/Sheet";
 import { Composer } from "./Composer";
-import { takePendingAttachment } from "../../capture/pendingAttachment";
+import { clearPendingAttachment, peekPendingAttachment } from "../../capture/pendingAttachment";
 import { fetchOptions, optionsKnown, rememberedOptions, targetLabel, thinkingName } from "./assistantModels";
 import { PermissionControl } from "./PermissionControl";
 import { TargetSheet } from "./TargetSheet";
@@ -25,7 +25,10 @@ export function NewTask() {
   const [target, setTarget] = useState<Target | null>(null);
   const [picking, setPicking] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const [initialFile, setInitialFile] = useState<File | null>(() => takePendingAttachment());
+  const [initialFile, setInitialFile] = useState<File | null>(() => peekPendingAttachment());
+  useEffect(() => {
+    if (initialFile) clearPendingAttachment(initialFile);
+  }, [initialFile]);
   const { send, progress, error, logs, conflict, resolveConflict } = useSendTask();
   const load = useCallback(() => {
     return Promise.all([api<Schemas["Agent"][]>("/agents"), api<Schemas["Engine"][]>("/engines"), api<Schemas["LocalModel"][]>("/models").catch(() => [])]).then(([agents, engines, models]) => {

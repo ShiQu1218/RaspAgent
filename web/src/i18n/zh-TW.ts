@@ -27,6 +27,11 @@ export const zhTW: Messages = {
     modes: { left: "左鍵點擊", right: "右鍵點擊", double: "雙擊", move: "僅移動" },
     states: {
       disabled: "USB 鍵盤與滑鼠控制已關閉",
+      hid_disabled: "USB 鍵盤與滑鼠控制已關閉",
+      hid_mcp_disabled: "外部 AI 鍵盤與滑鼠控制已關閉",
+      computer_not_found: "這台電腦未連接 CH9329 轉接器",
+      invalid_hid_input: "鍵盤或滑鼠輸入格式無效",
+      hid_cancelled: "文字輸入已取消",
       no_device: "找不到 CH9329 USB 轉接器",
       no_response: "轉接器沒有回應",
       disconnected: "轉接器未連上電腦",

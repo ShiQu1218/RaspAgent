@@ -23,6 +23,7 @@ type Service struct {
 	mu         sync.Mutex
 	enabled    bool
 	closed     bool
+	textGen    uint64
 	cancelText context.CancelFunc
 
 	ioMu sync.Mutex
@@ -178,6 +179,9 @@ func (s *Service) ensurePortLocked() (Info, error) {
 		return Info{}, ErrNoResponse
 	}
 	s.port = matchedPort
+	if matchedInfo.USBConnected {
+		_ = s.sendReleaseLocked()
+	}
 	return matchedInfo, nil
 }
 
@@ -362,6 +366,8 @@ func (s *Service) TypeText(ctx context.Context, text string) error {
 
 	textCtx, cancel := context.WithCancel(ctx)
 	s.mu.Lock()
+	s.textGen++
+	gen := s.textGen
 	if s.cancelText != nil {
 		s.cancelText()
 	}
@@ -370,7 +376,9 @@ func (s *Service) TypeText(ctx context.Context, text string) error {
 	defer func() {
 		cancel()
 		s.mu.Lock()
-		s.cancelText = nil
+		if s.textGen == gen {
+			s.cancelText = nil
+		}
 		s.mu.Unlock()
 	}()
 

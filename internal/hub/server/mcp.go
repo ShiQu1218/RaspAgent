@@ -89,6 +89,18 @@ func (e *mcpExecutor) prepare(ctx context.Context, r ops.Request) (ops.Request, 
 			}
 		}
 	}
+	if strings.HasPrefix(r.Op, "hid_") {
+		h := e.deps.hid
+		if h == nil {
+			return r, errors.New("HID refused: hid_disabled")
+		}
+		h.mu.RLock()
+		status, code, _ := h.gateLocked(computerID(e.deps), true)
+		h.mu.RUnlock()
+		if status != 0 {
+			return r, errors.New("HID refused: " + code)
+		}
+	}
 	return r, nil
 }
 func (e *mcpExecutor) runPower(ctx context.Context, r ops.Request) (any, error) {

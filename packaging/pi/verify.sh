@@ -31,9 +31,11 @@ check "raspagent belongs to dialout" bash -c 'id -nG raspagent | tr " " "\n" | g
 refuse "raspagent-exec does not belong to dialout" bash -c 'id -nG raspagent-exec | tr " " "\n" | grep -qx dialout'
 for device in /dev/serial/by-id/usb-*; do
   [ -e "$device" ] || continue
+  real=$(readlink -f "$device")
+  check "$device is group dialout and not world-accessible" bash -c 'mode=$(stat -c "%G %a" "$1"); [ "${mode% *}" = "dialout" ] && [ "$((8#${mode#* } & 7))" -eq 0 ]' _ "$real"
   refuse "raspagent-exec cannot open $device" sudo -n -u raspagent-exec python3 -c 'import os,sys; fd=os.open(sys.argv[1], os.O_RDWR | os.O_NONBLOCK); os.close(fd)' "$device"
 done
-refuse "brltty is not active (would claim CH340 USB serial)" systemctl is-active --quiet brltty
+refuse "no brltty unit is active (would claim CH340 USB serial)" bash -c 'systemctl list-units "brltty*" --state=active --no-legend 2>/dev/null | grep -q .'
 
 # Hub data files must be 0600 owned by raspagent (the 0644 database finding).
 for f in "$DB" "$DB-wal" "$DB-shm" "$TOKEN"; do

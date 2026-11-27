@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { api, apiUrl, selectedComputer } from "../api/client";
+import { api, ApiError, apiUrl, selectedComputer } from "../api/client";
 import type { components } from "../api/schema";
 import { mapImagePoint } from "../hid/coords";
 import { HidControls, type HidSettings, type MouseMode } from "../hid/HidControls";
 import { useI18n } from "../i18n";
-import { Button } from "../ui/primitives";
+import { Alert, Button } from "../ui/primitives";
 import { Sheet } from "../ui/Sheet";
 import { setPendingAttachment } from "./pendingAttachment";
 import { pollFrames, type FrameState } from "./poll";
@@ -27,6 +27,7 @@ export function CapturePreview({
   const [controlling, setControlling] = useState(false);
   const [mouseMode, setMouseMode] = useState<MouseMode>("left");
   const [marker, setMarker] = useState<{ left: number; top: number } | null>(null);
+  const [hidError, setHidError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const view = useRef<HTMLDivElement>(null);
   const stageImg = useRef<HTMLImageElement>(null);
@@ -65,6 +66,15 @@ export function CapturePreview({
     }
   };
 
+  const sendMouse = (body: unknown) => {
+    setHidError(null);
+    void api("/hid/mouse", { method: "POST", body, computer: computerId }).catch((err) => {
+      const code = err instanceof ApiError ? err.code : "network";
+      const states = t.hid.states as Record<string, string>;
+      setHidError(states[code] ?? t.error.unreachable);
+    });
+  };
+
   const onStageClick = (event: MouseEvent<HTMLImageElement>) => {
     const img = stageImg.current;
     if (!img) return;
@@ -80,7 +90,7 @@ export function CapturePreview({
         : mouseMode === "double"
           ? { action: "double_click", button: "left", x: pt.x, y: pt.y }
           : { action: "click", button: mouseMode, x: pt.x, y: pt.y };
-    void api("/hid/mouse", { method: "POST", body, computer: computerId }).catch(() => {});
+    sendMouse(body);
   };
 
   const picture = frame.url ? (
@@ -144,17 +154,12 @@ export function CapturePreview({
               {marker && <span className="hid-marker" style={{ left: marker.left, top: marker.top }} />}
             </div>
             <p className="meta">{t.hid.controlHint}</p>
+            {hidError && <Alert tone="danger">{hidError}</Alert>}
             <HidControls
               computerId={computerId}
               mouseMode={mouseMode}
               onMouseMode={setMouseMode}
-              onScroll={(wheel) =>
-                void api("/hid/mouse", {
-                  method: "POST",
-                  body: { action: "scroll", x: lastPoint.current.x, y: lastPoint.current.y, wheel },
-                  computer: computerId,
-                }).catch(() => {})
-              }
+              onScroll={(wheel) => sendMouse({ action: "scroll", x: lastPoint.current.x, y: lastPoint.current.y, wheel })}
             />
           </div>
           <Button onClick={() => setControlling(false)}>{t.capture.close}</Button>

@@ -25,6 +25,11 @@ export const en = {
     modes: { left: "Left click", right: "Right click", double: "Double click", move: "Move" },
     states: {
       disabled: "USB keyboard and mouse control is off",
+      hid_disabled: "USB keyboard and mouse control is off",
+      hid_mcp_disabled: "External AI keyboard and mouse control is off",
+      computer_not_found: "This computer is not connected to the HID adapter",
+      invalid_hid_input: "Invalid keyboard or mouse input",
+      hid_cancelled: "Typing was cancelled",
       no_device: "No CH9329 USB adapter found",
       no_response: "Adapter did not respond",
       disconnected: "Adapter is not connected to the PC",

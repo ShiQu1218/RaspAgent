@@ -181,12 +181,28 @@ func TestHIDMCPGating(t *testing.T) {
 		return w
 	}
 
-	// Enabled=true, AllowMcp=false -> refused.
+	// Enabled=true, AllowMcp=false under default HighRisk=Approve must refuse immediately without creating an approval card (I4).
+	defaultPolicy := ops.DefaultPolicy()
+	if err := policy.SetPolicy(context.Background(), client.ID, defaultPolicy); err != nil {
+		t.Fatal(err)
+	}
 	if w := setupRequest(h, "owner@example.com", "PUT", "/api/v1/settings/hid", `{"enabled":true,"allowMcp":false}`); w.Code != 200 {
 		t.Fatal(w.Code)
 	}
 	if w := callMCP("hid_key", map[string]any{"steps": []map[string]any{{"key": "Enter"}}}); !strings.Contains(w.Body.String(), "hid_mcp_disabled") {
-		t.Fatalf("expected hid_mcp_disabled, got: %d %s", w.Code, w.Body)
+		t.Fatalf("expected immediate hid_mcp_disabled before approval wait, got: %d %s", w.Code, w.Body)
+	}
+	pending, err := approvals.Pending()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pending) != 0 {
+		t.Fatalf("expected 0 pending approvals when allowMcp=false, got %d", len(pending))
+	}
+
+	// Restore Allow policy and enable AllowMcp=true -> succeeds.
+	if err := policy.SetPolicy(context.Background(), client.ID, p); err != nil {
+		t.Fatal(err)
 	}
 
 	// Enable AllowMcp=true -> succeeds.
