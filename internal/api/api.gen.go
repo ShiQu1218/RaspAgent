@@ -57,12 +57,12 @@ const (
 
 // Defines values for CaptureStatusState.
 const (
-	Disabled     CaptureStatusState = "disabled"
-	NoDevice     CaptureStatusState = "no_device"
-	NoSignal     CaptureStatusState = "no_signal"
-	Signal       CaptureStatusState = "signal"
-	StreamFailed CaptureStatusState = "stream_failed"
-	Unverified   CaptureStatusState = "unverified"
+	CaptureStatusStateDisabled     CaptureStatusState = "disabled"
+	CaptureStatusStateNoDevice     CaptureStatusState = "no_device"
+	CaptureStatusStateNoSignal     CaptureStatusState = "no_signal"
+	CaptureStatusStateSignal       CaptureStatusState = "signal"
+	CaptureStatusStateStreamFailed CaptureStatusState = "stream_failed"
+	CaptureStatusStateUnverified   CaptureStatusState = "unverified"
 )
 
 // Defines values for ChatRequestMessagesRole.
@@ -137,6 +137,46 @@ const (
 	EngineStatusStateReady    EngineStatusState = "ready"
 	EngineStatusStateStarting EngineStatusState = "starting"
 	EngineStatusStateStopped  EngineStatusState = "stopped"
+)
+
+// Defines values for HidKeyRequestModifiers.
+const (
+	HidKeyRequestModifiersAlt   HidKeyRequestModifiers = "alt"
+	HidKeyRequestModifiersCtrl  HidKeyRequestModifiers = "ctrl"
+	HidKeyRequestModifiersMeta  HidKeyRequestModifiers = "meta"
+	HidKeyRequestModifiersShift HidKeyRequestModifiers = "shift"
+)
+
+// Defines values for HidKeyStepModifiers.
+const (
+	HidKeyStepModifiersAlt   HidKeyStepModifiers = "alt"
+	HidKeyStepModifiersCtrl  HidKeyStepModifiers = "ctrl"
+	HidKeyStepModifiersMeta  HidKeyStepModifiers = "meta"
+	HidKeyStepModifiersShift HidKeyStepModifiers = "shift"
+)
+
+// Defines values for HidMouseRequestAction.
+const (
+	Click       HidMouseRequestAction = "click"
+	DoubleClick HidMouseRequestAction = "double_click"
+	Move        HidMouseRequestAction = "move"
+	Scroll      HidMouseRequestAction = "scroll"
+)
+
+// Defines values for HidMouseRequestButton.
+const (
+	Left   HidMouseRequestButton = "left"
+	Middle HidMouseRequestButton = "middle"
+	Right  HidMouseRequestButton = "right"
+)
+
+// Defines values for HidStatusState.
+const (
+	HidStatusStateDisabled     HidStatusState = "disabled"
+	HidStatusStateDisconnected HidStatusState = "disconnected"
+	HidStatusStateNoDevice     HidStatusState = "no_device"
+	HidStatusStateNoResponse   HidStatusState = "no_response"
+	HidStatusStateReady        HidStatusState = "ready"
 )
 
 // Defines values for HistorySettingsRetentionDays.
@@ -625,6 +665,61 @@ type FileLocation struct {
 	Share   string `json:"share"`
 }
 
+// HidKeyRequest defines model for HidKeyRequest.
+type HidKeyRequest struct {
+	Key       *string                   `json:"key,omitempty"`
+	Modifiers *[]HidKeyRequestModifiers `json:"modifiers,omitempty"`
+	Steps     *[]HidKeyStep             `json:"steps,omitempty"`
+}
+
+// HidKeyRequestModifiers defines model for HidKeyRequest.Modifiers.
+type HidKeyRequestModifiers string
+
+// HidKeyStep defines model for HidKeyStep.
+type HidKeyStep struct {
+	Key       string                 `json:"key"`
+	Modifiers *[]HidKeyStepModifiers `json:"modifiers,omitempty"`
+}
+
+// HidKeyStepModifiers defines model for HidKeyStep.Modifiers.
+type HidKeyStepModifiers string
+
+// HidMouseRequest defines model for HidMouseRequest.
+type HidMouseRequest struct {
+	Action HidMouseRequestAction  `json:"action"`
+	Button *HidMouseRequestButton `json:"button,omitempty"`
+	Wheel  *int                   `json:"wheel,omitempty"`
+	X      float32                `json:"x"`
+	Y      float32                `json:"y"`
+}
+
+// HidMouseRequestAction defines model for HidMouseRequest.Action.
+type HidMouseRequestAction string
+
+// HidMouseRequestButton defines model for HidMouseRequest.Button.
+type HidMouseRequestButton string
+
+// HidSettings defines model for HidSettings.
+type HidSettings struct {
+	AllowMcp   *bool  `json:"allowMcp,omitempty"`
+	ComputerId *int64 `json:"computerId,omitempty"`
+	Enabled    bool   `json:"enabled"`
+}
+
+// HidStatus defines model for HidStatus.
+type HidStatus struct {
+	CapsLock *bool          `json:"capsLock,omitempty"`
+	State    HidStatusState `json:"state"`
+}
+
+// HidStatusState defines model for HidStatus.State.
+type HidStatusState string
+
+// HidTextRequest defines model for HidTextRequest.
+type HidTextRequest struct {
+	Text string `json:"text"`
+}
+
 // HistorySettings defines model for HistorySettings.
 type HistorySettings struct {
 	// RetentionDays 0 keeps history forever.
@@ -987,6 +1082,15 @@ type CreateEngineJSONRequestBody = EngineInput
 // UpdateEngineJSONRequestBody defines body for UpdateEngine for application/json ContentType.
 type UpdateEngineJSONRequestBody = EngineInput
 
+// SendHidKeyJSONRequestBody defines body for SendHidKey for application/json ContentType.
+type SendHidKeyJSONRequestBody = HidKeyRequest
+
+// SendHidMouseJSONRequestBody defines body for SendHidMouse for application/json ContentType.
+type SendHidMouseJSONRequestBody = HidMouseRequest
+
+// SendHidTextJSONRequestBody defines body for SendHidText for application/json ContentType.
+type SendHidTextJSONRequestBody = HidTextRequest
+
 // CompletePairingJSONRequestBody defines body for CompletePairing for application/json ContentType.
 type CompletePairingJSONRequestBody CompletePairingJSONBody
 
@@ -1010,6 +1114,9 @@ type SendSessionPromptJSONRequestBody = SessionPrompt
 
 // SetCaptureSettingsJSONRequestBody defines body for SetCaptureSettings for application/json ContentType.
 type SetCaptureSettingsJSONRequestBody = CaptureSettings
+
+// SetHidSettingsJSONRequestBody defines body for SetHidSettings for application/json ContentType.
+type SetHidSettingsJSONRequestBody = HidSettings
 
 // SetHistorySettingsJSONRequestBody defines body for SetHistorySettings for application/json ContentType.
 type SetHistorySettingsJSONRequestBody = HistorySettings

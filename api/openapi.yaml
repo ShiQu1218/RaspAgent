@@ -371,6 +371,107 @@ paths:
           description: Computer is not connected to the capture card
         '503':
           description: No device or stream failed
+  /settings/hid:
+    get:
+      operationId: getHidSettings
+      x-op-class: read
+      responses:
+        '200':
+          description: Global USB HID keyboard and mouse settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HidSettings' }
+    put:
+      operationId: setHidSettings
+      x-op-class: permission-admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HidSettings' }
+      responses:
+        '200':
+          description: Updated USB HID settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HidSettings' }
+  /hid/status:
+    get:
+      operationId: getHidStatus
+      x-op-class: read
+      responses:
+        '200':
+          description: CH9329 USB HID status independent of PC connectivity
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HidStatus' }
+  /hid/mouse:
+    post:
+      operationId: sendHidMouse
+      x-op-class: control
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HidMouseRequest' }
+      responses:
+        '204':
+          description: Mouse action sent
+        '403':
+          description: HID disabled
+        '404':
+          description: Computer is not connected to the HID adapter
+        '503':
+          description: HID adapter unavailable
+  /hid/key:
+    post:
+      operationId: sendHidKey
+      x-op-class: control
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HidKeyRequest' }
+      responses:
+        '204':
+          description: Key steps sent
+        '403':
+          description: HID disabled
+        '404':
+          description: Computer is not connected to the HID adapter
+        '503':
+          description: HID adapter unavailable
+  /hid/text:
+    post:
+      operationId: sendHidText
+      x-op-class: control
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HidTextRequest' }
+      responses:
+        '204':
+          description: Text typed
+        '403':
+          description: HID disabled
+        '404':
+          description: Computer is not connected to the HID adapter
+        '503':
+          description: HID adapter unavailable
+  /hid/release:
+    post:
+      operationId: releaseHid
+      x-op-class: control
+      responses:
+        '204':
+          description: All keys and mouse buttons released
+        '403':
+          description: HID disabled
+        '404':
+          description: Computer is not connected to the HID adapter
+        '503':
+          description: HID adapter unavailable
   /settings/history:
     get:
       operationId: getHistorySettings
@@ -1316,6 +1417,70 @@ components:
           enum: [disabled, no_device, stream_failed, no_signal, signal, unverified]
         width: { type: integer }
         height: { type: integer }
+    HidSettings:
+      type: object
+      additionalProperties: false
+      required: [enabled]
+      properties:
+        enabled: { type: boolean, default: false }
+        allowMcp: { type: boolean, default: false }
+        computerId: { type: integer, format: int64, minimum: 1 }
+    HidStatus:
+      type: object
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [disabled, no_device, no_response, disconnected, ready]
+        capsLock: { type: boolean }
+    HidMouseRequest:
+      type: object
+      additionalProperties: false
+      required: [action, x, y]
+      properties:
+        action:
+          type: string
+          enum: [move, click, double_click, scroll]
+        button:
+          type: string
+          enum: [left, right, middle]
+        x: { type: number, minimum: 0, maximum: 1 }
+        y: { type: number, minimum: 0, maximum: 1 }
+        wheel: { type: integer, minimum: -12, maximum: 12 }
+    HidKeyStep:
+      type: object
+      additionalProperties: false
+      required: [key]
+      properties:
+        key: { type: string, minLength: 1, maxLength: 32 }
+        modifiers:
+          type: array
+          maxItems: 4
+          items:
+            type: string
+            enum: [ctrl, shift, alt, meta]
+    HidKeyRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        key: { type: string, minLength: 1, maxLength: 32 }
+        modifiers:
+          type: array
+          maxItems: 4
+          items:
+            type: string
+            enum: [ctrl, shift, alt, meta]
+        steps:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items: { $ref: '#/components/schemas/HidKeyStep' }
+    HidTextRequest:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text: { type: string, minLength: 1, maxLength: 512 }
     HistorySettings:
       type: object
       required: [retentionDays]

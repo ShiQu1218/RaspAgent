@@ -192,6 +192,12 @@ func operationParams(r Request) (map[string]any, error) {
 		if strings.HasPrefix(r.Op, "files_") && key == "content" {
 			continue
 		}
+		if strings.HasPrefix(r.Op, "hid_") && key == "text" {
+			if s, ok := value.(string); ok {
+				params["length"] = len([]rune(s))
+			}
+			continue
+		}
 		params[key] = value
 	}
 	return redactedParams(params)
