@@ -28,10 +28,16 @@ func New(d Deps) http.Handler {
 		switch name {
 		case "command_run":
 			description = "Run a command on the Windows PC (target pc, PowerShell) or Raspberry Pi (target pi, shell). PC commands require a reachable Windows Agent and signed-in user. Commands follow the stored client policy and may wait for approval on the website."
+		case "pc_wake":
+			description = "Send a Wake-on-LAN packet to power on the PC and return immediately. To enter BIOS, do NOT wait for system_status pc.state (it only tracks the Windows Agent and stays waking/wake-timeout in BIOS); instead wait 2-4 seconds, send repeated BIOS keys (e.g. Delete or F2) via hid_key, and verify with screen_capture or hidState."
+		case "system_status":
+			description = "Return Windows Agent reachability (pc.state) and, when enabled, CH9329 USB-HID state (hidState). Note: pc.state only tracks the Windows Agent, NOT physical PC power; during BIOS or pre-Windows boot pc.state stays waking/offline/wake-timeout even while the PC is powered on (hidState=='ready' or screen_capture confirms physical power)."
+		case "screen_capture":
+			description = "Capture the PC's HDMI screen as a JPEG image. Works in BIOS and before Windows boots, even when pc.state is offline, waking, or wake-timeout."
 		case "hid_mouse":
 			description = "Send an absolute mouse action (move, click, double_click, scroll) to the PC via CH9329 USB-HID. Call screen_capture first. Coordinates x and y are normalized 0..1 for a single display; mouse input may not work in BIOS."
 		case "hid_key":
-			description = "Send 1 to 32 atomic keyboard steps to the PC via CH9329 USB-HID (works in BIOS and login screen). Call screen_capture first to inspect the screen."
+			description = "Send 1 to 32 atomic keyboard steps to the PC via CH9329 USB-HID (works in BIOS and login screen even when pc.state is offline, waking, or wake-timeout). For BIOS entry after pc_wake, send repeated Delete or F2 steps and inspect screen_capture."
 		}
 		mcp.AddTool(s, &mcp.Tool{Name: name, Description: description, InputSchema: toolSchema(name)}, func(ctx context.Context, _ *mcp.CallToolRequest, args map[string]any) (*mcp.CallToolResult, any, error) {
 			id, _ := ctx.Value(clientKey{}).(string)

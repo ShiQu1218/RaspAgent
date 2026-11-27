@@ -179,6 +179,18 @@ func (e *mcpExecutor) execute(ctx context.Context, r ops.Request) (any, error) {
 		if e.deps.Power != nil {
 			pc = e.deps.Power.Status()
 		}
+		if h := e.deps.hid; h != nil {
+			h.mu.RLock()
+			enabled := h.settings.Enabled && h.settings.ComputerId != nil && *h.settings.ComputerId == computerID(e.deps)
+			h.mu.RUnlock()
+			if enabled {
+				return map[string]any{
+					"pc":         pc,
+					"hubVersion": e.deps.Version,
+					"hidState":   h.service.Status(ctx).State,
+				}, nil
+			}
+		}
 		return api.Status{Pc: pc, HubVersion: e.deps.Version}, nil
 	case "metrics_get":
 		pi, err := metrics.CollectPi(ctx)
