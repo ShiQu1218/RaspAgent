@@ -125,8 +125,29 @@ function ConversationView({ work, state, ended, error, progress, answering, onAn
   const [actionError, setActionError] = useState<string | null>(null);
   const [ending, setEnding] = useState(false);
   const [following, setFollowing] = useState(true);
+  const [hubApprovals, setHubApprovals] = useState<Schemas["Approval"][]>([]);
+  const [hubDeciding, setHubDeciding] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
   const followingRef = useRef(true);
+  useEffect(() => {
+    if (ended || work.kind !== "assistant") { setHubApprovals([]); return; }
+    let active = true;
+    const pollApprovals = () => void api<Schemas["Approval"][]>("/approvals").then((list) => { if (active) setHubApprovals(list); }, () => {});
+    pollApprovals();
+    const timer = setInterval(pollApprovals, 2000);
+    return () => { active = false; clearInterval(timer); };
+  }, [ended, work.kind]);
+  const decideHubApproval = async (approvalId: string, allow: boolean) => {
+    setHubDeciding(true);
+    try {
+      await api(`/approvals/${encodeURIComponent(approvalId)}/decision`, { method: "POST", body: { allow } });
+      setHubApprovals((cur) => cur.filter((a) => a.id !== approvalId));
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : t.error.unreachable);
+    } finally {
+      setHubDeciding(false);
+    }
+  };
   useEffect(() => {
     const container = document.querySelector(".app-main");
     const onScroll = () => { if (container) { followingRef.current = container.scrollHeight - container.scrollTop - container.clientHeight < 80; setFollowing(followingRef.current); } };
@@ -158,6 +179,7 @@ function ConversationView({ work, state, ended, error, progress, answering, onAn
       return <Message key={index} {...item} />;
     })}
       {!ended && state.permissions.map((permission) => <ApprovalCard key={permission.id} title={permission.title} parameters={permission.parameters} choices={permission.options.map((option) => ({ id: option.optionId, name: option.name, kind: option.kind }))} disabled={answering} onChoose={(choice) => onAnswer?.(permission.id, choice)} />)}
+      {!ended && hubApprovals.map((approval) => <ApprovalCard key={`hub:${approval.id}`} title={`${approval.clientName}: ${approval.operation} (${approval.target})`} parameters={approval.params} choices={[{ id: "allow", name: t.approvals.allow, kind: "allow_once" }, { id: "deny", name: t.approvals.deny, kind: "reject_once" }]} disabled={hubDeciding} onChoose={(choice) => void decideHubApproval(approval.id, choice === "allow")} />)}
       {(error || state.failure || actionError) && <p className="alert" role="alert">{t.work.sendFailed} {error || state.failure || actionError}</p>}
       {state.output && <Disclosure summary={t.work.details}><pre className="mono" data-testid="session-output">{state.output}</pre></Disclosure>}
       {!onSend && progress && <p className="meta" role="status">{progress}</p>}

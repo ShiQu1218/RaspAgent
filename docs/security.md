@@ -43,8 +43,8 @@ Every MCP tool and its scope:
 | `files_overwrite` | `high-risk` | Write a PC shared file with replacement allowed. |
 | `files_delete` | `high-risk` | Delete a file in a PC share. |
 | `command_run` | `high-risk` | Run a command on `pc` or `pi`; timeout 120 seconds, captured output capped at 1 MiB. |
-| `hid_mouse` | `high-risk` | Send an absolute mouse action to the assigned PC via CH9329 USB-HID when both HID and MCP HID are enabled. |
-| `hid_key` | `high-risk` | Send 1 to 32 atomic keyboard steps to the assigned PC via CH9329 USB-HID when both HID and MCP HID are enabled. |
+| `hid_mouse` | `control` | Send an absolute mouse action to the assigned PC via CH9329 USB-HID when both HID and MCP HID are enabled. |
+| `hid_key` | `control` | Send 1 to 32 atomic keyboard steps to the assigned PC via CH9329 USB-HID when both HID and MCP HID are enabled. |
 | `engine_upsert` | `engine-config` | Create or update an engine definition and its commands. |
 | `engine_delete` | `engine-config` | Delete a stopped or failed engine's definition. |
 

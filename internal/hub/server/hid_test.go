@@ -181,9 +181,10 @@ func TestHIDMCPGating(t *testing.T) {
 		return w
 	}
 
-	// Enabled=true, AllowMcp=false under default HighRisk=Approve must refuse immediately without creating an approval card (I4).
-	defaultPolicy := ops.DefaultPolicy()
-	if err := policy.SetPolicy(context.Background(), client.ID, defaultPolicy); err != nil {
+	// Enabled=true, AllowMcp=false under Approve policy must refuse immediately without creating an approval card (I4).
+	approvePolicy := ops.DefaultPolicy()
+	approvePolicy[ops.Control] = ops.Approve
+	if err := policy.SetPolicy(context.Background(), client.ID, approvePolicy); err != nil {
 		t.Fatal(err)
 	}
 	if w := setupRequest(h, "owner@example.com", "PUT", "/api/v1/settings/hid", `{"enabled":true,"allowMcp":false}`); w.Code != 200 {
