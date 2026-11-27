@@ -90,11 +90,15 @@ export const en = {
     pair: "Get pairing code",
     shutdown: "Shut down",
     reboot: "Restart",
+    sleep: "Sleep",
+    lock: "Lock screen",
     cancel: "Cancel",
   },
   confirm: {
     shutdownTitle: "Shut down your computer?",
     rebootTitle: "Restart your computer?",
+    sleepTitle: "Put your computer to sleep?",
+    sleepBody: "Modern Standby PCs may not always wake reliably via Wake-on-LAN from sleep.",
     body: "Unsaved work in open apps may be lost.",
   },
   checks: {

@@ -92,11 +92,15 @@ export const zhTW: Messages = {
     pair: "取得配對碼",
     shutdown: "關機",
     reboot: "重新啟動",
+    sleep: "睡眠",
+    lock: "鎖定螢幕",
     cancel: "取消",
   },
   confirm: {
     shutdownTitle: "要關閉電腦嗎？",
     rebootTitle: "要重新啟動電腦嗎？",
+    sleepTitle: "要讓電腦進入睡眠嗎？",
+    sleepBody: "支援 Modern Standby（S0ix）的電腦從睡眠透過 Wake-on-LAN 喚醒可能較不穩定。",
     body: "開啟中的程式若有未儲存的內容，可能會遺失。",
   },
   checks: {

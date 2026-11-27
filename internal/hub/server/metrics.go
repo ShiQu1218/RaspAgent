@@ -12,6 +12,7 @@ import (
 	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/metrics"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/push"
 )
 
 func registerMetrics(mux *http.ServeMux, deps Deps, runner *ops.Runner) {
@@ -19,6 +20,7 @@ func registerMetrics(mux *http.ServeMux, deps Deps, runner *ops.Runner) {
 	var previous metrics.Event
 	var base, token string
 	var agent *agentclient.Client
+	history := metrics.NewHistory(360, 10*time.Second)
 	broker := metrics.NewBroker(func(ctx context.Context) metrics.Event {
 		mu.Lock()
 		defer mu.Unlock()
@@ -43,7 +45,22 @@ func registerMetrics(mux *http.ServeMux, deps Deps, runner *ops.Runner) {
 		irx, itx := metrics.Rates(previous.Pi, pi, elapsed)
 		event := metrics.Event{CollectedAt: now, PC: pc, Pi: pi, PCRx: prx, PCTx: ptx, PiRx: irx, PiTx: itx}
 		previous = event
+		if alerts := history.Record(event); len(alerts) > 0 && deps.Push != nil {
+			for _, body := range alerts {
+				deps.Push.NotifyAsync(push.Message{Title: "RaspAgent", Body: body, URL: "#/computer"})
+			}
+		}
 		return event
+	})
+	mux.HandleFunc("GET /api/v1/metrics/history", func(w http.ResponseWriter, r *http.Request) {
+		login, _ := identity.HumanFrom(r.Context())
+		_, err := runner.Run(r.Context(), ops.Request{Actor: ops.Actor{Kind: "human", ID: login}, Op: "metrics_get", Class: ops.Read, Target: "hub"}, func(context.Context) (any, error) { return nil, nil })
+		if err != nil {
+			engineError(w, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		pairingJSON(w, 200, map[string]any{"points": history.Snapshot()})
 	})
 	mux.HandleFunc("GET /api/v1/metrics", func(w http.ResponseWriter, r *http.Request) {
 		login, _ := identity.HumanFrom(r.Context())

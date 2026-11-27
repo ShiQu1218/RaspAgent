@@ -177,6 +177,13 @@ func writeHostError(w http.ResponseWriter, status int, code string, err error) {
 func Handler(h Host) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/clipboard", clipboardHandler)
+	mux.HandleFunc("POST /lock", func(w http.ResponseWriter, r *http.Request) {
+		if err := lockScreen(); err != nil {
+			writeHostError(w, 500, "lock_failed", err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	if host, ok := h.(interface{ AgentHandler() http.Handler }); ok {
 		mux.Handle("/engine-host/agents/", host.AgentHandler())
 	}

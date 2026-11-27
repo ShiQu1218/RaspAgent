@@ -27,7 +27,7 @@ func computerID(deps Deps) int64 {
 }
 
 func registerComputerRoutes(mux *http.ServeMux, deps Deps, runner *ops.Runner, approvals *ops.Approvals) {
-	registerPower(mux, deps, approvals)
+	registerPower(mux, deps, runner, approvals)
 	if deps.Store == nil {
 		return
 	}

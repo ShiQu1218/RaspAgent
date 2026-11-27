@@ -64,6 +64,8 @@ func (c *Client) power(ctx context.Context, path string) error {
 }
 func (c *Client) Shutdown(ctx context.Context) error { return c.power(ctx, "/shutdown") }
 func (c *Client) Reboot(ctx context.Context) error   { return c.power(ctx, "/reboot") }
+func (c *Client) Sleep(ctx context.Context) error    { return c.power(ctx, "/sleep") }
+func (c *Client) Lock(ctx context.Context) error     { return c.power(ctx, "/lock") }
 
 func (c *Client) Metrics(ctx context.Context) (metrics.Snapshot, error) {
 	var snapshot metrics.Snapshot

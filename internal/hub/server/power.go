@@ -10,9 +10,11 @@ import (
 	"time"
 
 	"github.com/ShiQu1218/RaspAgent/internal/api"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/agentclient"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/power"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/push"
 )
 
 type powerController interface {
@@ -24,7 +26,7 @@ type powerController interface {
 	Unsubscribe(<-chan power.State)
 }
 
-func registerPower(mux *http.ServeMux, deps Deps, approvals *ops.Approvals) {
+func registerPower(mux *http.ServeMux, deps Deps, runner *ops.Runner, approvals *ops.Approvals) {
 	unpaired := api.PcStatus{State: api.Unpaired, Since: time.Now().UTC()}
 	status := func() api.Status {
 		pc := unpaired
@@ -147,5 +149,65 @@ func registerPower(mux *http.ServeMux, deps Deps, approvals *ops.Approvals) {
 			}
 			pairingJSON(w, http.StatusAccepted, deps.Power.Status())
 		})
+	}
+	for _, extra := range []string{"sleep", "lock"} {
+		mux.HandleFunc("POST /api/v1/power/"+extra, func(w http.ResponseWriter, r *http.Request) {
+			confirmed := false
+			if extra == "sleep" {
+				var body struct {
+					Confirmed bool `json:"confirmed"`
+				}
+				if !decodeSingleJSON(r, &body, 4096) || !body.Confirmed {
+					identity.Error(w, 400, "confirm_required", "Explicit confirmation is required")
+					return
+				}
+				confirmed = true
+			}
+			login, _ := identity.HumanFrom(r.Context())
+			class := ops.Control
+			if extra == "sleep" {
+				class = ops.HighRisk
+			}
+			_, err := runner.Run(r.Context(), ops.Request{
+				Actor: ops.Actor{Kind: "human", ID: login}, Op: "pc_" + extra, Class: class, Target: "pc", Confirmed: confirmed,
+			}, func(ctx context.Context) (any, error) {
+				base, token, err := pairedCredentials(ctx, deps)
+				if err != nil {
+					return nil, power.ErrUnpaired
+				}
+				client := agentclient.New(base, token)
+				if extra == "sleep" {
+					return nil, client.Sleep(ctx)
+				}
+				return nil, client.Lock(ctx)
+			})
+			if err != nil {
+				if errors.Is(err, power.ErrUnpaired) {
+					identity.Error(w, 409, "unpaired", "Pair the PC first")
+					return
+				}
+				identity.Error(w, 502, "power_failed", "Power operation failed")
+				return
+			}
+			if deps.Power != nil {
+				pairingJSON(w, http.StatusAccepted, deps.Power.Status())
+				return
+			}
+			w.WriteHeader(http.StatusAccepted)
+		})
+	}
+	if deps.Power != nil && deps.Push != nil {
+		ch := deps.Power.Subscribe()
+		pushSvc := deps.Push
+		go func() {
+			defer deps.Power.Unsubscribe(ch)
+			var last power.State
+			for state := range ch {
+				if state == power.WakeTimeout && last != power.WakeTimeout {
+					pushSvc.NotifyAsync(push.Message{Title: "RaspAgent", Body: "PC wake timed out", URL: "#/computer"})
+				}
+				last = state
+			}
+		}()
 	}
 }

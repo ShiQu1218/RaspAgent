@@ -26,6 +26,7 @@ func NewAPI(tokenPath string, health func() (agentproto.Health, error), power fu
 		mux.Handle(path, files)
 	}
 	mux.Handle("/clipboard", session.NewPipeClient().Relay())
+	mux.Handle("/lock", session.NewPipeClient().Relay())
 	mux.Handle("/engine-host/", session.NewPipeClient().Relay())
 	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 800*time.Millisecond)
@@ -65,6 +66,14 @@ func NewAPI(tokenPath string, health func() (agentproto.Health, error), power fu
 			w.WriteHeader(http.StatusAccepted)
 		})
 	}
+	mux.HandleFunc("POST /sleep", func(w http.ResponseWriter, r *http.Request) {
+		if err := sleepPC(); err != nil {
+			log.Printf("Sleep action failed: %v", err)
+			apiError(w, 500, "power_failed", "Sleep action failed")
+			return
+		}
+		w.WriteHeader(http.StatusAccepted)
+	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		headers := r.Header.Values("Authorization")
 		token := ""
