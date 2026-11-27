@@ -32,6 +32,7 @@ func registerComputerRoutes(mux *http.ServeMux, deps Deps, runner *ops.Runner, a
 		return
 	}
 	registerCapture(mux, deps, runner)
+	registerHID(mux, deps, runner)
 	executor := &mcpExecutor{deps: deps, repo: engines.Repository{DB: deps.Store.DB}}
 	mux.Handle("/mcp", mcpserver.New(mcpserver.Deps{Policy: deps.Policy, Runner: runner, Prepare: executor.prepare, Execute: executor.execute, RunPower: executor.runPower}))
 	fileHandler := fileproxy.New(func(ctx context.Context) (string, string, error) { return pairedCredentials(ctx, deps) }, runner, deps.Store.DB, computerID(deps))

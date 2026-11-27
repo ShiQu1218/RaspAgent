@@ -19,7 +19,7 @@ func TestMigrationsAreIdempotent(t *testing.T) {
 			t.Fatalf("journal mode = %q, error = %v", mode, err)
 		}
 		var version int
-		if err := s.DB.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 12 {
+		if err := s.DB.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 13 {
 			t.Fatalf("schema version = %d, error = %v", version, err)
 		}
 		if err := s.Close(); err != nil {

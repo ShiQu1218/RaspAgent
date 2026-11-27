@@ -56,7 +56,7 @@ func TestMCPStreamableHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tools.Tools) != 17 {
+	if len(tools.Tools) != 19 {
 		t.Fatalf("tools=%d", len(tools.Tools))
 	}
 	result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "system_status", Arguments: map[string]any{}})

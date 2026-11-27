@@ -17,6 +17,7 @@ import (
 	"github.com/ShiQu1218/RaspAgent/internal/hub/agents"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/capture"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/enginehost"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/hid"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/identity"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/models"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
@@ -31,6 +32,8 @@ var web embed.FS
 type Deps struct {
 	Capture      *capture.Service
 	capture      *captureController
+	HID          *hid.Service
+	hid          *hidController
 	computer     int64
 	piModels     *models.State
 	Updates      *update.Updater
@@ -48,6 +51,7 @@ type Deps struct {
 func New(deps Deps) http.Handler {
 	deps.piModels = models.NewState()
 	deps.capture = newCapture(deps)
+	deps.hid = newHID(deps)
 	assets, err := fs.Sub(web, "dist/app")
 	if _, statErr := fs.Stat(assets, "index.html"); statErr != nil {
 		// A checkout without a web build serves the tracked placeholder.

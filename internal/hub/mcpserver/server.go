@@ -25,8 +25,13 @@ func New(d Deps) http.Handler {
 	s := mcp.NewServer(&mcp.Implementation{Name: "RaspAgent", Version: "1"}, nil)
 	for name := range ToolClasses() {
 		description := "Run " + name + " under the stored client policy"
-		if name == "command_run" {
+		switch name {
+		case "command_run":
 			description = "Run a command on the Windows PC (target pc, PowerShell) or Raspberry Pi (target pi, shell). PC commands require a reachable Windows Agent and signed-in user. Commands follow the stored client policy and may wait for approval on the website."
+		case "hid_mouse":
+			description = "Send an absolute mouse action (move, click, double_click, scroll) to the PC via CH9329 USB-HID. Call screen_capture first. Coordinates x and y are normalized 0..1 for a single display; mouse input may not work in BIOS."
+		case "hid_key":
+			description = "Send 1 to 32 atomic keyboard steps to the PC via CH9329 USB-HID (works in BIOS and login screen). Call screen_capture first to inspect the screen."
 		}
 		mcp.AddTool(s, &mcp.Tool{Name: name, Description: description, InputSchema: toolSchema(name)}, func(ctx context.Context, _ *mcp.CallToolRequest, args map[string]any) (*mcp.CallToolResult, any, error) {
 			id, _ := ctx.Value(clientKey{}).(string)
@@ -98,6 +103,31 @@ func toolSchema(name string) json.RawMessage {
 		if name == "files_upload" || name == "files_overwrite" {
 			add("content", map[string]any{"type": "string", "contentEncoding": "base64", "maxLength": 1400000}, true)
 		}
+	case "hid_mouse":
+		add("action", map[string]any{"type": "string", "enum": []string{"move", "click", "double_click", "scroll"}}, true)
+		add("button", map[string]any{"type": "string", "enum": []string{"left", "right", "middle"}}, false)
+		add("x", map[string]any{"type": "number", "minimum": 0, "maximum": 1}, true)
+		add("y", map[string]any{"type": "number", "minimum": 0, "maximum": 1}, true)
+		add("wheel", map[string]any{"type": "integer", "minimum": -12, "maximum": 12}, false)
+	case "hid_key":
+		add("steps", map[string]any{
+			"type":     "array",
+			"minItems": 1,
+			"maxItems": 32,
+			"items": map[string]any{
+				"type":                 "object",
+				"additionalProperties": false,
+				"required":             []string{"key"},
+				"properties": map[string]any{
+					"key": map[string]any{"type": "string", "minLength": 1, "maxLength": 32},
+					"modifiers": map[string]any{
+						"type":     "array",
+						"maxItems": 4,
+						"items":    map[string]any{"type": "string", "enum": []string{"ctrl", "shift", "alt", "meta"}},
+					},
+				},
+			},
+		}, true)
 	}
 	raw, err := json.Marshal(map[string]any{"type": "object", "properties": properties, "required": required, "additionalProperties": false})
 	if err != nil {

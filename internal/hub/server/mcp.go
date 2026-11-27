@@ -20,6 +20,7 @@ import (
 	"github.com/ShiQu1218/RaspAgent/internal/hub/agentclient"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/enginehost"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/engines"
+	"github.com/ShiQu1218/RaspAgent/internal/hub/hid"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/metrics"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/ops"
 	"github.com/ShiQu1218/RaspAgent/internal/hub/power"
@@ -107,6 +108,48 @@ func (e *mcpExecutor) runPower(ctx context.Context, r ops.Request) (any, error) 
 }
 func (e *mcpExecutor) execute(ctx context.Context, r ops.Request) (any, error) {
 	switch r.Op {
+	case "hid_mouse":
+		h := e.deps.hid
+		h.mu.RLock()
+		status, code, _ := h.gateLocked(computerID(e.deps), true)
+		h.mu.RUnlock()
+		if status != 0 {
+			return nil, errors.New("HID refused: " + code)
+		}
+		raw, err := json.Marshal(r.Params)
+		if err != nil {
+			return nil, hid.ErrInvalidInput
+		}
+		var act hid.MouseAction
+		if err := json.Unmarshal(raw, &act); err != nil {
+			return nil, hid.ErrInvalidInput
+		}
+		if err := h.service.Mouse(ctx, act); err != nil {
+			return nil, err
+		}
+		return map[string]any{"ok": true}, nil
+	case "hid_key":
+		h := e.deps.hid
+		h.mu.RLock()
+		status, code, _ := h.gateLocked(computerID(e.deps), true)
+		h.mu.RUnlock()
+		if status != 0 {
+			return nil, errors.New("HID refused: " + code)
+		}
+		raw, err := json.Marshal(r.Params)
+		if err != nil {
+			return nil, hid.ErrInvalidInput
+		}
+		var payload struct {
+			Steps []hid.KeyStep `json:"steps"`
+		}
+		if err := json.Unmarshal(raw, &payload); err != nil {
+			return nil, hid.ErrInvalidInput
+		}
+		if err := h.service.Key(ctx, payload.Steps); err != nil {
+			return nil, err
+		}
+		return map[string]any{"ok": true}, nil
 	case "screen_capture":
 		c := e.deps.capture
 		c.mu.RLock()
