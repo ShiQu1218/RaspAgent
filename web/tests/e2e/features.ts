@@ -77,15 +77,8 @@ export const failedEngine: Schemas["Engine"] = {
   status: { state: "failed", error: "exited with code 1", exitCode: 1 },
 };
 
-export async function mockChat(page: Page, events: string[]) {
-  await page.route("**/api/v1/chat", (route) =>
-    route.fulfill({ contentType: "text/event-stream", body: events.join("") }),
-  );
-}
-
 export const delta = (text: string) => `event: delta\ndata: ${JSON.stringify(text)}\n\n`;
 export const done = "event: done\ndata: null\n\n";
-export const chatError = (message: string) => `event: error\ndata: ${JSON.stringify({ message })}\n\n`;
 
 export interface FileMock {
   uploads: string[];

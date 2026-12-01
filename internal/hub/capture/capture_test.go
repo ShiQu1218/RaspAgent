@@ -157,8 +157,8 @@ func TestStreamFailureStates(t *testing.T) {
 			}, Timeout: 10 * time.Millisecond})
 			defer s.Close()
 			s.SetEnabled(true)
-			if state := s.Status(context.Background()).State; state != "stream_failed" {
-				t.Fatal(state)
+			if r, _ := s.Frame(context.Background()); r.State != "stream_failed" {
+				t.Fatal(r.State)
 			}
 			s.Close()
 			if !startFails && stops.Load() != 1 {

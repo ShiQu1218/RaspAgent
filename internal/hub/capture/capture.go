@@ -220,7 +220,6 @@ func (s *Service) expire() {
 	}
 	s.stop()
 }
-func (s *Service) Status(ctx context.Context) Result { r, _ := s.Frame(ctx); r.JPEG = nil; return r }
 func split(reader io.Reader, max int, frame func([]byte)) error {
 	r := bufio.NewReader(reader)
 	var b []byte
