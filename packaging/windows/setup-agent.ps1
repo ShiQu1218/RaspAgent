@@ -39,6 +39,9 @@ function Register-Agent {
         & sc.exe create $ServiceName binPath= "`"$Exe`" service" start= auto DisplayName= 'RaspAgent' | Out-Null
     }
     if ($LASTEXITCODE -ne 0) { throw 'Could not create the RaspberryAgent service' }
+    # Signed-in users (IU) may only pause and continue the service from the tray; stopping would free the port for a squatter.
+    & sc.exe sdset $ServiceName 'D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWDTLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)' | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Could not set the RaspberryAgent service permissions' }
 
     # Register-ScheduledTask -Xml rejects the UTF-8 declaration when given a string.
     $xml = (Get-Content -Raw -Encoding UTF8 (Join-Path $InstallDir 'helper-task.xml')) -replace '^\s*<\?xml[^>]*\?>', ''

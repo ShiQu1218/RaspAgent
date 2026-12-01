@@ -43,6 +43,9 @@ if errorlevel 1 (
     goto :restart_failed
 )
 
+rem Signed-in users may only pause and continue the service from the tray; stopping would free the port.
+sc sdset "%SERVICE%" "D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWDTLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)" >nul
+
 echo Starting RaspAgent...
 net start "%SERVICE%" >nul
 if errorlevel 1 (

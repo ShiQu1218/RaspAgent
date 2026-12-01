@@ -18,11 +18,25 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/ShiQu1218/RaspAgent/internal/agent/session"
 	"github.com/ShiQu1218/RaspAgent/internal/agentproto"
 )
+
+// agentPaused lets the tray turn the Agent off without stopping the service, so the port stays held.
+var agentPaused atomic.Bool
+
+func pausable(h http.Handler, paused *atomic.Bool) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if paused.Load() {
+			apiError(w, 503, "paused", "Agent is turned off on this PC")
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+}
 
 func tailnetIP(ctx context.Context) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -65,7 +79,7 @@ func serve(ctx context.Context, version, tokenPath string) error {
 					active, err := hasUserSession()
 					return agentproto.Health{AgentVersion: version, Protocol: agentproto.ProtocolVersion, MAC: mac, HasUserSession: active}, err
 				}, systemPower)
-				s := &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 130 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 8192}
+				s := &http.Server{Handler: pausable(h, &agentPaused), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 130 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 8192}
 				done := make(chan struct{})
 				stopped := make(chan struct{})
 				go func() {

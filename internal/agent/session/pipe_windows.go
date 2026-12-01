@@ -12,6 +12,7 @@ import (
 	"time"
 	"unsafe"
 
+	"fyne.io/systray"
 	"github.com/Microsoft/go-winio"
 	"golang.org/x/sys/windows"
 )
@@ -106,7 +107,14 @@ func RunHelper(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return serveHelper(ctx, listener)
+	// The tray starts only after the pipe is ours, so duplicate helpers exit without an icon.
+	served := make(chan error, 1)
+	go func() {
+		served <- serveHelper(ctx, listener)
+		systray.Quit()
+	}()
+	runTray(ctx)
+	return <-served
 }
 
 func detachConsole() error {

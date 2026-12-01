@@ -150,7 +150,7 @@ func (s windowsService) Execute(_ []string, requests <-chan svc.ChangeRequest, s
 	defer cancel()
 	done := make(chan error, 1)
 	go func() { done <- serve(ctx, s.version, path) }()
-	current := svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
+	current := svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown | svc.AcceptPauseAndContinue}
 	status <- current
 	for {
 		select {
@@ -168,6 +168,14 @@ func (s windowsService) Execute(_ []string, requests <-chan svc.ChangeRequest, s
 			}
 			switch request.Cmd {
 			case svc.Interrogate:
+				status <- current
+			case svc.Pause:
+				agentPaused.Store(true)
+				current.State = svc.Paused
+				status <- current
+			case svc.Continue:
+				agentPaused.Store(false)
+				current.State = svc.Running
 				status <- current
 			case svc.Stop, svc.Shutdown:
 				status <- svc.Status{State: svc.StopPending}
