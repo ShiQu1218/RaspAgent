@@ -17,6 +17,46 @@ Windows keeps the original `RaspberryAgent` service, task, pipe and directory id
 - The Pi installer/image and Windows installer bundle a private Node.js LTS runtime with `npx` for the Claude Code ACP adapter; no manual Node.js installation is needed. A missing Claude Code CLI is installed automatically on first use; sign in there when using its own service.
 - Install other model servers or agents you want to use separately. None is required for power, monitoring or file transfer.
 
+## Hardware and wiring
+
+This is the setup the author runs and has verified on real hardware. Other hardware that meets the requirements above also works; the capture card and keyboard/mouse adapter must match the USB IDs listed here.
+
+| Role | Hardware |
+| --- | --- |
+| Hub | Raspberry Pi 5 (4GB), official 27W USB-C power supply, Wi-Fi |
+| PC | ASUS TUF GAMING B850-PLUS WIFI + NVIDIA RTX 5080, wired Ethernet |
+| Monitor | ASUS PG27UCDM |
+| HDMI capture | AVerMedia GC553 (USB ID `07ca:0553`) |
+| HDMI splitter | 1-in, 2-out HDMI splitter |
+| Keyboard/mouse | CH9329 + CH340 dual USB-A cable (Pi side USB ID `1a86:7523`; CP2102 `10c4:ea60` also supported) |
+
+```text
+                                          ┌── HDMI ──► Monitor (PG27UCDM)
+RTX 5080 HDMI out ── HDMI ──► Splitter 1→2 ┤
+                                          └── HDMI ──► GC553 capture ── USB ──► Pi blue USB 3.0
+
+PC USB port ◄── CH9329 end ══ dual USB-A cable ══ CH340 end ──► Pi blue USB 3.0
+
+PC Ethernet ── cable ──► Router ◄── Wi-Fi ── Raspberry Pi 5 ◄── official 27W USB-C PSU
+```
+
+### Wiring steps
+
+1. **Unplug the monitor's DisplayPort cable.** BIOS and boot screens go to one output only; if DP stays connected, the BIOS uses it and the capture card never sees the BIOS. Run the RTX HDMI output into the splitter instead: one output to the monitor, one to the GC553.
+2. **Plug the GC553 USB cable into a blue USB 3.0 port on the Pi.** The Pi installer sets `usbcore.quirks=07ca:0553:c` (without it the card streams once and then stalls); replug the card or reboot afterward. Without an HDMI signal the card streams a fixed "No Signal" frame.
+3. **Dual USB-A cable: the CH340 (serial) end goes to the Pi, the CH9329 (keyboard/mouse) end goes to the PC.** Reversed, nothing works. Prefer a rear I/O USB port on the motherboard. Keep the module in its factory protocol mode at 9600 baud. When the PC is fully unpowered, the CH9329 side has no power and the website shows `no_response`; that is expected.
+4. **Use the official 27W supply.** The Pi 5 only allows full USB current on a 5V/5A supply; do not run both USB devices from an ordinary phone charger.
+5. **Network: the PC must be wired; the Pi may use Wi-Fi.** The Pi broadcasts the wake packet on its default-route interface (detected by the installer and written to `lan_interface` in `/etc/raspagent/hub.yaml`; `wlan0` on Wi-Fi), and the router delivers it to the wired PC. If you later switch interfaces, edit `lan_interface` and run `sudo systemctl restart raspagent-hub`. If wake fails, check that the router has no AP/client isolation between wireless and wired.
+
+### BIOS and Windows settings
+
+- BIOS: enable wake from the network adapter (ASUS: `Advanced → APM Configuration → Power On By PCI-E`) and disable `ErP Ready`, otherwise the adapter loses power after shutdown.
+- Windows: the Windows installer can enable Wake on Magic Packet and turn off Fast Startup for you, with your consent.
+
+### Check the wiring
+
+Run `lsusb` on the Pi; it should list `07ca:0553` (GC553) and `1a86:7523` (CH340). Then open **Settings > Screen capture** and **Settings > Keyboard & mouse** on the website, select this PC, enable each and press **Check again**. States are explained in [troubleshooting](docs/troubleshooting.md#hdmi-capture-states).
+
 ## Install the Pi Hub
 
 Release filenames below match the [release workflow](.github/workflows/release.yml). It creates drafts; assets are available to users only after a maintainer publishes a release. Download from [Releases](https://github.com/ShiQu1218/RaspAgent/releases) and check `SHA256SUMS` before running downloaded software.
@@ -60,6 +100,7 @@ The Windows installer is built from [packaging/windows/setup.iss](packaging/wind
 4. Enter the Hub HTTPS URL without a port and a current pairing code. The wizard's pairing step shows both.
 5. Choose whether to keep Tailscale running at the Windows login screen and whether to enable network adapter wake and disable Fast Startup. Both changes require your consent. BIOS settings remain manual.
 6. Sign out and back in to start the session helper registered by the installer. Engines, PC agents, commands and clipboard operations need a signed-in user.
+7. After sign-in, a RaspAgent icon appears in the notification area. Use **Turn off / Turn on** in its menu to pause or resume the Agent (the service keeps its port; the Hub sees the Agent as offline while paused).
 
 Pairing codes last 10 minutes, work once, and are invalidated after five failed attempts. The installer supports retrying with a new code. See [troubleshooting](docs/troubleshooting.md).
 

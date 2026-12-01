@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-透過 Raspberry Pi 上的私人網站，用手機喚醒、監控及關閉 Windows 電腦，也能傳送檔案、與本機模型聊天，以及執行自行設定的 AI AI 助手。所有裝置都必須使用 Tailscale；網站不對外公開，也不提供區域網路直接存取。
+透過 Raspberry Pi 上的私人網站，用手機喚醒、監控及關閉 Windows 電腦，也能傳送檔案、與本機模型聊天，以及執行自行設定的 AI 助手。所有裝置都必須使用 Tailscale；網站不對外公開，也不提供區域網路直接存取。
 
 **實機驗證狀態：**安裝程式的完整流程、實體 Pi 上的版本更新與回復，以及 Android 瀏覽器，均尚未完成實機驗證。
 
@@ -16,6 +16,46 @@ Windows 保留原有 `RaspberryAgent` 服務、排程、管線與目錄識別碼
 - Pi 與電腦位於同一個區域網路。電腦必須使用有線乙太網路，且 BIOS/UEFI 支援 Wake-on-LAN；不支援透過 Wi-Fi 喚醒。
 - Pi 安裝程式／映像檔與 Windows 安裝程式已附帶 Claude Code ACP 轉接器所需的專用 Node.js LTS／`npx`，不必手動安裝 Node.js。Claude Code CLI 若未安裝，首次使用時會自動安裝；使用自有服務時仍須登入。
 - 其他想使用的模型伺服器與 AI 助手須另行安裝。電源控制、監控與檔案傳輸不需要它們。
+
+## 硬體配置與接線
+
+以下是作者實際使用、已在實機上跑通的配置。其他硬體只要符合上方需求也可以用；擷取卡與鍵鼠模組則只支援下表列出的 USB ID。
+
+| 角色 | 硬體 |
+| --- | --- |
+| Hub | Raspberry Pi 5（4GB）＋官方 27W USB-C 電源，透過 Wi-Fi 上網 |
+| 電腦 | ASUS TUF GAMING B850-PLUS WIFI ＋ NVIDIA RTX 5080，有線網路 |
+| 螢幕 | ASUS PG27UCDM |
+| HDMI 擷取卡 | AVerMedia GC553（USB ID `07ca:0553`） |
+| HDMI 分配器 | 1 進 2 出 HDMI splitter |
+| 鍵鼠模組 | CH9329 ＋ CH340 雙 USB-A 線（Pi 端 USB ID `1a86:7523`；也支援 CP2102 `10c4:ea60`） |
+
+```text
+                                         ┌── HDMI ──► 螢幕（PG27UCDM）
+RTX 5080 HDMI 輸出 ── HDMI ──► 分配器 1→2 ┤
+                                         └── HDMI ──► GC553 擷取卡 ── USB ──► Pi 藍色 USB 3.0
+
+PC USB 孔 ◄── CH9329 端 ══ 雙 USB-A 線 ══ CH340 端 ──► Pi 藍色 USB 3.0
+
+PC 網路孔 ── 網路線 ──► 路由器 ◄── Wi-Fi ── Raspberry Pi 5 ◄── 官方 27W USB-C 電源
+```
+
+### 接線步驟
+
+1. **螢幕的 DP 線要拔掉。** BIOS 與開機畫面只會輸出到一個接口；DP 若還接著，BIOS 會走 DP，擷取卡就看不到 BIOS。改成 RTX 的 HDMI 接到分配器，分配器一路接螢幕、一路接 GC553。
+2. **GC553 的 USB 插 Pi 的藍色 USB 3.0 孔。** Pi 安裝程式會設定 `usbcore.quirks=07ca:0553:c`（沒有它擷取卡會串流一次就卡住），設定後請重插擷取卡或重開機。HDMI 沒訊號時，擷取卡會輸出固定的「No Signal」畫面。
+3. **CH9329 雙 USB-A 線：CH340（序列埠）那端插 Pi，CH9329（鍵鼠）那端插 PC。** 插反不會動。PC 端建議插主機板後方 I/O 的 USB 孔。模組需維持出廠預設的協定模式與 9600 baud。PC 完全斷電時 CH9329 端沒電，網站狀態會顯示 `no_response`，屬正常現象。
+4. **電源用官方 27W。** Pi 5 只有在 5V/5A 電源下才會開放完整 USB 電流，兩個 USB 裝置同時使用時不要用一般手機充電器。
+5. **網路：PC 一定要有線，Pi 可以用 Wi-Fi。** 喚醒封包由 Pi 從預設路由的網卡廣播（安裝程式自動偵測並寫入 `/etc/raspagent/hub.yaml` 的 `lan_interface`，Wi-Fi 時為 `wlan0`），經路由器送到有線的 PC。之後若改用有線或換網卡，修改 `lan_interface` 並執行 `sudo systemctl restart raspagent-hub`。若喚醒失敗，確認路由器沒有開啟 AP 隔離（無線／有線隔離）。
+
+### BIOS 與 Windows 設定
+
+- BIOS：開啟網卡喚醒（ASUS：`Advanced → APM Configuration → Power On By PCI-E`）並關閉 `ErP Ready`，否則關機後網卡不供電，無法喚醒。
+- Windows：Windows 安裝程式可代為啟用網卡的 Wake on Magic Packet 並關閉快速啟動（需你同意）。
+
+### 確認接線
+
+在 Pi 上執行 `lsusb`，應看到 `07ca:0553`（GC553）與 `1a86:7523`（CH340）。接著到網站「設定 → 畫面擷取」與「設定 → 鍵盤與滑鼠」選擇這台電腦、啟用並按「重新檢查」。狀態說明見[疑難排解](docs/troubleshooting.md#hdmi-capture-states)。
 
 ## 安裝 Pi Hub
 
@@ -60,6 +100,7 @@ Windows 安裝程式由 [packaging/windows/setup.iss](packaging/windows/setup.is
 4. 輸入不含連接埠的 Hub HTTPS 網址與有效配對碼。精靈的配對步驟會顯示這兩項。
 5. 選擇是否讓 Tailscale 在 Windows 登入畫面持續執行，以及是否啟用網卡喚醒並關閉快速啟動。兩項變更都需要你的同意。BIOS 設定仍須手動調整。
 6. 登出再登入，啟動安裝程式登記的工作階段輔助程式。本機模型、電腦上的AI 助手、指令與剪貼簿操作都需要已登入的使用者。
+7. 登入後工作列通知區會出現 RaspAgent 圖示，可從選單「Turn off／Turn on」暫停或恢復 Agent（服務仍保留連接埠，暫停期間 Hub 會看到 Agent 離線）。
 
 配對碼有效期限為 10 分鐘，只能使用一次；失敗五次後失效。安裝程式允許輸入新碼重試。請參閱[疑難排解](docs/troubleshooting.md)。
 
@@ -124,7 +165,7 @@ Pi 上的AI 助手與指令以無特權的 `raspagent-exec` 帳號執行，與 H
 
 REST 與 SSE 可加上 `?computer=<id>`；`GET /api/v1/computers` 列出配對電腦。MCP 用戶端可使用 `/mcp?computer=<id>`。未指定時保留第一台電腦（ID 1）的相容行為。舊配對與 `agent-token.json` 保留，新增電腦使用獨立的 `agent-token-<id>.json`。升級資料庫至版本 11 後，舊版 Hub 無法直接開啟，降版前須還原備份。
 
-### HDMI screen capture
+### HDMI 畫面擷取
 
 在「設定 → 畫面擷取」可啟用 HDMI 擷取（預設關閉），即使電腦 Agent 未連線也能檢視電腦畫面並開放給已授權的 AI MCP 用戶端。開啟後會暴露螢幕上所有內容；安裝程式設定 ffmpeg 與 USB quirk 後請重插 GC553 或重開機。詳見[疑難排解](docs/troubleshooting.md#hdmi-capture-states)與[安全說明](docs/security.md#hdmi-screen-capture)。Pi 端啟用 RaspAgent 工具的 ACP 助手（Pi 上 Claude Code 預設開啟）會取得暫時性 MCP 工作階段憑證（套用預設政策，`control` 免核准、`high-risk` 需核准）；電腦端助手不會自動取得。
 
