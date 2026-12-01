@@ -322,15 +322,19 @@ func (u *Upload) Close() error {
 }
 
 func (f *FS) Delete(path string) error {
-	r, name, err := f.resolve(path, false)
+	r, _, err := f.resolve(path, false)
 	if err != nil {
 		return err
 	}
 	defer r.Close()
+	name, err := validPath(path)
+	if err != nil {
+		return err
+	}
 	if name == "." {
 		return ErrOutsideRoot
 	}
-	info, err := r.Stat(name)
+	info, err := r.Lstat(name)
 	if err != nil {
 		return err
 	}

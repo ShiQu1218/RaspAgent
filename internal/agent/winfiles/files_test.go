@@ -63,6 +63,30 @@ func TestAbsoluteAndUNCPathsRejected(t *testing.T) {
 	}
 }
 
+func TestDeleteRejectsSymlinkWithoutDeletingTarget(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, "target.txt")
+	if err := os.WriteFile(target, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, "alias.txt")
+	if err := os.Symlink(target, link); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("file symlink unavailable: %v", err)
+		}
+		t.Fatal(err)
+	}
+	if err := New([]string{root}).Delete("alias.txt"); !errors.Is(err, ErrInvalidName) {
+		t.Fatalf("delete symlink = %v", err)
+	}
+	if data, err := os.ReadFile(target); err != nil || string(data) != "keep" {
+		t.Fatalf("target changed: %q, %v", data, err)
+	}
+	if _, err := os.Lstat(link); err != nil {
+		t.Fatalf("rejected link changed: %v", err)
+	}
+}
+
 func testHandler(t *testing.T) (http.Handler, string, string) {
 	t.Helper()
 	root, config := t.TempDir(), filepath.Join(t.TempDir(), "shares.json")

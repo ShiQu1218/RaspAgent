@@ -125,6 +125,77 @@ func TestInvalidEventsAndPermissionRetention(t *testing.T) {
 	}
 }
 
+func TestExitedSessionClearsPendingPermissions(t *testing.T) {
+	s := memorySession(t, nil)
+	for _, e := range []acp.Event{
+		{Kind: "permission", Data: json.RawMessage(`{"id":"pending"}`)},
+		{Kind: "exited", Data: json.RawMessage(`{"exitCode":1}`)},
+	} {
+		if err := s.appendEvent(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Permission("pending"); !errors.Is(err, acp.ErrAlreadyAnswered) {
+		t.Fatalf("permission after exit = %v", err)
+	}
+	if s.prompting || len(s.permissions) != 0 || s.Snapshot().State != api.AgentSessionStateFailed {
+		t.Fatal("exited session still blocks idle cleanup")
+	}
+}
+
+func TestPromptResponseDoesNotFinishAnotherPrompt(t *testing.T) {
+	for _, status := range []int{http.StatusOK, http.StatusInternalServerError} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			started := make(chan string, 3)
+			releaseFirst, releaseOthers := make(chan struct{}), make(chan struct{})
+			defer close(releaseOthers)
+			responded := make(chan struct{})
+			s := memorySession(t, func(w http.ResponseWriter, r *http.Request) {
+				var input api.SessionPrompt
+				if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+					t.Error(err)
+					return
+				}
+				started <- input.Text
+				if input.Text == "first" {
+					<-releaseFirst
+					w.WriteHeader(status)
+					fmt.Fprint(w, `{"error":{"message":"late failure"}}`)
+					<-r.Context().Done()
+					close(responded)
+				} else {
+					<-releaseOthers
+				}
+			})
+			if err := s.Prompt(api.SessionPrompt{Text: "first"}); err != nil {
+				t.Fatal(err)
+			}
+			<-started
+			if err := s.appendEvent(acp.Event{Kind: "done", Data: json.RawMessage(`null`)}); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Prompt(api.SessionPrompt{Text: "second"}); err != nil {
+				t.Fatal(err)
+			}
+			<-started
+			close(releaseFirst)
+			select {
+			case <-responded:
+			case <-time.After(3 * time.Second):
+				t.Fatal("first response was not consumed")
+			}
+			// Let the completed HTTP call apply its state before checking the next prompt.
+			time.Sleep(50 * time.Millisecond)
+			if err := s.Prompt(api.SessionPrompt{Text: "third"}); !errors.Is(err, acp.ErrAlreadyAnswered) {
+				t.Fatalf("third prompt during second = %v", err)
+			}
+			if s.Snapshot().State != api.AgentSessionStateWorking {
+				t.Fatal("late response changed the current prompt state")
+			}
+		})
+	}
+}
+
 func TestPromptRejectsUntrustedInput(t *testing.T) {
 	s := memorySession(t, func(http.ResponseWriter, *http.Request) { t.Error("invalid prompt reached host") })
 	foreign := []api.Attachment{{Name: "a", Path: "outside"}}

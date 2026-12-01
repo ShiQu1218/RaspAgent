@@ -71,6 +71,7 @@ type Session struct {
 	clients           int
 	lastClient        time.Time
 	prompting         bool
+	promptGeneration  uint64
 	closed            bool
 	attachments       map[string]api.Attachment
 	releaseModel      func()
@@ -432,6 +433,9 @@ func (s *Session) appendEventLocked(e acp.Event) error {
 		s.prompting = false
 		s.info.State = api.AgentSessionStateReady
 	case "failed", "exited":
+		if e.Kind == "exited" {
+			clear(s.permissions)
+		}
 		s.prompting = false
 		s.info.State = api.AgentSessionStateFailed
 		message := string(e.Data)
